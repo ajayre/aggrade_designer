@@ -401,6 +401,14 @@ namespace AgGradeDesigner.Controls
             AvaloniaProperty.Register<FieldViewerControl, byte[]?>(nameof(HaulRouteOverlayPngBytes));
 
         /// <summary>
+        /// Styled property backing <see cref="HaulRouteOverlayPlacement"/>.
+        /// </summary>
+        static public readonly StyledProperty<HaulRouteOverlayPlacement> HaulRouteOverlayPlacementProperty =
+            AvaloniaProperty.Register<FieldViewerControl, HaulRouteOverlayPlacement>(
+                nameof(HaulRouteOverlayPlacement),
+                HaulRouteOverlayPlacement.SameAsGrid);
+
+        /// <summary>
         /// Styled property backing <see cref="HaulFieldBoundaryPngBytes"/>.
         /// </summary>
         static public readonly StyledProperty<byte[]?> HaulFieldBoundaryPngBytesProperty =
@@ -566,6 +574,7 @@ namespace AgGradeDesigner.Controls
                 ZoomFactorProperty,
                 HaulFramePngBytesProperty,
                 HaulRouteOverlayPngBytesProperty,
+                HaulRouteOverlayPlacementProperty,
                 HaulFieldBoundaryPngBytesProperty,
                 HaulFieldBoundaryMinLatProperty,
                 HaulFieldBoundaryMaxLatProperty,
@@ -906,6 +915,15 @@ namespace AgGradeDesigner.Controls
         {
             get => GetValue(HaulRouteOverlayPngBytesProperty);
             set => SetValue(HaulRouteOverlayPngBytesProperty, value);
+        }
+
+        /// <summary>
+        /// Gets or sets where the route overlay sits relative to the field-grid bitmap.
+        /// </summary>
+        public HaulRouteOverlayPlacement HaulRouteOverlayPlacement
+        {
+            get => GetValue(HaulRouteOverlayPlacementProperty);
+            set => SetValue(HaulRouteOverlayPlacementProperty, value);
         }
 
         /// <summary>
@@ -5988,6 +6006,7 @@ namespace AgGradeDesigner.Controls
                         ResolveHaulFieldBoundaryPlacement(),
                         HaulFramePngBytes,
                         HaulRouteOverlayPngBytes,
+                        HaulRouteOverlayPlacement,
                         HaulFrameKind,
                         ResolveHaulFramePlacement(),
                         CentreLatitude,

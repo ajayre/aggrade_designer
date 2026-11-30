@@ -446,7 +446,8 @@ namespace AgGradeDesigner.Core.Persistence
                 Attr("nearEmptyRadii", Guidance.NearEmptyRadii),
                 Attr("nearEmptyBowlFraction", Guidance.NearEmptyBowlFraction),
                 Attr("arcSpeedMph", Guidance.ArcSpeedMph),
-                Attr("gradeLaneSpeedMph", Guidance.GradeLaneSpeedMph));
+                Attr("gradeLaneSpeedMph", Guidance.GradeLaneSpeedMph),
+                BoolAttr("allowLeaveField", Guidance.AllowLeaveField));
         }
 
         /// <summary>
@@ -694,6 +695,7 @@ namespace AgGradeDesigner.Core.Persistence
             Guidance.NearEmptyBowlFraction = ParseAttrDouble(El, "nearEmptyBowlFraction", Defaults.NearEmptyBowlFraction);
             Guidance.ArcSpeedMph = ParseAttrDouble(El, "arcSpeedMph", Defaults.ArcSpeedMph);
             Guidance.GradeLaneSpeedMph = ParseAttrDouble(El, "gradeLaneSpeedMph", Defaults.GradeLaneSpeedMph);
+            Guidance.AllowLeaveField = ParseBoolAttr(El, "allowLeaveField", Defaults.AllowLeaveField);
         }
 
         /// <summary>

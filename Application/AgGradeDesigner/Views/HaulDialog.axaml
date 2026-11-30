@@ -103,6 +103,10 @@
                             <StackPanel Spacing="8" VerticalAlignment="Top" IsVisible="{Binding IsGuidanceSectionSelected}">
                                 <TextBlock Text="Dubins guidance" FontSize="16" FontWeight="SemiBold"
                                            Foreground="{StaticResource AgAccentGreenBrush}" Margin="0,0,0,8"/>
+                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
+                                    <TextBlock Text="Allow equipment to leave the field" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding AllowLeaveField}" HorizontalAlignment="Left"/>
+                                </Grid>
                                 <TextBlock Text="Zero on a radius or fraction limit turns that limit off."
                                            TextWrapping="Wrap" Opacity="0.75" Foreground="{StaticResource AgTextPrimaryBrush}" Margin="0,0,0,4"/>
                                 <Grid ColumnDefinitions="*,160" ColumnSpacing="12">

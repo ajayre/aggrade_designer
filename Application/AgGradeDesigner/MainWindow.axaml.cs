@@ -118,6 +118,7 @@ namespace AgGradeDesigner
 
                 if (Name == nameof(MainWindowViewModel.HaulFramePngBytes) ||
                     Name == nameof(MainWindowViewModel.HaulRouteOverlayPngBytes) ||
+                    Name == nameof(MainWindowViewModel.HaulRouteOverlayPlacement) ||
                     Name == nameof(MainWindowViewModel.HaulFieldBoundaryPngBytes) ||
                     Name == nameof(MainWindowViewModel.HaulFieldBoundaryMinLat) ||
                     Name == nameof(MainWindowViewModel.HaulFieldBoundaryMaxLat) ||

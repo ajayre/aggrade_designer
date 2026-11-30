@@ -49,6 +49,13 @@ namespace AgGradeDesigner.Core.Haul
         public double GradeLaneSpeedMph { get; set; } = EngineDefaults.GradeLaneSpeedMph;
 
         /// <summary>
+        /// Whether a shorter connector may leave the field.
+        /// False keeps an in-field path whenever one exists. True keeps the shorter path.
+        /// A join with no in-field path is still drawn outside the field.
+        /// </summary>
+        public bool AllowLeaveField { get; set; } = EngineDefaults.AllowLeaveField;
+
+        /// <summary>
         /// Creates an independent copy.
         /// </summary>
         /// <returns>Settings with the same values.</returns>
@@ -70,7 +77,8 @@ namespace AgGradeDesigner.Core.Haul
                 NearEmptyRadii = NearEmptyRadii,
                 NearEmptyBowlFraction = NearEmptyBowlFraction,
                 ArcSpeedMph = ArcSpeedMph,
-                GradeLaneSpeedMph = GradeLaneSpeedMph
+                GradeLaneSpeedMph = GradeLaneSpeedMph,
+                AllowLeaveField = AllowLeaveField
             };
         }
 
@@ -96,6 +104,7 @@ namespace AgGradeDesigner.Core.Haul
             NearEmptyBowlFraction = Source.NearEmptyBowlFraction;
             ArcSpeedMph = Source.ArcSpeedMph;
             GradeLaneSpeedMph = Source.GradeLaneSpeedMph;
+            AllowLeaveField = Source.AllowLeaveField;
         }
     }
 }

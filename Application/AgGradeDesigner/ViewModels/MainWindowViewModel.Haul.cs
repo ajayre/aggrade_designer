@@ -146,6 +146,10 @@ namespace AgGradeDesigner.ViewModels
         [ObservableProperty]
         private byte[]? _HaulRouteOverlayPngBytes;
 
+        /// <summary>Where the route overlay sits relative to the field-grid bitmap.</summary>
+        [ObservableProperty]
+        private HaulRouteOverlayPlacement _HaulRouteOverlayPlacement = HaulRouteOverlayPlacement.SameAsGrid;
+
         /// <summary>PNG bytes for the haul field boundary layer (set once per haul session).</summary>
         [ObservableProperty]
         private byte[]? _HaulFieldBoundaryPngBytes;
@@ -753,6 +757,7 @@ namespace AgGradeDesigner.ViewModels
                         {
                             HaulFramePngBytes = null;
                             HaulRouteOverlayPngBytes = null;
+                            HaulRouteOverlayPlacement = HaulRouteOverlayPlacement.SameAsGrid;
                             HasHaulFramePlacement = false;
                             HaulFrameKind = HaulScrubFrameKind.Complete;
                         }
@@ -760,6 +765,9 @@ namespace AgGradeDesigner.ViewModels
                         {
                             HaulFramePngBytes = Frame.PngBytes;
                             HaulRouteOverlayPngBytes = Frame.RouteOverlayPngBytes;
+                            HaulRouteOverlayPlacement = Frame.Kind == HaulScrubFrameKind.Complete
+                                ? Frame.RouteOverlayPlacement
+                                : HaulRouteOverlayPlacement.SameAsGrid;
                             HaulFrameKind = Frame.Kind;
                             HasHaulFramePlacement = Frame.Kind == HaulScrubFrameKind.Partial;
                             HaulFrameMinLat = Frame.MinLat;
@@ -815,6 +823,7 @@ namespace AgGradeDesigner.ViewModels
             _HaulScrubController.Clear();
             HaulFramePngBytes = null;
             HaulRouteOverlayPngBytes = null;
+            HaulRouteOverlayPlacement = HaulRouteOverlayPlacement.SameAsGrid;
             HaulFieldBoundaryPngBytes = null;
             HaulFieldBoundaryMinLat = 0;
             HaulFieldBoundaryMaxLat = 0;

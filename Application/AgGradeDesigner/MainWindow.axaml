@@ -227,6 +227,7 @@
                     OrbitCentreLongitude="{Binding OrbitCentreLon}"
                     HaulFramePngBytes="{Binding HaulFramePngBytes}"
                     HaulRouteOverlayPngBytes="{Binding HaulRouteOverlayPngBytes}"
+                    HaulRouteOverlayPlacement="{Binding HaulRouteOverlayPlacement}"
                     HaulFieldBoundaryPngBytes="{Binding HaulFieldBoundaryPngBytes}"
                     HaulFieldBoundaryMinLat="{Binding HaulFieldBoundaryMinLat}"
                     HaulFieldBoundaryMaxLat="{Binding HaulFieldBoundaryMaxLat}"

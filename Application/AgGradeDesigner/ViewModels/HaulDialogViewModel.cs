@@ -305,6 +305,10 @@ namespace AgGradeDesigner.ViewModels
         [ObservableProperty]
         private double _GradeLaneSpeedDisplay;
 
+        /// <summary>Whether a shorter connector may leave the field.</summary>
+        [ObservableProperty]
+        private bool _AllowLeaveField;
+
         /// <summary>Whether capacity-flexible route consolidation runs.</summary>
         [ObservableProperty]
         private bool _EnableRouteConsolidation;
@@ -658,6 +662,7 @@ namespace AgGradeDesigner.ViewModels
                 HaulDisplayUnits.SpeedToDisplay(Guidance.ArcSpeedMph, Units));
             GradeLaneSpeedDisplay = HaulDisplayUnits.RoundForDisplay(
                 HaulDisplayUnits.SpeedToDisplay(Guidance.GradeLaneSpeedMph, Units));
+            AllowLeaveField = Guidance.AllowLeaveField;
 
             EnableRouteConsolidation = Optimization.EnableRouteConsolidation;
             RouteConsolidationGroupSize = Optimization.RouteConsolidationGroupSize;
@@ -756,6 +761,7 @@ namespace AgGradeDesigner.ViewModels
             Guidance.NearEmptyBowlFraction = NearEmptyBowlFraction;
             Guidance.ArcSpeedMph = HaulDisplayUnits.SpeedMphFromDisplay(ArcSpeedDisplay, Units);
             Guidance.GradeLaneSpeedMph = HaulDisplayUnits.SpeedMphFromDisplay(GradeLaneSpeedDisplay, Units);
+            Guidance.AllowLeaveField = AllowLeaveField;
 
             Optimization.EnableRouteConsolidation = EnableRouteConsolidation;
             Optimization.RouteConsolidationGroupSize = Math.Max(1, RouteConsolidationGroupSize);

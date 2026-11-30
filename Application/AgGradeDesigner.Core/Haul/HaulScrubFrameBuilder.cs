@@ -35,6 +35,12 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>Maximum pixels-per-bin used for fast scrub route sprites.</summary>
         private const int RouteSpriteMaxPixelsPerBin = 16;
 
+        /// <summary>
+        /// Longest edge of a route overlay bitmap. A path that leaves the field is drawn
+        /// at a coarser raster once it would exceed this, and is not cropped.
+        /// </summary>
+        private const int RouteOverlayMaxEdgePx = 8192;
+
         /// <summary>Field perimeter stroke width in haul boundary bitmap pixels.</summary>
         private const float FieldBoundaryStrokeWidth = 2.0f;
 
@@ -487,28 +493,95 @@ namespace AgGradeDesigner.Core.Haul
             HaulBuilder.Grid Grid = Data.ResolveGrid(Field);
             int PixelsPerBin = Data.Payload.PixelsPerBin;
             int Index = Math.Clamp(RouteScrubIndex, 0, Math.Max(0, Data.RouteStepCount - 1));
+            RouteOverlayImage Overlay = BuildRouteOverlayPng(Data, Grid, Index, PixelsPerBin);
 
             return new HaulScrubFrame
             {
                 RouteScrubIndex = Index,
                 Kind = HaulScrubFrameKind.Complete,
                 PngBytes = BuildBaseMapPng(Data, Grid, Index, PixelsPerBin),
-                RouteOverlayPngBytes = BuildRouteOverlayPng(Data, Field, Index)
+                RouteOverlayPngBytes = Overlay.PngBytes,
+                RouteOverlayPlacement = Overlay.Placement
             };
         }
 
         /// <summary>
-        /// Builds a transparent PNG with route symbology for one complete-frame route index.
+        /// Transparent route picture for one complete frame, large enough for every guidance point.
         /// </summary>
-        private static byte[] BuildRouteOverlayPng
+        private readonly struct RouteOverlayImage
+        {
+            /// <summary>
+            /// Stores one built overlay.
+            /// </summary>
+            /// <param name="PngBytes">PNG bytes of the route overlay.</param>
+            /// <param name="Placement">Placement of the PNG relative to the haul grid.</param>
+            public RouteOverlayImage
+                (
+                byte[] PngBytes,
+                HaulRouteOverlayPlacement Placement
+                )
+            {
+                this.PngBytes = PngBytes;
+                this.Placement = Placement;
+            }
+
+            /// <summary>PNG bytes of the route overlay.</summary>
+            public byte[] PngBytes { get; }
+
+            /// <summary>Placement of <see cref="PngBytes"/> relative to the haul grid.</summary>
+            public HaulRouteOverlayPlacement Placement { get; }
+        }
+
+        /// <summary>
+        /// Canvas that holds one route, including the part of the path outside the haul grid.
+        /// </summary>
+        private readonly struct RouteOverlayCanvas
+        {
+            /// <summary>Grid-pixel X of the bitmap's left edge.</summary>
+            public float OriginX { get; init; }
+
+            /// <summary>Grid-pixel Y of the bitmap's top edge.</summary>
+            public float OriginY { get; init; }
+
+            /// <summary>Bitmap width in haul-grid pixels, before downscale.</summary>
+            public int FullWidthPx { get; init; }
+
+            /// <summary>Bitmap height in haul-grid pixels, before downscale.</summary>
+            public int FullHeightPx { get; init; }
+
+            /// <summary>Haul grid width in pixels.</summary>
+            public int GridWidthPx { get; init; }
+
+            /// <summary>Haul grid height in pixels.</summary>
+            public int GridHeightPx { get; init; }
+
+            /// <summary>Scale from haul-grid pixels into the stored PNG. One keeps full resolution.</summary>
+            public float DrawScale { get; init; }
+
+            /// <summary>Stored PNG width after <see cref="DrawScale"/>.</summary>
+            public int BitmapWidthPx { get; init; }
+
+            /// <summary>Stored PNG height after <see cref="DrawScale"/>.</summary>
+            public int BitmapHeightPx { get; init; }
+        }
+
+        /// <summary>
+        /// Builds a transparent PNG with route symbology for one complete-frame route index.
+        /// The bitmap includes guidance outside the field grid so the cut, fill, and track are not cropped.
+        /// </summary>
+        /// <param name="Data">Active haul data.</param>
+        /// <param name="Grid">Haul grid the base map is drawn on.</param>
+        /// <param name="RouteScrubIndex">Zero-based route scrub index.</param>
+        /// <param name="PixelsPerBin">Pixels drawn for one grid cell.</param>
+        /// <returns>Overlay PNG and its placement relative to the grid bitmap.</returns>
+        private static RouteOverlayImage BuildRouteOverlayPng
             (
             HaulData Data,
-            HaulBuilder.AgdField Field,
-            int RouteScrubIndex
+            HaulBuilder.Grid Grid,
+            int RouteScrubIndex,
+            int PixelsPerBin
             )
         {
-            HaulBuilder.Grid Grid = Data.ResolveGrid(Field);
-            int PixelsPerBin = Data.Payload.PixelsPerBin;
             int Index = Math.Clamp(RouteScrubIndex, 0, Math.Max(0, Data.RouteStepCount - 1));
             int CurrentPassNo = Data.PlannerPassNumberForDriveStep(Index);
             IReadOnlyList<HaulBuilder.GuidancePoint> Guidance = Data.ResolveGuidancePoints();
@@ -517,16 +590,114 @@ namespace AgGradeDesigner.Core.Haul
                 .OrderBy(Point => Point.Seq)
                 .ToList();
 
-            int WidthPx = Grid.Width * PixelsPerBin;
-            int HeightPx = Grid.Height * PixelsPerBin;
-            using SKBitmap Bitmap = new SKBitmap(WidthPx, HeightPx, SKColorType.Rgba8888, SKAlphaType.Premul);
+            RouteOverlayCanvas CanvasSize = MeasureRouteOverlayCanvas(Grid, Visible, PixelsPerBin);
+            using SKBitmap Bitmap = new SKBitmap(
+                CanvasSize.BitmapWidthPx,
+                CanvasSize.BitmapHeightPx,
+                SKColorType.Rgba8888,
+                SKAlphaType.Premul);
             using (SKCanvas Canvas = new SKCanvas(Bitmap))
             {
                 Canvas.Clear(SKColors.Transparent);
+                // Draw in haul-grid pixels, then scale into the stored PNG. The screen rect uses the unscaled span.
+                Canvas.Scale(CanvasSize.DrawScale);
+                Canvas.Translate(-CanvasSize.OriginX, -CanvasSize.OriginY);
                 DrawRouteSymbology(Canvas, Grid, Visible, PixelsPerBin, 0.0f, 0.0f);
             }
 
-            return EncodePng(Bitmap);
+            return new RouteOverlayImage(
+                EncodePng(Bitmap),
+                new HaulRouteOverlayPlacement
+                {
+                    OriginX = CanvasSize.OriginX,
+                    OriginY = CanvasSize.OriginY,
+                    SpanX = CanvasSize.FullWidthPx,
+                    SpanY = CanvasSize.FullHeightPx,
+                    GridWidthPx = CanvasSize.GridWidthPx,
+                    GridHeightPx = CanvasSize.GridHeightPx
+                });
+        }
+
+        /// <summary>
+        /// Measures a route canvas that contains the haul grid and every finite guidance point, plus stroke margin.
+        /// </summary>
+        /// <param name="Grid">Haul grid.</param>
+        /// <param name="Visible">Guidance points for the route, in drive order.</param>
+        /// <param name="PixelsPerBin">Pixels drawn for one grid cell.</param>
+        /// <returns>Canvas origin, full-resolution span, and the PNG size after the edge cap.</returns>
+        private static RouteOverlayCanvas MeasureRouteOverlayCanvas
+            (
+            HaulBuilder.Grid Grid,
+            IReadOnlyList<HaulBuilder.GuidancePoint> Visible,
+            int PixelsPerBin
+            )
+        {
+            int GridWidthPx = Math.Max(1, Grid.Width) * Math.Max(1, PixelsPerBin);
+            int GridHeightPx = Math.Max(1, Grid.Height) * Math.Max(1, PixelsPerBin);
+            float Margin = RouteOverlayMarginPx(PixelsPerBin);
+            float MinX = 0.0f;
+            float MinY = 0.0f;
+            float MaxX = GridWidthPx;
+            float MaxY = GridHeightPx;
+
+            foreach (HaulBuilder.GuidancePoint Point in Visible)
+            {
+                if (!double.IsFinite(Point.X) || !double.IsFinite(Point.Y))
+                    continue;
+
+                (float X, float Y) Pixel = ProjectToPixel(Grid, Point.X, Point.Y, PixelsPerBin, 0.0f, 0.0f);
+                if (!float.IsFinite(Pixel.X) || !float.IsFinite(Pixel.Y))
+                    continue;
+
+                MinX = Math.Min(MinX, Pixel.X - Margin);
+                MinY = Math.Min(MinY, Pixel.Y - Margin);
+                MaxX = Math.Max(MaxX, Pixel.X + Margin);
+                MaxY = Math.Max(MaxY, Pixel.Y + Margin);
+            }
+
+            float OriginX = MathF.Floor(MinX);
+            float OriginY = MathF.Floor(MinY);
+            int FullWidthPx = Math.Max(1, (int)Math.Ceiling(MaxX) - (int)OriginX);
+            int FullHeightPx = Math.Max(1, (int)Math.Ceiling(MaxY) - (int)OriginY);
+            float DrawScale = 1.0f;
+            int BitmapWidthPx = FullWidthPx;
+            int BitmapHeightPx = FullHeightPx;
+            int LongEdge = Math.Max(FullWidthPx, FullHeightPx);
+            if (LongEdge > RouteOverlayMaxEdgePx)
+            {
+                // intent: keep the whole generated path when a return runs far outside the field
+                DrawScale = RouteOverlayMaxEdgePx / (float)LongEdge;
+                BitmapWidthPx = Math.Max(1, (int)Math.Round(FullWidthPx * DrawScale));
+                BitmapHeightPx = Math.Max(1, (int)Math.Round(FullHeightPx * DrawScale));
+            }
+
+            return new RouteOverlayCanvas
+            {
+                OriginX = OriginX,
+                OriginY = OriginY,
+                FullWidthPx = FullWidthPx,
+                FullHeightPx = FullHeightPx,
+                GridWidthPx = GridWidthPx,
+                GridHeightPx = GridHeightPx,
+                DrawScale = DrawScale,
+                BitmapWidthPx = BitmapWidthPx,
+                BitmapHeightPx = BitmapHeightPx
+            };
+        }
+
+        /// <summary>
+        /// Pixels of padding around a guidance point so the stroke and vertex dot are inside the overlay.
+        /// </summary>
+        /// <param name="PixelsPerBin">Pixels drawn for one grid cell.</param>
+        /// <returns>Padding in haul-grid pixels.</returns>
+        private static float RouteOverlayMarginPx
+            (
+            int PixelsPerBin
+            )
+        {
+            float Swath = SwathStrokeWidth(PixelsPerBin) + 3.0f;
+            float Track = TrackStrokeWidth + 2.0f;
+            return Math.Max(Swath, Track) * 0.5f + VertexRadius + 1.0f;
         }
 
         /// <summary>
@@ -550,7 +721,12 @@ namespace AgGradeDesigner.Core.Haul
             byte[] BasePng = BuildBaseMapPng(Data, Grid, Index, PixelsPerBin);
             IReadOnlyList<HaulBuilder.GuidancePoint> Guidance = Data.ResolveGuidancePoints();
             int CurrentPassNo = Data.PlannerPassNumberForDriveStep(Index);
-            return OverlayRouteSymbology(BasePng, Grid, Guidance, CurrentPassNo, PixelsPerBin);
+            return OverlayRouteSymbology(
+                BasePng,
+                Grid,
+                Guidance,
+                CurrentPassNo,
+                PixelsPerBin);
         }
 
         /// <summary>
@@ -618,8 +794,14 @@ namespace AgGradeDesigner.Core.Haul
         }
 
         /// <summary>
-        /// Draws cut/fill swaths, travel track, and GPS vertices for one pass onto a canvas.
+        /// Draws one route's cut and fill swaths, the guidance track, and its vertex markers.
         /// </summary>
+        /// <param name="Canvas">Canvas in haul-grid pixel space.</param>
+        /// <param name="Grid">Haul grid.</param>
+        /// <param name="Visible">Guidance points for this pass, in sequence.</param>
+        /// <param name="PixelsPerBin">Pixels drawn for one grid cell.</param>
+        /// <param name="PixelOffsetX">Horizontal crop offset in pixels.</param>
+        /// <param name="PixelOffsetY">Vertical crop offset in pixels.</param>
         private static void DrawRouteSymbology
             (
             SKCanvas Canvas,
@@ -630,9 +812,6 @@ namespace AgGradeDesigner.Core.Haul
             float PixelOffsetY
             )
         {
-            if (Visible.Count < 2)
-                return;
-
             float SwathWidthPx = SwathStrokeWidth(PixelsPerBin);
 
             for (int Index = 1; Index < Visible.Count; Index++)
@@ -696,6 +875,13 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>
         /// Computes a padded UTM bounding box around one route's guidance points.
         /// </summary>
+        /// <param name="Grid">Haul grid.</param>
+        /// <param name="Visible">Guidance points for this pass.</param>
+        /// <param name="PixelsPerBin">Pixels drawn for one grid cell.</param>
+        /// <param name="MinE">Western edge in metres.</param>
+        /// <param name="MinN">Southern edge in metres.</param>
+        /// <param name="MaxE">Eastern edge in metres.</param>
+        /// <param name="MaxN">Northern edge in metres.</param>
         private static void ComputeRouteUtmBounds
             (
             HaulBuilder.Grid Grid,

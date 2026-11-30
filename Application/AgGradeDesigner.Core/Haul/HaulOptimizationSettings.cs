@@ -12,9 +12,9 @@ namespace AgGradeDesigner.Core.Haul
 
         /// <summary>
         /// Whether capacity-flexible route consolidation runs.
-        /// Off for a default plan. A flow ribbon is the proof search, and consolidation rebuilds loads as cell groups.
+        /// A default plan pools nearby routes and rebuilds them as fewer loads.
         /// </summary>
-        public bool EnableRouteConsolidation { get; set; } = false;
+        public bool EnableRouteConsolidation { get; set; } = true;
 
         /// <summary>Maximum routes pooled in one consolidation transaction.</summary>
         public int RouteConsolidationGroupSize { get; set; } = EngineDefaults.RouteConsolidationGroupSize;
@@ -24,9 +24,9 @@ namespace AgGradeDesigner.Core.Haul
 
         /// <summary>
         /// Deterministic equal-load fill-pair refinement rounds. Zero skips refinement.
-        /// A default plan keeps the flow-ribbon loads.
+        /// A default plan runs eight rounds so fill pairs can swap toward a shorter haul.
         /// </summary>
-        public int PairRefinementRounds { get; set; } = 0;
+        public int PairRefinementRounds { get; set; } = 8;
 
         /// <summary>Whether the closed multi-route exchange runs.</summary>
         public bool EnableMultiRouteExchange { get; set; } = EngineDefaults.EnableMultiRouteExchange;
@@ -57,18 +57,21 @@ namespace AgGradeDesigner.Core.Haul
 
         /// <summary>
         /// Route relocation search window. Zero disables relocation.
-        /// A default plan leaves trip order to the flow search and to drive order.
+        /// A default plan searches 200 neighbouring trips when reordering a route.
         /// </summary>
-        public int RouteReorderWindow { get; set; } = 0;
+        public int RouteReorderWindow { get; set; } = 200;
 
         /// <summary>
         /// Whether routes are driven as strip bands before the field-edge batch.
-        /// Off for a default plan. Edge work stays deferred inside the flow search.
+        /// A default plan finishes interior strip bands before edge work.
         /// </summary>
-        public bool EnableEarlyFullStripBanding { get; set; } = false;
+        public bool EnableEarlyFullStripBanding { get; set; } = true;
 
-        /// <summary>Whether the next load is chosen by metres rather than seconds.</summary>
-        public bool OptimizeRouteOrderByDistance { get; set; } = false;
+        /// <summary>
+        /// Whether the next load is chosen by metres rather than seconds.
+        /// A default plan scores the empty hop and the turn arc in metres.
+        /// </summary>
+        public bool OptimizeRouteOrderByDistance { get; set; } = true;
 
         /// <summary>How many upcoming trips are priced against the cluster and thin-cut plans. The proof search uses 3.</summary>
         public int ClusterModeAverageWindow { get; set; } = 3;

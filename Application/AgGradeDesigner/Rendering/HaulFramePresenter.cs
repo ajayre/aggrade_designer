@@ -103,6 +103,7 @@ namespace AgGradeDesigner.Rendering
         /// <param name="BoundaryBounds">Geographic bounds for the haul grid boundary bitmap.</param>
         /// <param name="FramePngBytes">Leveled cut/fill base map or partial route sprite PNG.</param>
         /// <param name="RouteOverlayPngBytes">Transparent route symbology overlay for complete frames.</param>
+        /// <param name="RouteOverlayPlacement">Where the route overlay sits relative to the field-grid bitmap.</param>
         /// <param name="Kind">Partial route sprite or complete leveled frame.</param>
         /// <param name="RoutePlacement">Geographic bounds for a partial route sprite.</param>
         /// <param name="CentreLat">Map centre latitude.</param>
@@ -121,6 +122,7 @@ namespace AgGradeDesigner.Rendering
             FieldBounds? BoundaryBounds,
             byte[]? FramePngBytes,
             byte[]? RouteOverlayPngBytes,
+            HaulRouteOverlayPlacement? RouteOverlayPlacement,
             HaulScrubFrameKind Kind,
             FieldBounds? RoutePlacement,
             double CentreLat,
@@ -145,6 +147,7 @@ namespace AgGradeDesigner.Rendering
                 FieldExtent,
                 FramePngBytes,
                 RouteOverlayPngBytes,
+                RouteOverlayPlacement,
                 Kind,
                 RoutePlacement,
                 CutFillOpacity,
@@ -248,6 +251,7 @@ namespace AgGradeDesigner.Rendering
             FieldBounds FieldExtent,
             byte[]? FramePngBytes,
             byte[]? RouteOverlayPngBytes,
+            HaulRouteOverlayPlacement? RouteOverlayPlacement,
             HaulScrubFrameKind Kind,
             FieldBounds? RoutePlacement,
             double CutFillOpacity,
@@ -259,19 +263,18 @@ namespace AgGradeDesigner.Rendering
         {
             if (Kind == HaulScrubFrameKind.Complete)
             {
+                Rect BaseDest = BoundsToScreenRect(
+                    FieldExtent,
+                    CentreLat,
+                    CentreLon,
+                    MetresPerPixel,
+                    Viewport);
+
                 if (FramePngBytes is { Length: > 0 } && CutFillOpacity > 0)
                 {
                     Bitmap? BaseBitmap = GetOrDecodeFrameBitmap(FramePngBytes);
                     if (BaseBitmap != null)
-                    {
-                        Rect BaseDest = BoundsToScreenRect(
-                            FieldExtent,
-                            CentreLat,
-                            CentreLon,
-                            MetresPerPixel,
-                            Viewport);
                         DrawBitmapWithOptionalOpacity(Context, BaseBitmap, BaseDest, CutFillOpacity);
-                    }
                 }
 
                 if (RouteOverlayPngBytes is { Length: > 0 })
@@ -279,13 +282,14 @@ namespace AgGradeDesigner.Rendering
                     Bitmap? RouteOverlayBitmap = GetOrDecodeRouteOverlayBitmap(RouteOverlayPngBytes);
                     if (RouteOverlayBitmap != null)
                     {
-                        Rect RouteDest = BoundsToScreenRect(
-                            FieldExtent,
-                            CentreLat,
-                            CentreLon,
-                            MetresPerPixel,
-                            Viewport);
-                        Context.DrawImage(RouteOverlayBitmap, RouteDest);
+                        // The overlay can extend past the field. Its rect keeps grid pixels aligned with the base map.
+                        HaulRouteOverlayPlacement Placement = RouteOverlayPlacement ?? HaulRouteOverlayPlacement.SameAsGrid;
+                        (double X, double Y, double Width, double Height) Overlay = Placement.MapToScreen(
+                            BaseDest.X,
+                            BaseDest.Y,
+                            BaseDest.Width,
+                            BaseDest.Height);
+                        Context.DrawImage(RouteOverlayBitmap, new Rect(Overlay.X, Overlay.Y, Overlay.Width, Overlay.Height));
                     }
                 }
 

@@ -3,6 +3,7 @@ using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
+using AgGradeDesigner.Core.Survey;
 using AgGradeDesigner.Core.Persistence;
 using AgGradeDesigner.Core.Tests.Import;
 using AgGradeDesigner.Core.Tests.TestFixtures;
@@ -39,6 +40,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
                     MinimumWorkLengthFt = 18.0
                 };
                 Original.Guidance.ArcSpeedMph = 6.5;
+                Original.Guidance.AllowLeaveField = true;
                 Original.Optimization.ClusterModeAverageWindow = 0;
                 Original.Ponding.Audit = true;
                 Store.SaveHaulSettings(Original);
@@ -51,6 +53,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 Assert.False(Reloaded.EnableMinimumWorkLength);
                 Assert.Equal(18.0, Reloaded.MinimumWorkLengthFt);
                 Assert.Equal(6.5, Reloaded.Guidance.ArcSpeedMph);
+                Assert.True(Reloaded.Guidance.AllowLeaveField);
                 Assert.Equal(0, Reloaded.Optimization.ClusterModeAverageWindow);
                 Assert.True(Reloaded.Ponding.Audit);
                 Assert.Equal(HaulSettings.DEFAULT_MAX_FUEL_GAL_PER_HOUR, Reloaded.MaxFuelGalPerHour);
@@ -94,6 +97,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 Assert.Equal(Defaults.EquipmentLengthFt, Reloaded.HaulSettings.EquipmentLengthFt);
                 Assert.Equal(Defaults.EnableMinimumWorkLength, Reloaded.HaulSettings.EnableMinimumWorkLength);
                 Assert.Equal(Defaults.Guidance.ArcSpeedMph, Reloaded.HaulSettings.Guidance.ArcSpeedMph);
+                Assert.Equal(Defaults.Guidance.AllowLeaveField, Reloaded.HaulSettings.Guidance.AllowLeaveField);
             }
             finally
             {
@@ -305,6 +309,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 Project.HaulSettings.EnableMinimumWorkLength = false;
                 Project.HaulSettings.MinimumWorkLengthFt = 45.0;
                 Project.HaulSettings.Guidance.SteerHeadingDeg = 22.0;
+                Project.HaulSettings.Guidance.AllowLeaveField = true;
                 Project.HaulSettings.Pivot = true;
                 Project.HaulSettings.PivotLatitudeDeg = 40.5;
 
@@ -318,6 +323,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 Assert.False(Reloaded.HaulSettings.EnableMinimumWorkLength);
                 Assert.Equal(45.0, Reloaded.HaulSettings.MinimumWorkLengthFt);
                 Assert.Equal(22.0, Reloaded.HaulSettings.Guidance.SteerHeadingDeg);
+                Assert.True(Reloaded.HaulSettings.Guidance.AllowLeaveField);
                 Assert.True(Reloaded.HaulSettings.Pivot);
                 Assert.Equal(40.5, Reloaded.HaulSettings.PivotLatitudeDeg);
             }
@@ -505,7 +511,8 @@ namespace AgGradeDesigner.Core.Tests.Haul
         }
 
         /// <summary>
-        /// Verifies a fresh haul setup matches the proof flow-ribbon search and trip guidance.
+        /// Verifies a fresh haul setup matches the proof equipment, speeds, and trip guidance,
+        /// and uses the current route-order defaults.
         /// </summary>
         [Fact]
         public void HaulSettings_DefaultsMatchProofRun
@@ -530,10 +537,11 @@ namespace AgGradeDesigner.Core.Tests.Haul
             Assert.Equal(0.8, Settings.FieldEfficiency);
             Assert.Equal(3, Settings.Optimization.ClusterModeAverageWindow);
             Assert.Equal(0.5, Settings.Optimization.ClusterModeLoadFraction);
-            Assert.False(Settings.Optimization.EnableRouteConsolidation);
-            Assert.Equal(0, Settings.Optimization.PairRefinementRounds);
-            Assert.Equal(0, Settings.Optimization.RouteReorderWindow);
-            Assert.False(Settings.Optimization.EnableEarlyFullStripBanding);
+            Assert.True(Settings.Optimization.EnableRouteConsolidation);
+            Assert.Equal(8, Settings.Optimization.PairRefinementRounds);
+            Assert.Equal(200, Settings.Optimization.RouteReorderWindow);
+            Assert.True(Settings.Optimization.EnableEarlyFullStripBanding);
+            Assert.True(Settings.Optimization.OptimizeRouteOrderByDistance);
             Assert.Equal(4.0, Settings.Guidance.ShortJointRadii);
             Assert.Equal(0.02, Settings.Guidance.ConnectorTieFraction);
             Assert.Equal(0.5, Settings.Guidance.ConnectorTieRadii);
@@ -547,6 +555,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             Assert.Equal(0.01, Settings.Guidance.NearEmptyBowlFraction);
             Assert.Equal(5.0, Settings.Guidance.ArcSpeedMph);
             Assert.Equal(5.0, Settings.Guidance.GradeLaneSpeedMph);
+            Assert.False(Settings.Guidance.AllowLeaveField);
         }
 
         /// <summary>
@@ -566,6 +575,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 MinimumWorkLengthFt = 12.0
             };
             Settings.Guidance.ArcSpeedMph = 7.0;
+            Settings.Guidance.AllowLeaveField = true;
             Settings.Optimization.EnableCycleChainOptimization = true;
             Settings.Ponding.Optimize = true;
             Settings.Ponding.ObjectiveMode = HaulBuilder.PondingObjectiveMode.AverageDepth;
@@ -579,6 +589,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             Assert.True(Options.EnableMinimumWorkLength);
             Assert.Equal(12.0, Options.MinimumWorkLengthFt);
             Assert.Equal(7.0, Options.Guidance.ArcSpeedMph);
+            Assert.True(Options.Guidance.AllowLeaveField);
             Assert.True(Options.Optimization.EnableCycleChainOptimization);
             Assert.True(Options.Ponding.Optimize);
             Assert.Equal(HaulBuilder.PondingObjectiveMode.AverageDepth, Options.Ponding.ObjectiveMode);
@@ -695,12 +706,19 @@ namespace AgGradeDesigner.Core.Tests.Haul
             double MidLongitude = PLACED_FEATURE_LONGITUDE + PLACED_FEATURE_OFFSET_DEG;
             double EndLatitude = MidLatitude + PLACED_FEATURE_OFFSET_DEG;
             double EndLongitude = MidLongitude + PLACED_FEATURE_OFFSET_DEG;
+            // A few metres inside a field bin. A larger step can leave the boundary and the haul centreline is then clipped.
+            const double INSIDE_STEP_DEG = 0.00002;
+            GridBinData Anchor = MiddleValidBin(Project);
+            double RoadLatitude = Anchor.CentroidLat;
+            double RoadLongitude = Anchor.CentroidLon;
+            double RoadMidLongitude = RoadLongitude + INSIDE_STEP_DEG;
+            double RoadEndLongitude = RoadMidLongitude + INSIDE_STEP_DEG;
             Project.Features.AddRoad(
                 new FeatureVertex[]
                 {
-                    new FeatureVertex(PLACED_FEATURE_LATITUDE, PLACED_FEATURE_LONGITUDE),
-                    new FeatureVertex(MidLatitude, MidLongitude),
-                    new FeatureVertex(EndLatitude, EndLongitude)
+                    new FeatureVertex(RoadLatitude, RoadLongitude),
+                    new FeatureVertex(RoadLatitude, RoadMidLongitude),
+                    new FeatureVertex(RoadLatitude, RoadEndLongitude)
                 },
                 BedM,
                 HeightM,
@@ -725,9 +743,9 @@ namespace AgGradeDesigner.Core.Tests.Haul
 
             HaulBuilder.RoadCentreline Road = Assert.Single(Options.Roads);
             Assert.Equal(3, Road.Vertices.Count);
-            AssertProjected(PLACED_FEATURE_LATITUDE, PLACED_FEATURE_LONGITUDE, Road.Vertices[0].X, Road.Vertices[0].Y);
-            AssertProjected(MidLatitude, MidLongitude, Road.Vertices[1].X, Road.Vertices[1].Y);
-            AssertProjected(EndLatitude, EndLongitude, Road.Vertices[2].X, Road.Vertices[2].Y);
+            AssertProjected(RoadLatitude, RoadLongitude, Road.Vertices[0].X, Road.Vertices[0].Y);
+            AssertProjected(RoadLatitude, RoadMidLongitude, Road.Vertices[1].X, Road.Vertices[1].Y);
+            AssertProjected(RoadLatitude, RoadEndLongitude, Road.Vertices[2].X, Road.Vertices[2].Y);
             Assert.Equal(1, Road.MinLanes);
             Assert.Equal(PLACED_ROAD_BED_WIDTH_FT, Road.MinRoadbedFt!.Value, PLACED_FEATURE_PRECISION);
             Assert.Equal(RoadCrossSection.DEFAULT_HEIGHT_FT, Road.HeightFt!.Value, PLACED_FEATURE_PRECISION);
@@ -754,6 +772,111 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 SMALL_PAD_DIAMETER_FT * PAD_RADIUS_OF_DIAMETER,
                 SmallPad.DesignTurnRadiusFt!.Value,
                 PLACED_FEATURE_PRECISION);
+        }
+
+        /// <summary>South edge of the clip field, in decimal degrees.</summary>
+        private const double CLIP_SOUTH = 40.00;
+
+        /// <summary>North edge of the clip field, in decimal degrees.</summary>
+        private const double CLIP_NORTH = 40.02;
+
+        /// <summary>West edge of the clip field, in decimal degrees.</summary>
+        private const double CLIP_WEST = -93.00;
+
+        /// <summary>East edge of the clip field, in decimal degrees.</summary>
+        private const double CLIP_EAST = -92.98;
+
+        /// <summary>How close a hauled endpoint must lie to the field edge, in decimal degrees.</summary>
+        private const double CLIP_BOUNDARY_TOLERANCE_DEG = 0.0002;
+
+        /// <summary>
+        /// Verifies a road drawn past the field is sent only up to the boundary, and a road that misses the field is not sent.
+        /// </summary>
+        [Fact]
+        public void HaulOptionsBuilder_ClipsRoadToTheFieldBoundary
+            (
+            )
+        {
+            SurveyModel Survey = new SurveyModel();
+            Survey.BoundaryPoints.Add(new TopologyPoint { Latitude = CLIP_SOUTH, Longitude = CLIP_WEST });
+            Survey.BoundaryPoints.Add(new TopologyPoint { Latitude = CLIP_SOUTH, Longitude = CLIP_EAST });
+            Survey.BoundaryPoints.Add(new TopologyPoint { Latitude = CLIP_NORTH, Longitude = CLIP_EAST });
+            Survey.BoundaryPoints.Add(new TopologyPoint { Latitude = CLIP_NORTH, Longitude = CLIP_WEST });
+            ProjectDocument Project = new ProjectDocument
+            {
+                DesignParameters = new DesignParameters(),
+                Survey = Survey
+            };
+
+            double BedM = PLACED_ROAD_BED_WIDTH_FT * FieldConstants.METERS_PER_FOOT;
+            double HeightM = RoadCrossSection.DEFAULT_HEIGHT_FT * FieldConstants.METERS_PER_FOOT;
+            const double ROAD_LATITUDE = 40.01;
+            Project.Features.AddRoad(
+                new FeatureVertex[]
+                {
+                    new FeatureVertex(ROAD_LATITUDE, CLIP_WEST - 0.01),
+                    new FeatureVertex(ROAD_LATITUDE, -92.99),
+                    new FeatureVertex(ROAD_LATITUDE, CLIP_EAST + 0.01)
+                },
+                BedM,
+                HeightM,
+                RoadCrossSection.DEFAULT_SIDE_SLOPE);
+            Project.Features.AddRoad(
+                new FeatureVertex[]
+                {
+                    new FeatureVertex(ROAD_LATITUDE, CLIP_WEST - 0.03),
+                    new FeatureVertex(ROAD_LATITUDE, CLIP_WEST - 0.02)
+                },
+                BedM,
+                HeightM,
+                RoadCrossSection.DEFAULT_SIDE_SLOPE);
+
+            HaulBuilder.HaulBuilderOptions Options = HaulOptionsBuilder.Build(Project, new HaulSettings(), "unused.agd");
+
+            HaulBuilder.RoadCentreline Road = Assert.Single(Options.Roads);
+            Assert.Equal(3, Road.Vertices.Count);
+            UTM.UTMCoordinate Zone = UTM.FromLatLon(ROAD_LATITUDE, CLIP_WEST);
+            UTM.ToLatLon(Zone.Zone, Zone.IsNorthernHemisphere, Road.Vertices[0].X, Road.Vertices[0].Y, out _, out double WestLongitude);
+            UTM.ToLatLon(Zone.Zone, Zone.IsNorthernHemisphere, Road.Vertices[2].X, Road.Vertices[2].Y, out _, out double EastLongitude);
+            Assert.InRange(WestLongitude, CLIP_WEST - CLIP_BOUNDARY_TOLERANCE_DEG, CLIP_WEST + CLIP_BOUNDARY_TOLERANCE_DEG);
+            Assert.InRange(EastLongitude, CLIP_EAST - CLIP_BOUNDARY_TOLERANCE_DEG, CLIP_EAST + CLIP_BOUNDARY_TOLERANCE_DEG);
+            AssertProjected(ROAD_LATITUDE, -92.99, Road.Vertices[1].X, Road.Vertices[1].Y);
+        }
+
+        /// <summary>
+        /// Returns a valid design bin near the middle of the field, so a short road placed there stays inside.
+        /// </summary>
+        /// <param name="Project">Project whose design grid is searched.</param>
+        /// <returns>A valid bin.</returns>
+        private static GridBinData MiddleValidBin
+            (
+            ProjectDocument Project
+            )
+        {
+            DesignGrid Grid = Project.DesignGrid
+                ?? throw new InvalidOperationException("The design fixture has no grid.");
+            int ValidCount = 0;
+            for (int Index = 0; Index < Grid.Bins.Count; Index++)
+            {
+                if (Grid.Bins[Index].Valid)
+                    ValidCount++;
+            }
+
+            int Target = ValidCount / 2;
+            int Seen = 0;
+            for (int Index = 0; Index < Grid.Bins.Count; Index++)
+            {
+                GridBinData Bin = Grid.Bins[Index];
+                if (!Bin.Valid)
+                    continue;
+
+                if (Seen == Target)
+                    return Bin;
+
+                Seen++;
+            }
+
+            throw new InvalidOperationException("The design fixture has no valid bin.");
         }
 
         /// <summary>

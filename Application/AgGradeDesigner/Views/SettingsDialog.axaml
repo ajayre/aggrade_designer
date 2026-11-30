@@ -158,9 +158,26 @@
                                    Foreground="{StaticResource AgAccentGreenBrush}"/>
 
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                            <TextBlock Text="Debug Log" VerticalAlignment="Center"
+                            <TextBlock Text="Designer debug output" VerticalAlignment="Center"
                                        Foreground="{StaticResource AgTextPrimaryBrush}"/>
                             <ToggleSwitch Grid.Column="1" IsChecked="{Binding DebugLogEnabled}"/>
+                        </Grid>
+
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <TextBlock Text="Haul debug output" VerticalAlignment="Center"
+                                       Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding HaulDebugTraceEnabled}"/>
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <TextBlock Text="{Binding HaulDebugTraceFolderPath}"
+                                       VerticalAlignment="Center"
+                                       TextWrapping="Wrap"
+                                       Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                            <Button Grid.Column="1"
+                                    Content="Open"
+                                    Classes="dialog-button"
+                                    VerticalAlignment="Center"
+                                    Command="{Binding OpenHaulDebugTraceFolderCommand}"/>
                         </Grid>
                     </StackPanel>
                 </Grid>

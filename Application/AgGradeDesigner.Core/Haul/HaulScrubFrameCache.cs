@@ -53,6 +53,68 @@ namespace AgGradeDesigner.Core.Haul
 
         /// <summary>Whether <see cref="PngBytes"/> has geographic placement for map drawing.</summary>
         public bool HasPlacement => PngBytes.Length > 0;
+
+        /// <summary>
+        /// Where the route overlay sits relative to the haul-grid bitmap.
+        /// The grid bitmap stays on the field. This placement lets the cut, fill, and guidance
+        /// continue outside that bitmap when the haul generated them there.
+        /// </summary>
+        public HaulRouteOverlayPlacement RouteOverlayPlacement { get; init; } = HaulRouteOverlayPlacement.SameAsGrid;
+    }
+
+    /// <summary>
+    /// Screen placement of a haul route overlay relative to the field-grid bitmap.
+    /// Coordinates are haul-grid pixels at the frame's pixels-per-bin, before any downscale of the PNG.
+    /// </summary>
+    public sealed class HaulRouteOverlayPlacement
+    {
+        /// <summary>Overlay that covers the haul grid and nothing outside it.</summary>
+        public static HaulRouteOverlayPlacement SameAsGrid { get; } = new HaulRouteOverlayPlacement();
+
+        /// <summary>Grid-pixel X of the overlay's left edge. Negative when the path leaves the field to the west.</summary>
+        public double OriginX { get; init; }
+
+        /// <summary>Grid-pixel Y of the overlay's top edge. Negative when the path leaves the field to the north.</summary>
+        public double OriginY { get; init; }
+
+        /// <summary>Overlay width in haul-grid pixels.</summary>
+        public double SpanX { get; init; }
+
+        /// <summary>Overlay height in haul-grid pixels.</summary>
+        public double SpanY { get; init; }
+
+        /// <summary>Haul grid width in the same pixel space as <see cref="OriginX"/>.</summary>
+        public double GridWidthPx { get; init; }
+
+        /// <summary>Haul grid height in the same pixel space as <see cref="OriginY"/>.</summary>
+        public double GridHeightPx { get; init; }
+
+        /// <summary>
+        /// Maps the overlay onto the screen rectangle already used for the field-grid bitmap.
+        /// </summary>
+        /// <param name="BaseX">Left edge of the field-grid bitmap on screen.</param>
+        /// <param name="BaseY">Top edge of the field-grid bitmap on screen.</param>
+        /// <param name="BaseWidth">Screen width of the field-grid bitmap.</param>
+        /// <param name="BaseHeight">Screen height of the field-grid bitmap.</param>
+        /// <returns>Screen rectangle for the overlay. The field rectangle when this placement does not extend it.</returns>
+        public (double X, double Y, double Width, double Height) MapToScreen
+            (
+            double BaseX,
+            double BaseY,
+            double BaseWidth,
+            double BaseHeight
+            )
+        {
+            // A missing grid size means the overlay PNG is already the field bitmap.
+            if (GridWidthPx <= 0.0 || GridHeightPx <= 0.0 || SpanX <= 0.0 || SpanY <= 0.0)
+                return (BaseX, BaseY, BaseWidth, BaseHeight);
+
+            return (
+                BaseX + BaseWidth * (OriginX / GridWidthPx),
+                BaseY + BaseHeight * (OriginY / GridHeightPx),
+                BaseWidth * (SpanX / GridWidthPx),
+                BaseHeight * (SpanY / GridHeightPx));
+        }
     }
 
     /// <summary>

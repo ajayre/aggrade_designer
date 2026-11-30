@@ -711,6 +711,9 @@ namespace AgGradeDesigner.Controls
                 ContentView);
 
             double DisplayElevation = ResolveToolFeatureDisplayElevation(Latitude, Longitude);
+            // A road point past the field has no surface sample. Project it on the field's lowest ground so the marker stays on the map.
+            if (double.IsNaN(DisplayElevation) || double.IsInfinity(DisplayElevation))
+                DisplayElevation = _Surface.ResolveMinElevation(ContentView);
 
             Camera.Project(
                 Latitude,

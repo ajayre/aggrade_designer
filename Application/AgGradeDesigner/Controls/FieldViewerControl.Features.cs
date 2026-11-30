@@ -376,7 +376,12 @@ namespace AgGradeDesigner.Controls
             if ((FeatureEditSession == null) || (_FeatureDragVertexIndex < 0))
                 return;
 
-            if (!TryPickWellOrRoadLatLon(Position, PreviewPick: false, out double Latitude, out double Longitude))
+            // A road vertex may sit outside the field. The drawn road is clipped to the boundary.
+            bool AllowOutside = !_FeatureDragIsDraftWell &&
+                !_FeatureDragIsDraftReference &&
+                ((FeatureEditSession.Mode == FeatureEditMode.AddRoad) ||
+                    (FeatureEditSession.Mode == FeatureEditMode.EditRoad));
+            if (!TryPickWellOrRoadLatLon(Position, PreviewPick: false, AllowOutside, out double Latitude, out double Longitude))
                 return;
 
             if (_FeatureDragIsDraftWell)
@@ -404,7 +409,8 @@ namespace AgGradeDesigner.Controls
             if (FeatureEditSession == null)
                 return;
 
-            if (!TryPickWellOrRoadLatLon(Position, PreviewPick: false, out double Latitude, out double Longitude, out Point Screen))
+            bool AllowOutside = FeatureEditSession.Mode == FeatureEditMode.AddRoad;
+            if (!TryPickWellOrRoadLatLon(Position, PreviewPick: false, AllowOutside, out double Latitude, out double Longitude, out Point Screen))
                 return;
 
             // Shift locks the click to the same ray the preview is showing.
@@ -449,13 +455,13 @@ namespace AgGradeDesigner.Controls
                 return;
             }
 
-            if (!TryPickWellOrRoadLatLon(Position, PreviewPick: true, out double Latitude, out double Longitude, out Point Screen))
+            if (!TryPickWellOrRoadLatLon(Position, PreviewPick: true, AllowOutside: true, out double Latitude, out double Longitude, out Point Screen))
             {
                 ClearRoadPreview();
                 return;
             }
 
-            // The ray left the field. Hide the segment instead of drawing the unconstrained pointer.
+            // The snapped point could not be placed on the map. Hide the segment.
             if (!TryApplyRoadSegmentSnap(AngleSnap, Position, Screen, PreviewPick: true, ref Latitude, ref Longitude, ref Screen))
             {
                 ClearRoadPreview();
@@ -486,7 +492,7 @@ namespace AgGradeDesigner.Controls
         /// <param name="Latitude">Latitude in decimal degrees. Replaced when the point snaps.</param>
         /// <param name="Longitude">Longitude in decimal degrees. Replaced when the point snaps.</param>
         /// <param name="Screen">Screen position. Replaced when the point snaps.</param>
-        /// <returns>False when the snapped point leaves the surveyed field and must not be used.</returns>
+        /// <returns>False when the snapped point cannot be placed on the map.</returns>
         private bool TryApplyRoadSegmentSnap
             (
             bool AngleSnap,
@@ -532,7 +538,8 @@ namespace AgGradeDesigner.Controls
             bool Picked = PreviewPick
                 ? TryPickRoadPreviewLatLon((float)SnappedX, (float)SnappedY, out double SnapLatitude, out double SnapLongitude)
                 : TryPickLatLon((float)SnappedX, (float)SnappedY, out SnapLatitude, out SnapLongitude);
-            if (!Picked || !_Surface.IsInsideValidRegion(SnapLatitude, SnapLongitude))
+            // Outside the field is allowed. The road is clipped to the boundary when it is drawn and hauled.
+            if (!Picked)
                 return false;
 
             Latitude = SnapLatitude;
@@ -647,7 +654,7 @@ namespace AgGradeDesigner.Controls
                 return;
             }
 
-            if (!TryPickWellOrRoadLatLon(Position, PreviewPick: true, out _, out _, out Point Screen))
+            if (!TryPickWellOrRoadLatLon(Position, PreviewPick: true, AllowOutside: false, out _, out _, out Point Screen))
             {
                 ClearWellPreview();
                 return;
@@ -761,16 +768,18 @@ namespace AgGradeDesigner.Controls
         /// <param name="PreviewPick">True to use the cached preview pick, which does not rescan the elevation grid.</param>
         /// <param name="Latitude">Latitude in decimal degrees.</param>
         /// <param name="Longitude">Longitude in decimal degrees.</param>
-        /// <returns>True when the location is inside the field.</returns>
+        /// <param name="AllowOutside">True when a road point may lie outside the field. Wells stay inside.</param>
+        /// <returns>True when the location can be used.</returns>
         private bool TryPickWellOrRoadLatLon
             (
             Point Position,
             bool PreviewPick,
+            bool AllowOutside,
             out double Latitude,
             out double Longitude
             )
         {
-            return TryPickWellOrRoadLatLon(Position, PreviewPick, out Latitude, out Longitude, out _);
+            return TryPickWellOrRoadLatLon(Position, PreviewPick, AllowOutside, out Latitude, out Longitude, out _);
         }
 
         /// <summary>
@@ -782,11 +791,13 @@ namespace AgGradeDesigner.Controls
         /// <param name="Latitude">Latitude in decimal degrees.</param>
         /// <param name="Longitude">Longitude in decimal degrees.</param>
         /// <param name="Screen">Screen position of the snapped reference point, or the pointer when there is no snap.</param>
-        /// <returns>True when the location is inside the field.</returns>
+        /// <param name="AllowOutside">True when a road point may lie outside the field. Wells stay inside.</param>
+        /// <returns>True when the location can be used.</returns>
         private bool TryPickWellOrRoadLatLon
             (
             Point Position,
             bool PreviewPick,
+            bool AllowOutside,
             out double Latitude,
             out double Longitude,
             out Point Screen
@@ -814,6 +825,9 @@ namespace AgGradeDesigner.Controls
                 : TryPickLatLon((float)Position.X, (float)Position.Y, out Latitude, out Longitude);
             if (!Picked)
                 return false;
+
+            if (AllowOutside)
+                return true;
 
             return _Surface.IsInsideValidRegion(Latitude, Longitude);
         }
@@ -1399,6 +1413,7 @@ namespace AgGradeDesigner.Controls
 
         /// <summary>
         /// Draws a committed centreline, with the bed edges and the toes beside it.
+        /// The bed and the centreline stop at the field boundary. A point placed outside is not drawn until the road is edited.
         /// </summary>
         /// <param name="Context">Avalonia drawing context.</param>
         /// <param name="Vertices">Centreline vertices.</param>
@@ -1420,28 +1435,27 @@ namespace AgGradeDesigner.Controls
             IBrush PointBrush
             )
         {
-            DrawRoadGuides(Context, Vertices, BedWidthM, HeightM, SideSlope);
-            Point? Previous = null;
+            // The saved line is the road haul will build: the part inside the field, ending on the boundary.
+            List<List<FeatureVertex>> Pieces = RoadFieldClip.Clip(Vertices, _Surface.BoundaryLatLon);
+            for (int PieceIndex = 0; PieceIndex < Pieces.Count; PieceIndex++)
+            {
+                DrawRoadGuides(Context, Pieces[PieceIndex], BedWidthM, HeightM, SideSlope);
+                DrawCentreline(Context, Pieces[PieceIndex], RoadPen);
+            }
+
+            if (!DrawHandles)
+                return;
+
             for (int Index = 0; Index < Vertices.Count; Index++)
             {
-                if (!TryProjectFeature(Vertices[Index].Latitude, Vertices[Index].Longitude, out Point Screen))
-                {
-                    Previous = null;
-                    continue;
-                }
-
-                if (Previous.HasValue)
-                    Context.DrawLine(RoadPen, Previous.Value, Screen);
-
-                if (DrawHandles)
+                if (TryProjectFeature(Vertices[Index].Latitude, Vertices[Index].Longitude, out Point Screen))
                     DrawFeatureHandle(Context, Screen, PointBrush);
-
-                Previous = Screen;
             }
         }
 
         /// <summary>
         /// Draws an unsaved or in-progress centreline, with the bed edges and the toes beside it.
+        /// The bed stops at the field boundary. The centreline still runs out to a point placed outside, so that point can be seen and dragged.
         /// </summary>
         /// <param name="Context">Avalonia drawing context.</param>
         /// <param name="Vertices">Draft vertices, including the pointer when a segment is proposed.</param>
@@ -1465,7 +1479,11 @@ namespace AgGradeDesigner.Controls
             IBrush PointBrush
             )
         {
-            DrawRoadGuides(Context, DraftCentreline(Vertices), BedWidthM, HeightM, SideSlope);
+            List<FeatureVertex> Centre = DraftCentreline(Vertices);
+            List<List<FeatureVertex>> Pieces = RoadFieldClip.Clip(Centre, _Surface.BoundaryLatLon);
+            for (int PieceIndex = 0; PieceIndex < Pieces.Count; PieceIndex++)
+                DrawRoadGuides(Context, Pieces[PieceIndex], BedWidthM, HeightM, SideSlope);
+
             Point? Previous = null;
             for (int Index = 0; Index < Vertices.Count; Index++)
             {
@@ -1486,6 +1504,35 @@ namespace AgGradeDesigner.Controls
                     else
                         DrawFeatureMarker(Context, Screen, FEATURE_WELL_RADIUS_PX, PointBrush);
                 }
+
+                Previous = Screen;
+            }
+        }
+
+        /// <summary>
+        /// Strokes a centreline in screen space. A vertex that cannot be projected breaks the stroke.
+        /// </summary>
+        /// <param name="Context">Avalonia drawing context.</param>
+        /// <param name="Vertices">Centreline vertices.</param>
+        /// <param name="RoadPen">Stroke for the centreline.</param>
+        private void DrawCentreline
+            (
+            DrawingContext Context,
+            IReadOnlyList<FeatureVertex> Vertices,
+            IPen RoadPen
+            )
+        {
+            Point? Previous = null;
+            for (int Index = 0; Index < Vertices.Count; Index++)
+            {
+                if (!TryProjectFeature(Vertices[Index].Latitude, Vertices[Index].Longitude, out Point Screen))
+                {
+                    Previous = null;
+                    continue;
+                }
+
+                if (Previous.HasValue)
+                    Context.DrawLine(RoadPen, Previous.Value, Screen);
 
                 Previous = Screen;
             }
@@ -1534,8 +1581,27 @@ namespace AgGradeDesigner.Controls
             if (OffsetM <= 0.0)
                 return;
 
-            DrawGuidePolyline(Context, RoadPlanOffset.Offset(Vertices, OffsetM), Pen);
-            DrawGuidePolyline(Context, RoadPlanOffset.Offset(Vertices, -OffsetM), Pen);
+            // The offset of a centreline that ends on the boundary still sticks out past the field. Clip that too.
+            DrawClippedGuide(Context, RoadPlanOffset.Offset(Vertices, OffsetM), Pen);
+            DrawClippedGuide(Context, RoadPlanOffset.Offset(Vertices, -OffsetM), Pen);
+        }
+
+        /// <summary>
+        /// Strokes a guide line after removing the part that lies outside the field.
+        /// </summary>
+        /// <param name="Context">Avalonia drawing context.</param>
+        /// <param name="Vertices">Guide vertices, which may cross the boundary.</param>
+        /// <param name="Pen">Dashed stroke.</param>
+        private void DrawClippedGuide
+            (
+            DrawingContext Context,
+            IReadOnlyList<FeatureVertex> Vertices,
+            IPen Pen
+            )
+        {
+            List<List<FeatureVertex>> Pieces = RoadFieldClip.Clip(Vertices, _Surface.BoundaryLatLon);
+            for (int PieceIndex = 0; PieceIndex < Pieces.Count; PieceIndex++)
+                DrawGuidePolyline(Context, Pieces[PieceIndex], Pen);
         }
 
         /// <summary>

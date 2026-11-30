@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 
 using AgGradeDesigner.Core.Ai;
 using AgGradeDesigner.Core.Haul;
@@ -25,8 +26,18 @@ namespace AgGradeDesigner.ViewModels
         /// <summary>Working copy of display unit settings edited in the dialog session.</summary>
         private DisplayUnitsSettings _SessionDisplayUnitsSettings;
 
-        /// <summary>Working copy of debug log state edited in the dialog session.</summary>
+        /// <summary>Working copy of the Designer debug log state edited in the dialog session.</summary>
         private bool _SessionDebugLogEnabled;
+
+        /// <summary>
+        /// Trace file chosen when the haul debug toggle was turned on. Empty while the toggle is off.
+        /// </summary>
+        private string _DraftTracePath = string.Empty;
+
+        /// <summary>
+        /// True while session state is being copied into the toggle, so that load does not allocate a new file.
+        /// </summary>
+        private bool _LoadingHaulDebugTrace;
 
         /// <summary>
         /// Open project's haul settings. Equipment and diesel edits are written here on OK.
@@ -159,10 +170,29 @@ namespace AgGradeDesigner.ViewModels
         public bool IsMiscSectionSelected => SelectedSection == SettingsSectionKind.Misc;
 
         /// <summary>
-        /// Whether debug logging is enabled for the current application session.
+        /// Whether AgGrade Designer debug logging is enabled for the current application session.
+        /// Files are written to the same folder as the haul debug trace.
         /// </summary>
         [ObservableProperty]
         private bool _DebugLogEnabled;
+
+        /// <summary>
+        /// Whether the next haul runs write a HaulBuilder debug trace file.
+        /// Off until the user turns it on. The choice lasts for this application session only.
+        /// </summary>
+        [ObservableProperty]
+        private bool _HaulDebugTraceEnabled;
+
+        /// <summary>
+        /// Folder where Designer debug logs and haul debug trace files are written.
+        /// </summary>
+        public string HaulDebugTraceFolderPath => HaulDebugTraceSession.FolderPath;
+
+        /// <summary>
+        /// Full debug trace file path for this dialog session, including the file name.
+        /// Empty until the toggle is turned on.
+        /// </summary>
+        public string HaulDebugTraceFilePath => _DraftTracePath;
 
         /// <summary>
         /// Selected display unit option row for the combo box.
@@ -262,7 +292,7 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
-        /// Accepts session edits, persists AI, units, equipment, and diesel settings, and closes the dialog.
+        /// Accepts session edits, persists AI, units, equipment, and diesel settings, applies the haul debug trace choice, and closes the dialog.
         /// </summary>
         [RelayCommand]
         private void Ok
@@ -273,6 +303,7 @@ namespace AgGradeDesigner.ViewModels
             _SettingsService.SaveAiSettings(_SessionAiSettings);
             _SettingsService.SaveDisplayUnitsSettings(_SessionDisplayUnitsSettings);
             ImportDiagnosticsLog.SetEnabled(_SessionDebugLogEnabled, "Settings");
+            CommitHaulDebugTrace();
 
             // intent: equipment and the diesel price are shared by haul and the next new project, without rewriting travel or guidance
             HaulSettings UserHaul = _SettingsService.LoadHaulSettingsForDialog();
@@ -372,6 +403,86 @@ namespace AgGradeDesigner.ViewModels
 
             _SessionDebugLogEnabled = ImportDiagnosticsLog.IsEnabled;
             DebugLogEnabled = _SessionDebugLogEnabled;
+
+            // intent: opening the dialog must not replace the trace file already chosen for this session
+            _LoadingHaulDebugTrace = true;
+            try
+            {
+                _DraftTracePath = HaulDebugTraceSession.FilePath;
+                HaulDebugTraceEnabled = HaulDebugTraceSession.IsEnabled;
+            }
+            finally
+            {
+                _LoadingHaulDebugTrace = false;
+            }
+
+            OnPropertyChanged(nameof(HaulDebugTraceFilePath));
+            OnPropertyChanged(nameof(HaulDebugTraceFolderPath));
+        }
+
+        /// <summary>
+        /// Allocates a new temporary trace file when the user turns haul debug output on.
+        /// </summary>
+        /// <param name="Value">Whether the toggle is on.</param>
+        partial void OnHaulDebugTraceEnabledChanged
+            (
+            bool Value
+            )
+        {
+            if (_LoadingHaulDebugTrace)
+                return;
+
+            if (!Value)
+            {
+                _DraftTracePath = string.Empty;
+                OnPropertyChanged(nameof(HaulDebugTraceFilePath));
+                return;
+            }
+
+            // intent: each time tracing is switched on, keep the previous file and start a new one
+            _DraftTracePath = HaulDebugTraceSession.CreateFilePath();
+            OnPropertyChanged(nameof(HaulDebugTraceFilePath));
+        }
+
+        /// <summary>
+        /// Stores the haul debug trace choice for later haul runs.
+        /// The choice is not written to the user settings file.
+        /// </summary>
+        private void CommitHaulDebugTrace
+            (
+            )
+        {
+            if (!HaulDebugTraceEnabled)
+            {
+                HaulDebugTraceSession.SetEnabled(false);
+                return;
+            }
+
+            // intent: the toggle allocates the path; OK still fills one in if that step was skipped
+            if (string.IsNullOrWhiteSpace(_DraftTracePath))
+                _DraftTracePath = HaulDebugTraceSession.CreateFilePath();
+
+            HaulDebugTraceSession.SetEnabled(true, _DraftTracePath);
+        }
+
+        /// <summary>
+        /// Opens the haul debug output folder in Windows Explorer.
+        /// The folder is created when it is missing.
+        /// </summary>
+        [RelayCommand]
+        private void OpenHaulDebugTraceFolder
+            (
+            )
+        {
+            string Folder = HaulDebugTraceSession.EnsureFolder();
+            // intent: a trailing separator makes explorer treat the closing quote as escaped
+            Folder = Path.TrimEndingDirectorySeparator(Folder);
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = "\"" + Folder + "\"",
+                UseShellExecute = false
+            });
         }
 
         /// <summary>

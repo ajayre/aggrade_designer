@@ -65,11 +65,8 @@ namespace AgGradeDesigner.Diagnostics
             lock (WriteLock)
             {
                 CloseWriterUnlocked();
-                string LogDirectory = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "AgGradeDesigner",
-                    "Logs");
-                Directory.CreateDirectory(LogDirectory);
+                // intent: Designer and haul debug files share one folder so Settings → Open finds both
+                string LogDirectory = HaulDebugTraceSession.EnsureFolder();
 
                 string FileName = $"aggradedesigner_{DateTime.Now:yyyyMMdd_HHmmss_fff}.log";
                 LogFilePath = Path.Combine(LogDirectory, FileName);

@@ -21,12 +21,16 @@ namespace AgGradeDesigner.Core.Haul
 
         /// <summary>
         /// Builds haul engine options for the active project and user settings.
-        /// Committed wells and roads are included. Reference points are names on the map and are not sent.
+        /// Committed wells and roads are included. A road drawn past the field is clipped to the boundary.
+        /// Reference points are names on the map and are not sent.
         /// </summary>
         /// <param name="Project">Open project with survey and design.</param>
         /// <param name="Settings">Persisted user haul defaults.</param>
         /// <param name="AgdPath">Temporary AGD file path passed to the engine.</param>
         /// <returns>Configured options ready for <see cref="HaulBuilder.HaulBuilderEngine.Run"/>.</returns>
+        /// <exception cref="ArgumentException">
+        /// The session debug trace is on and its path is empty or names a folder.
+        /// </exception>
         public static HaulBuilder.HaulBuilderOptions Build
             (
             ProjectDocument Project,
@@ -88,24 +92,32 @@ namespace AgGradeDesigner.Core.Haul
             }
 
             // intent: only features the user saved are built; an empty list leaves the field without a road or pad
-            ApplyFieldFeatures(Options, Project.Features);
+            ApplyFieldFeatures(Options, Project);
 
+            // intent: debug tracing stays off unless the settings dialog turned it on for this session
+            HaulDebugTraceSession.ApplyTo(Options);
             return Options;
         }
 
         /// <summary>
         /// Copies committed wells and roads into the engine options.
+        /// A road may be drawn past the field edge. Haul receives the part inside the boundary,
+        /// so the centreline meets the edge instead of stopping short of it.
         /// Crown slope, grade warning, pad height, pad side slope, slope-away, and casing exclusion
         /// stay unset so they inherit the engine defaults.
         /// </summary>
         /// <param name="Options">Options that receive the placed geometry.</param>
-        /// <param name="Features">Wells and roads saved on the project.</param>
+        /// <param name="Project">Project whose saved wells, roads, and field boundary are read.</param>
         private static void ApplyFieldFeatures
             (
             HaulBuilder.HaulBuilderOptions Options,
-            FieldFeatureSet Features
+            ProjectDocument Project
             )
         {
+            FieldFeatureSet Features = Project.Features;
+            IReadOnlyList<(double Lat, double Lon)>? Boundary = FieldBoundaryResolver.Resolve(
+                Project.Survey,
+                Project.DesignGrid);
             for (int Index = 0; Index < Features.Roads.Count; Index++)
             {
                 RoadFeature Road = Features.Roads[Index];
@@ -113,7 +125,10 @@ namespace AgGradeDesigner.Core.Haul
                 if (Road.Vertices.Count < FieldFeatureSet.MIN_ROAD_VERTICES)
                     continue;
 
-                Options.Roads.Add(ToRoadCentreline(Road));
+                // A road that leaves the field and comes back is two centrelines. Each ends on the boundary.
+                List<List<FeatureVertex>> Pieces = RoadFieldClip.Clip(Road.Vertices, Boundary);
+                for (int PieceIndex = 0; PieceIndex < Pieces.Count; PieceIndex++)
+                    Options.Roads.Add(ToRoadCentreline(Road, Pieces[PieceIndex]));
             }
 
             for (int Index = 0; Index < Features.Wells.Count; Index++)
@@ -128,23 +143,25 @@ namespace AgGradeDesigner.Core.Haul
         }
 
         /// <summary>
-        /// Builds one engine centreline from a saved road.
+        /// Builds one engine centreline from the inside part of a saved road.
         /// </summary>
-        /// <param name="Road">Road saved on the project, in metres and decimal degrees.</param>
+        /// <param name="Road">Road saved on the project. Its bed, height, and slope are copied.</param>
+        /// <param name="Vertices">Centreline after clipping to the field, in decimal degrees.</param>
         /// <returns>Centreline in project metres, with the bed, height, and side slope in feet.</returns>
         private static HaulBuilder.RoadCentreline ToRoadCentreline
             (
-            RoadFeature Road
+            RoadFeature Road,
+            IReadOnlyList<FeatureVertex> Vertices
             )
         {
-            (double X, double Y)[] Vertices = new (double X, double Y)[Road.Vertices.Count];
-            for (int Index = 0; Index < Road.Vertices.Count; Index++)
+            (double X, double Y)[] Projected = new (double X, double Y)[Vertices.Count];
+            for (int Index = 0; Index < Vertices.Count; Index++)
             {
-                FeatureVertex Vertex = Road.Vertices[Index];
-                Vertices[Index] = ToProjectMetres(Vertex.Latitude, Vertex.Longitude);
+                FeatureVertex Vertex = Vertices[Index];
+                Projected[Index] = ToProjectMetres(Vertex.Latitude, Vertex.Longitude);
             }
 
-            return new HaulBuilder.RoadCentreline(Vertices)
+            return new HaulBuilder.RoadCentreline(Projected)
             {
                 MinLanes = PLACED_ROAD_MIN_LANES,
                 MinRoadbedFt = MetresToFeet(Road.BedWidthM),
@@ -265,6 +282,7 @@ namespace AgGradeDesigner.Core.Haul
             Target.NearEmptyBowlFraction = Source.NearEmptyBowlFraction;
             Target.ArcSpeedMph = Source.ArcSpeedMph;
             Target.GradeLaneSpeedMph = Source.GradeLaneSpeedMph;
+            Target.AllowLeaveField = Source.AllowLeaveField;
         }
 
         /// <summary>
