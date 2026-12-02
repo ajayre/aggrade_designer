@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 
+using AgGradeDesigner.Core;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Units;
@@ -30,7 +31,7 @@ namespace AgGradeDesigner.ViewModels
             /// <summary>Equipment values still round-trip with haul settings. The section itself is edited in Settings.</summary>
             Equipment,
 
-            /// <summary>Field efficiency, swell, grid size, and zone count.</summary>
+            /// <summary>Field efficiency, swell, grid size, zone count, and finish-profile limits.</summary>
             FieldOperation,
 
             /// <summary>Loading, haul, and other travel speed parameters.</summary>
@@ -176,6 +177,22 @@ namespace AgGradeDesigner.ViewModels
         /// <summary>Haul grid cell size in display units.</summary>
         [ObservableProperty]
         private double _GridSizeDisplay;
+
+        /// <summary>Grade band in display depth units. Zero turns the band off.</summary>
+        [ObservableProperty]
+        private double _GradeBandDisplay;
+
+        /// <summary>Publish floor as a percent of the bowl. Zero publishes every haul.</summary>
+        [ObservableProperty]
+        private double _PublishFloorPercent;
+
+        /// <summary>Whether leftover scraper-depth cells are packed into hauls after the publish floor.</summary>
+        [ObservableProperty]
+        private bool _ResidueSweep;
+
+        /// <summary>Blade-up cap in display length units. Zero turns the cap off.</summary>
+        [ObservableProperty]
+        private double _BladeUpCapDisplay;
 
         /// <summary>Max depth per pass in display units.</summary>
         [ObservableProperty]
@@ -646,6 +663,10 @@ namespace AgGradeDesigner.ViewModels
             SwellFactor = HaulDisplayUnits.RoundForDisplay(Session.SwellFactor);
             FieldEfficiencyPercent = HaulDisplayUnits.RoundForDisplay(Session.FieldEfficiency * FRACTION_TO_PERCENT);
             Zones = Session.Zones;
+            GradeBandDisplay = HaulDisplayUnits.DepthToDisplay(Session.GradeToleranceMm, Units);
+            PublishFloorPercent = HaulDisplayUnits.RoundForDisplay(Session.MinTripLoadPct * FRACTION_TO_PERCENT);
+            ResidueSweep = Session.ResidueSweep;
+            BladeUpCapDisplay = HaulDisplayUnits.LengthToDisplay(MetresToFeet(Session.MaxBladeUpTransitM), Units);
 
             ShortJointRadii = Guidance.ShortJointRadii;
             ConnectorTieFraction = Guidance.ConnectorTieFraction;
@@ -747,6 +768,11 @@ namespace AgGradeDesigner.ViewModels
             Session.SwellFactor = SwellFactor;
             Session.FieldEfficiency = FieldEfficiencyPercent / FRACTION_TO_PERCENT;
             Session.Zones = Math.Max(0, Zones);
+            // intent: zero is off, and a negative entry would not mean off
+            Session.GradeToleranceMm = Math.Max(0.0, HaulDisplayUnits.DepthMmFromDisplay(GradeBandDisplay, Units));
+            Session.MinTripLoadPct = Math.Max(0.0, PublishFloorPercent / FRACTION_TO_PERCENT);
+            Session.ResidueSweep = ResidueSweep;
+            Session.MaxBladeUpTransitM = Math.Max(0.0, FeetToMetres(HaulDisplayUnits.LengthFtFromDisplay(BladeUpCapDisplay, Units)));
 
             Guidance.ShortJointRadii = ShortJointRadii;
             Guidance.ConnectorTieFraction = ConnectorTieFraction;
@@ -808,6 +834,32 @@ namespace AgGradeDesigner.ViewModels
             Session.PivotWheelbaseFt = HaulDisplayUnits.LengthFtFromDisplay(PivotWheelbaseDisplay, Units);
             Session.PivotClearanceFt = HaulDisplayUnits.LengthFtFromDisplay(PivotClearanceDisplay, Units);
             Session.PivotMoveCost = PivotMoveCost;
+        }
+
+        /// <summary>
+        /// Converts a stored blade-up cap from metres to feet for the length display helpers.
+        /// </summary>
+        /// <param name="Metres">Cap in metres.</param>
+        /// <returns>The same length in feet.</returns>
+        private static double MetresToFeet
+            (
+            double Metres
+            )
+        {
+            return Metres / FieldConstants.METERS_PER_FOOT;
+        }
+
+        /// <summary>
+        /// Converts a blade-up cap from feet back to the metres the haul engine stores.
+        /// </summary>
+        /// <param name="Feet">Cap in feet.</param>
+        /// <returns>The same length in metres.</returns>
+        private static double FeetToMetres
+            (
+            double Feet
+            )
+        {
+            return Feet * FieldConstants.METERS_PER_FOOT;
         }
 
         /// <summary>

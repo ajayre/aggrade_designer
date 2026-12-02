@@ -34,6 +34,7 @@ namespace AgGradeDesigner.Diagnostics
 
         /// <summary>
         /// Opens or extends the shared diagnostic log for a viewer lifecycle event.
+        /// Does nothing while Designer debug is off, so a haul view cannot turn that log on.
         /// </summary>
         /// <param name="Trigger">Short reason the session started or was extended.</param>
         public static void BeginSession
@@ -44,8 +45,12 @@ namespace AgGradeDesigner.Diagnostics
             if (!Enabled)
                 return;
 
+            // intent: haul view and other viewer events must not switch on Designer debug; that toggle is independent
+            if (!ImportDiagnosticsLog.IsEnabled)
+                return;
+
             if (!ImportDiagnosticsLog.IsActive)
-                ImportDiagnosticsLog.SetEnabled(true, $"ViewerLifecycle:{Trigger}");
+                ImportDiagnosticsLog.StartSession($"ViewerLifecycle:{Trigger}");
             else
                 ImportDiagnosticsLog.ExtendSession(TimeSpan.FromMinutes(5), $"ViewerLifecycle:{Trigger}");
         }

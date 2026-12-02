@@ -31,6 +31,7 @@ namespace AgGradeDesigner.Diagnostics
 
         /// <summary>
         /// Opens or extends the shared diagnostic log for a progressive 3D transition.
+        /// Does nothing while Designer debug is off, so a view change cannot turn that log on.
         /// </summary>
         /// <param name="Trigger">Short reason the session started or was extended.</param>
         public static void BeginSession
@@ -41,8 +42,12 @@ namespace AgGradeDesigner.Diagnostics
             if (!Enabled)
                 return;
 
+            // intent: a view-mode change must not switch on Designer debug; that toggle is independent of haul debug
+            if (!ImportDiagnosticsLog.IsEnabled)
+                return;
+
             if (!ImportDiagnosticsLog.IsActive)
-                ImportDiagnosticsLog.SetEnabled(true, $"Progressive3D:{Trigger}");
+                ImportDiagnosticsLog.StartSession($"Progressive3D:{Trigger}");
             else
                 ImportDiagnosticsLog.ExtendSession(TimeSpan.FromMinutes(3), $"Progressive3D:{Trigger}");
         }

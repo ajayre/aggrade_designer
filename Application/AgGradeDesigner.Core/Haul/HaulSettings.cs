@@ -68,6 +68,31 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>Cut zone count for sequencing (<see cref="HaulBuilder.HaulBuilderOptions.ZoneCount"/>).</summary>
         public int Zones { get; set; } = EngineDefaults.ZoneCount;
 
+        /// <summary>
+        /// Grade band in millimetres (<see cref="HaulBuilder.HaulBuilderOptions.GradeToleranceMm"/>).
+        /// Zero is off: a cell is scraper work under <see cref="ToleranceMm"/>.
+        /// </summary>
+        public double GradeToleranceMm { get; set; } = EngineDefaults.GradeToleranceMm;
+
+        /// <summary>
+        /// Publish floor as a fraction of the bowl (<see cref="HaulBuilder.HaulBuilderOptions.MinTripLoadPct"/>).
+        /// Zero is off: every haul is published.
+        /// </summary>
+        public double MinTripLoadPct { get; set; } = EngineDefaults.MinTripLoadPct;
+
+        /// <summary>
+        /// Whether leftover scraper-depth cells are packed into hauls after the publish floor.
+        /// Off leaves that soil as residue.
+        /// </summary>
+        public bool ResidueSweep { get; set; } = EngineDefaults.ResidueSweep;
+
+        /// <summary>
+        /// Most blade-up driving, in metres, between detached cut pieces on one haul
+        /// (<see cref="HaulBuilder.HaulBuilderOptions.MaxBladeUpTransitM"/>).
+        /// Zero is off.
+        /// </summary>
+        public double MaxBladeUpTransitM { get; set; } = EngineDefaults.MaxBladeUpTransitM;
+
         /// <summary>Loading/cut speed in miles per hour.</summary>
         public double LoadingSpeedMph { get; set; } = EngineDefaults.CutSpeedMph;
 
@@ -165,6 +190,10 @@ namespace AgGradeDesigner.Core.Haul
                 EnableMinimumWorkLength = EnableMinimumWorkLength,
                 FieldEfficiency = FieldEfficiency,
                 Zones = Zones,
+                GradeToleranceMm = GradeToleranceMm,
+                MinTripLoadPct = MinTripLoadPct,
+                ResidueSweep = ResidueSweep,
+                MaxBladeUpTransitM = MaxBladeUpTransitM,
                 LoadingSpeedMph = LoadingSpeedMph,
                 HaulSpeedMph = HaulSpeedMph,
                 DumpingSpeedMph = DumpingSpeedMph,
@@ -211,6 +240,10 @@ namespace AgGradeDesigner.Core.Haul
             EnableMinimumWorkLength = Source.EnableMinimumWorkLength;
             FieldEfficiency = Source.FieldEfficiency;
             Zones = Source.Zones;
+            GradeToleranceMm = Source.GradeToleranceMm;
+            MinTripLoadPct = Source.MinTripLoadPct;
+            ResidueSweep = Source.ResidueSweep;
+            MaxBladeUpTransitM = Source.MaxBladeUpTransitM;
             LoadingSpeedMph = Source.LoadingSpeedMph;
             HaulSpeedMph = Source.HaulSpeedMph;
             DumpingSpeedMph = Source.DumpingSpeedMph;

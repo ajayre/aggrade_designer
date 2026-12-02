@@ -3,9 +3,8 @@ namespace AgGradeDesigner.Core.Haul
     /// <summary>
     /// Session-only haul debug trace switch. Off until the settings dialog turns it on.
     /// The choice is not stored in the project or the user settings file.
-    /// When it is on, <see cref="FilePath"/> is the trace file for the next haul runs,
-    /// and <see cref="HaulOptionsBuilder"/> copies it onto <see cref="HaulBuilder.HaulBuilderOptions"/>
-    /// before planning starts.
+    /// While it is on, each haul calculation gets a new file under <see cref="FolderPath"/>.
+    /// <see cref="FilePath"/> is the file from the latest calculation.
     /// </summary>
     public static class HaulDebugTraceSession
     {
@@ -21,7 +20,7 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>Whether the next haul run writes a debug trace.</summary>
         private static bool _Enabled;
 
-        /// <summary>Full trace file path while <see cref="_Enabled"/> is true. Empty when tracing is off.</summary>
+        /// <summary>Full trace file path from the latest haul calculation. Empty until that calculation runs.</summary>
         private static string _FilePath = string.Empty;
 
         /// <summary>
@@ -37,7 +36,8 @@ namespace AgGradeDesigner.Core.Haul
         }
 
         /// <summary>
-        /// Full path of the trace file, including the file name. Empty when tracing is off.
+        /// Full path of the trace file from the latest haul calculation, including the file name.
+        /// Empty until a calculation runs with tracing on, and empty again when tracing is turned off.
         /// </summary>
         public static string FilePath
         {
@@ -55,43 +55,19 @@ namespace AgGradeDesigner.Core.Haul
 
         /// <summary>
         /// Turns tracing on or off for the rest of this application session.
-        /// Turning it on stores <paramref name="FilePath"/>. A blank path gets a new temporary file name.
+        /// The trace file name is not chosen here. Each haul calculation allocates its own file.
         /// </summary>
-        /// <param name="Enabled">Whether later haul runs write a debug trace.</param>
-        /// <param name="FilePath">
-        /// Full trace file path. Ignored when turning tracing off.
-        /// When turning tracing on, a blank value allocates a new temporary file.
-        /// </param>
-        /// <exception cref="ArgumentException">
-        /// Tracing is being turned on and the path is empty, a folder, or has no file name.
-        /// </exception>
+        /// <param name="Enabled">Whether later haul calculations write a debug trace.</param>
         public static void SetEnabled
             (
-            bool Enabled,
-            string? FilePath = null
+            bool Enabled
             )
         {
-            if (!Enabled)
-            {
-                lock (Gate)
-                {
-                    _Enabled = false;
-                    _FilePath = string.Empty;
-                }
-
-                return;
-            }
-
-            string PathText = string.IsNullOrWhiteSpace(FilePath) ? CreateFilePath() : FilePath;
-            string Full = RequireFilePath(PathText);
-            string? Folder = Path.GetDirectoryName(Full);
-            if (!string.IsNullOrEmpty(Folder))
-                Directory.CreateDirectory(Folder);
-
             lock (Gate)
             {
-                _Enabled = true;
-                _FilePath = Full;
+                _Enabled = Enabled;
+                // intent: a file chosen for an earlier run must not be reused after the switch changes
+                _FilePath = string.Empty;
             }
         }
 
@@ -123,13 +99,14 @@ namespace AgGradeDesigner.Core.Haul
         }
 
         /// <summary>
-        /// Copies the session switch onto engine options.
+        /// Copies the session switch onto engine options for one haul calculation.
         /// Tracing stays off unless this session turned it on.
+        /// When it is on, this allocates a new trace file so the previous calculation is kept.
         /// An empty path or a folder path is rejected here, before the engine starts planning.
         /// </summary>
         /// <param name="Options">Options about to be planned.</param>
         /// <exception cref="ArgumentException">
-        /// Tracing is on and the stored path is empty, a folder, or has no file name.
+        /// Tracing is on and the new path is empty, a folder, or has no file name.
         /// </exception>
         public static void ApplyTo
             (
@@ -137,12 +114,8 @@ namespace AgGradeDesigner.Core.Haul
             )
         {
             bool Enabled;
-            string PathText;
             lock (Gate)
-            {
                 Enabled = _Enabled;
-                PathText = _FilePath;
-            }
 
             if (!Enabled)
             {
@@ -151,8 +124,21 @@ namespace AgGradeDesigner.Core.Haul
                 return;
             }
 
-            // intent: the engine also rejects a bad path, but planning must not start with one
-            Options.DebugTracePath = RequireFilePath(PathText);
+            // intent: one file per calculation; reusing the last path overwrites that trace
+            string Full = RequireFilePath(CreateFilePath());
+            lock (Gate)
+            {
+                if (!_Enabled)
+                {
+                    Options.EnableDebugTrace = false;
+                    Options.DebugTracePath = string.Empty;
+                    return;
+                }
+
+                _FilePath = Full;
+            }
+
+            Options.DebugTracePath = Full;
             Options.EnableDebugTrace = true;
         }
 

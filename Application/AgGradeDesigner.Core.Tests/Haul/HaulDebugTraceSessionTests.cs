@@ -76,28 +76,25 @@ namespace AgGradeDesigner.Core.Tests.Haul
         }
 
         /// <summary>
-        /// Verifies an enabled session copies the full file path onto haul options.
+        /// Verifies each haul calculation gets a new trace file while the session switch is on.
         /// </summary>
         [Fact]
-        public void Build_CopiesEnabledTracePath
+        public void Build_AllocatesANewTraceFileEachRun
             (
             )
         {
-            string TracePath = HaulDebugTraceSession.CreateFilePath();
-            HaulDebugTraceSession.SetEnabled(true, TracePath);
+            HaulDebugTraceSession.SetEnabled(true);
+            ProjectDocument Project = new ProjectDocument { DesignParameters = new DesignParameters() };
 
-            HaulBuilder.HaulBuilderOptions Options = HaulOptionsBuilder.Build(
-                new ProjectDocument { DesignParameters = new DesignParameters() },
-                new HaulSettings(),
-                "unused.agd");
+            HaulBuilder.HaulBuilderOptions First = HaulOptionsBuilder.Build(Project, new HaulSettings(), "unused.agd");
+            HaulBuilder.HaulBuilderOptions Second = HaulOptionsBuilder.Build(Project, new HaulSettings(), "unused.agd");
 
-            Assert.True(Options.EnableDebugTrace);
-            Assert.Equal(Path.GetFullPath(TracePath), Options.DebugTracePath);
-            Assert.False(string.IsNullOrEmpty(Path.GetFileName(Options.DebugTracePath)));
-            Assert.Contains(
-                HaulDebugTraceSession.FILE_NAME_TOKEN,
-                Path.GetFileName(Options.DebugTracePath),
-                StringComparison.Ordinal);
+            Assert.True(First.EnableDebugTrace);
+            Assert.True(Second.EnableDebugTrace);
+            Assert.NotEqual(First.DebugTracePath, Second.DebugTracePath);
+            Assert.Equal(Second.DebugTracePath, HaulDebugTraceSession.FilePath);
+            AssertTraceFile(First.DebugTracePath);
+            AssertTraceFile(Second.DebugTracePath);
         }
 
         /// <summary>
@@ -116,34 +113,13 @@ namespace AgGradeDesigner.Core.Tests.Haul
             Assert.Throws<ArgumentException>(() => HaulDebugTraceSession.RequireFilePath(Folder));
             Assert.Throws<ArgumentException>(() =>
                 HaulDebugTraceSession.RequireFilePath(Folder + Path.DirectorySeparatorChar));
-            Assert.Throws<ArgumentException>(() => HaulDebugTraceSession.SetEnabled(true, Folder));
-            Assert.False(HaulDebugTraceSession.IsEnabled);
-
-            // intent: a path that is turned into a directory after the toggle must still fail before planning
-            string FilePath = HaulDebugTraceSession.CreateFilePath();
-            HaulDebugTraceSession.SetEnabled(true, FilePath);
-            Directory.CreateDirectory(FilePath);
-            try
-            {
-                ArgumentException Ex = Assert.Throws<ArgumentException>(() =>
-                    HaulOptionsBuilder.Build(
-                        new ProjectDocument { DesignParameters = new DesignParameters() },
-                        new HaulSettings(),
-                        "unused.agd"));
-                Assert.Contains("file name", Ex.Message, StringComparison.OrdinalIgnoreCase);
-            }
-            finally
-            {
-                if (Directory.Exists(FilePath))
-                    Directory.Delete(FilePath);
-            }
         }
 
         /// <summary>
-        /// Verifies turning the settings toggle on allocates a haulbuilder temp file, and cancel discards it.
+        /// Verifies cancel leaves haul debug off and does not choose a trace file.
         /// </summary>
         [Fact]
-        public void SettingsDialog_TurnOnAllocatesFileAndCancelDiscardsIt
+        public void SettingsDialog_CancelLeavesHaulDebugOff
             (
             )
         {
@@ -157,21 +133,12 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 Assert.Equal(string.Empty, Dialog.HaulDebugTraceFilePath);
 
                 Dialog.HaulDebugTraceEnabled = true;
-                string First = Dialog.HaulDebugTraceFilePath;
-                Assert.Contains(
-                    HaulDebugTraceSession.FILE_NAME_TOKEN,
-                    Path.GetFileName(First),
-                    StringComparison.Ordinal);
-                Assert.Equal(HaulDebugTraceSession.FolderPath, Path.GetDirectoryName(First));
-
-                Dialog.HaulDebugTraceEnabled = false;
                 Assert.Equal(string.Empty, Dialog.HaulDebugTraceFilePath);
-                Dialog.HaulDebugTraceEnabled = true;
-                Assert.NotEqual(First, Dialog.HaulDebugTraceFilePath);
-
                 Dialog.CancelCommand.Execute(null);
+
                 Assert.False(Dialog.Confirmed);
                 Assert.False(HaulDebugTraceSession.IsEnabled);
+                Assert.Equal(string.Empty, HaulDebugTraceSession.FilePath);
 
                 SettingsDialogViewModel Reopened = new SettingsDialogViewModel(Service);
                 Assert.False(Reopened.HaulDebugTraceEnabled);
@@ -184,10 +151,11 @@ namespace AgGradeDesigner.Core.Tests.Haul
         }
 
         /// <summary>
-        /// Verifies OK keeps the generated file and later haul options use that full path.
+        /// Verifies OK turns haul debug on without choosing the trace file or enabling Designer debug.
+        /// The file name is chosen when a haul calculation runs, and the next run uses a different name.
         /// </summary>
         [Fact]
-        public void SettingsDialog_OkUsesGeneratedTraceFile
+        public void SettingsDialog_OkEnablesTraceWithoutReusingOneFile
             (
             )
         {
@@ -196,29 +164,55 @@ namespace AgGradeDesigner.Core.Tests.Haul
             {
                 UserSettingsService Service = new UserSettingsService(new UserSettingsStore(SettingsPath));
                 SettingsDialogViewModel Dialog = new SettingsDialogViewModel(Service);
+                Assert.False(Dialog.DebugLogEnabled);
                 Dialog.HaulDebugTraceEnabled = true;
-                string TracePath = Dialog.HaulDebugTraceFilePath;
+                Assert.False(Dialog.DebugLogEnabled);
                 Dialog.OkCommand.Execute(null);
 
                 Assert.True(Dialog.Confirmed);
+                Assert.False(Dialog.DebugLogEnabled);
+                Assert.False(ImportDiagnosticsLog.IsEnabled);
                 Assert.True(HaulDebugTraceSession.IsEnabled);
-                Assert.Equal(Path.GetFullPath(TracePath), HaulDebugTraceSession.FilePath);
+                Assert.Equal(string.Empty, HaulDebugTraceSession.FilePath);
+                ViewerLifecycleDiagnostics.BeginSession("HaulView");
+                ProgressiveThreeDDiagnostics.BeginSession("HaulView");
+                Assert.False(ImportDiagnosticsLog.IsEnabled);
+
+                ProjectDocument Project = new ProjectDocument { DesignParameters = new DesignParameters() };
+                HaulBuilder.HaulBuilderOptions First = HaulOptionsBuilder.Build(Project, new HaulSettings(), "unused.agd");
+                HaulBuilder.HaulBuilderOptions Second = HaulOptionsBuilder.Build(Project, new HaulSettings(), "unused.agd");
+                Assert.NotEqual(First.DebugTracePath, Second.DebugTracePath);
+                Assert.Equal(Second.DebugTracePath, HaulDebugTraceSession.FilePath);
+                AssertTraceFile(First.DebugTracePath);
+                AssertTraceFile(Second.DebugTracePath);
 
                 SettingsDialogViewModel Reopened = new SettingsDialogViewModel(Service);
                 Assert.True(Reopened.HaulDebugTraceEnabled);
-                Assert.Equal(Path.GetFullPath(TracePath), Reopened.HaulDebugTraceFilePath);
-
-                HaulBuilder.HaulBuilderOptions Options = HaulOptionsBuilder.Build(
-                    new ProjectDocument { DesignParameters = new DesignParameters() },
-                    new HaulSettings(),
-                    "unused.agd");
-                Assert.True(Options.EnableDebugTrace);
-                Assert.Equal(HaulDebugTraceSession.FilePath, Options.DebugTracePath);
+                Assert.Equal(Second.DebugTracePath, Reopened.HaulDebugTraceFilePath);
             }
             finally
             {
+                ImportDiagnosticsLog.SetEnabled(false);
                 TempFile.DeleteIfExists(SettingsPath);
             }
+        }
+
+        /// <summary>
+        /// Checks that a trace path is a new haulbuilder file in the debug output folder.
+        /// </summary>
+        /// <param name="TracePath">Full path assigned to one haul calculation.</param>
+        private static void AssertTraceFile
+            (
+            string TracePath
+            )
+        {
+            Assert.False(string.IsNullOrEmpty(Path.GetFileName(TracePath)));
+            Assert.Contains(
+                HaulDebugTraceSession.FILE_NAME_TOKEN,
+                Path.GetFileName(TracePath),
+                StringComparison.Ordinal);
+            Assert.Equal(HaulDebugTraceSession.FolderPath, Path.GetDirectoryName(TracePath));
+            Assert.False(Directory.Exists(TracePath));
         }
 
         /// <summary>

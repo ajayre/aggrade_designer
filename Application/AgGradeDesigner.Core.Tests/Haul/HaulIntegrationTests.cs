@@ -43,6 +43,10 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 Original.Guidance.AllowLeaveField = true;
                 Original.Optimization.ClusterModeAverageWindow = 0;
                 Original.Ponding.Audit = true;
+                Original.GradeToleranceMm = 25.0;
+                Original.MinTripLoadPct = 0.25;
+                Original.ResidueSweep = true;
+                Original.MaxBladeUpTransitM = 30.0;
                 Store.SaveHaulSettings(Original);
 
                 HaulSettings Reloaded = Store.LoadHaulSettings();
@@ -56,6 +60,10 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 Assert.True(Reloaded.Guidance.AllowLeaveField);
                 Assert.Equal(0, Reloaded.Optimization.ClusterModeAverageWindow);
                 Assert.True(Reloaded.Ponding.Audit);
+                Assert.Equal(25.0, Reloaded.GradeToleranceMm);
+                Assert.Equal(0.25, Reloaded.MinTripLoadPct);
+                Assert.True(Reloaded.ResidueSweep);
+                Assert.Equal(30.0, Reloaded.MaxBladeUpTransitM);
                 Assert.Equal(HaulSettings.DEFAULT_MAX_FUEL_GAL_PER_HOUR, Reloaded.MaxFuelGalPerHour);
                 Assert.Equal(HaulSettings.DEFAULT_MAX_DRAWBAR_HP, Reloaded.MaxDrawbarHp);
                 Assert.Equal(HaulSettings.DEFAULT_DIESEL_PRICE_PER_GALLON, Reloaded.PricePerGallon);
@@ -166,6 +174,56 @@ namespace AgGradeDesigner.Core.Tests.Haul
             finally
             {
                 TempFile.DeleteIfExists(SettingsPath);
+                TempFile.DeleteIfExists(ProjectPath);
+            }
+        }
+
+        /// <summary>
+        /// Verifies grade band, publish floor, residue sweep, and blade-up cap round-trip in a project file.
+        /// A haul element that predates the attributes keeps them off.
+        /// </summary>
+        [Fact]
+        public void ProjectSave_RoundTripsFinishProfileOptionsAndDefaultsMissingAttributesOff
+            (
+            )
+        {
+            const double GRADE_BAND_MM = 25.0;
+            const double PUBLISH_FLOOR = 0.25;
+            const double BLADE_UP_CAP_M = 30.0;
+
+            string ProjectPath = TempFile.Path(".agproject");
+            try
+            {
+                ProjectDocument Project = ImportHandoffProjectFactory.CreateDesignAgdProject();
+                Project.HaulSettings.GradeToleranceMm = GRADE_BAND_MM;
+                Project.HaulSettings.MinTripLoadPct = PUBLISH_FLOOR;
+                Project.HaulSettings.ResidueSweep = true;
+                Project.HaulSettings.MaxBladeUpTransitM = BLADE_UP_CAP_M;
+                AgDesignSerializer.Save(Project, ProjectPath);
+
+                ProjectDocument Reloaded = AgDesignSerializer.Load(ProjectPath);
+                Assert.Equal(GRADE_BAND_MM, Reloaded.HaulSettings.GradeToleranceMm);
+                Assert.Equal(PUBLISH_FLOOR, Reloaded.HaulSettings.MinTripLoadPct);
+                Assert.True(Reloaded.HaulSettings.ResidueSweep);
+                Assert.Equal(BLADE_UP_CAP_M, Reloaded.HaulSettings.MaxBladeUpTransitM);
+
+                // intent: older projects omit these attributes and must stay on the Finish profile's off values
+                string Xml = AgProjectArchive.Read(ProjectPath);
+                Xml = Xml.Replace(" gradeToleranceMm=\"" + GRADE_BAND_MM.ToString("G17", System.Globalization.CultureInfo.InvariantCulture) + "\"", string.Empty, StringComparison.Ordinal);
+                Xml = Xml.Replace(" minTripLoadPct=\"" + PUBLISH_FLOOR.ToString("G17", System.Globalization.CultureInfo.InvariantCulture) + "\"", string.Empty, StringComparison.Ordinal);
+                Xml = Xml.Replace(" residueSweep=\"true\"", string.Empty, StringComparison.Ordinal);
+                Xml = Xml.Replace(" maxBladeUpTransitM=\"" + BLADE_UP_CAP_M.ToString("G17", System.Globalization.CultureInfo.InvariantCulture) + "\"", string.Empty, StringComparison.Ordinal);
+                AgProjectArchive.Write(ProjectPath, Xml);
+
+                ProjectDocument Older = AgDesignSerializer.Load(ProjectPath);
+                HaulSettings Defaults = new HaulSettings();
+                Assert.Equal(Defaults.GradeToleranceMm, Older.HaulSettings.GradeToleranceMm);
+                Assert.Equal(Defaults.MinTripLoadPct, Older.HaulSettings.MinTripLoadPct);
+                Assert.Equal(Defaults.ResidueSweep, Older.HaulSettings.ResidueSweep);
+                Assert.Equal(Defaults.MaxBladeUpTransitM, Older.HaulSettings.MaxBladeUpTransitM);
+            }
+            finally
+            {
                 TempFile.DeleteIfExists(ProjectPath);
             }
         }
@@ -498,6 +556,10 @@ namespace AgGradeDesigner.Core.Tests.Haul
             Dialog.MinimumWorkLengthDisplay = EnteredFeet;
             Dialog.EquipmentWidthDisplay = EnteredFeet;
             Dialog.EquipmentLengthDisplay = EnteredFeet;
+            Dialog.GradeBandDisplay = EnteredInches;
+            Dialog.BladeUpCapDisplay = EnteredFeet;
+            Dialog.PublishFloorPercent = 25.0;
+            Dialog.ResidueSweep = true;
             Dialog.OkCommand.Execute(null);
 
             HaulSettings Accepted = Dialog.ToHaulSettings();
@@ -508,6 +570,10 @@ namespace AgGradeDesigner.Core.Tests.Haul
             Assert.Equal(EnteredFeet, Accepted.MinimumWorkLengthFt);
             Assert.Equal(EnteredFeet, Accepted.EquipmentWidthFt);
             Assert.Equal(EnteredFeet, Accepted.EquipmentLengthFt);
+            Assert.Equal(EnteredInches, HaulDisplayUnits.DepthToDisplay(Accepted.GradeToleranceMm, DisplayUnitSystem.Imperial));
+            Assert.Equal(EnteredFeet, HaulDisplayUnits.LengthToDisplay(Accepted.MaxBladeUpTransitM / FieldConstants.METERS_PER_FOOT, DisplayUnitSystem.Imperial));
+            Assert.Equal(0.25, Accepted.MinTripLoadPct);
+            Assert.True(Accepted.ResidueSweep);
         }
 
         /// <summary>
@@ -556,6 +622,11 @@ namespace AgGradeDesigner.Core.Tests.Haul
             Assert.Equal(5.0, Settings.Guidance.ArcSpeedMph);
             Assert.Equal(5.0, Settings.Guidance.GradeLaneSpeedMph);
             Assert.False(Settings.Guidance.AllowLeaveField);
+            HaulBuilder.HaulBuilderOptions Engine = new HaulBuilder.HaulBuilderOptions();
+            Assert.Equal(Engine.GradeToleranceMm, Settings.GradeToleranceMm);
+            Assert.Equal(Engine.MinTripLoadPct, Settings.MinTripLoadPct);
+            Assert.Equal(Engine.ResidueSweep, Settings.ResidueSweep);
+            Assert.Equal(Engine.MaxBladeUpTransitM, Settings.MaxBladeUpTransitM);
         }
 
         /// <summary>
@@ -581,6 +652,10 @@ namespace AgGradeDesigner.Core.Tests.Haul
             Settings.Ponding.ObjectiveMode = HaulBuilder.PondingObjectiveMode.AverageDepth;
             Settings.Ponding.CheckpointInterval = 0;
             Settings.Ponding.OutletSpecs.Add("40.1,-105.2");
+            Settings.GradeToleranceMm = 25.0;
+            Settings.MinTripLoadPct = 0.25;
+            Settings.ResidueSweep = true;
+            Settings.MaxBladeUpTransitM = 30.0;
 
             HaulBuilder.HaulBuilderOptions Options = HaulOptionsBuilder.Build(Project, Settings, "unused.agd");
             Assert.Equal(1.15, Options.CutFillRatio);
@@ -595,6 +670,10 @@ namespace AgGradeDesigner.Core.Tests.Haul
             Assert.Equal(HaulBuilder.PondingObjectiveMode.AverageDepth, Options.Ponding.ObjectiveMode);
             Assert.Null(Options.Ponding.CheckpointInterval);
             Assert.Equal("40.1,-105.2", Assert.Single(Options.Ponding.OutletSpecs));
+            Assert.Equal(25.0, Options.GradeToleranceMm);
+            Assert.Equal(0.25, Options.MinTripLoadPct);
+            Assert.True(Options.ResidueSweep);
+            Assert.Equal(30.0, Options.MaxBladeUpTransitM);
             Assert.Equal(HaulSettings.DEFAULT_MAX_FUEL_GAL_PER_HOUR, Options.Diesel.MaxFuelGalPerHour);
             Assert.Equal(HaulSettings.DEFAULT_MAX_DRAWBAR_HP, Options.Diesel.MaxDrawbarHp);
             Assert.Equal(HaulSettings.DEFAULT_DIESEL_PRICE_PER_GALLON, Options.Diesel.PricePerGallon);

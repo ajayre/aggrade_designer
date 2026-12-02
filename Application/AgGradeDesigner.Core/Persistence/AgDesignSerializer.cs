@@ -399,6 +399,10 @@ namespace AgGradeDesigner.Core.Persistence
                 new XAttribute("enableMinimumWorkLength", Settings.EnableMinimumWorkLength ? "true" : "false"),
                 new XAttribute("fieldEfficiency", Settings.FieldEfficiency.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("zones", Settings.Zones.ToString(CultureInfo.InvariantCulture)),
+                Attr("gradeToleranceMm", Settings.GradeToleranceMm),
+                Attr("minTripLoadPct", Settings.MinTripLoadPct),
+                BoolAttr("residueSweep", Settings.ResidueSweep),
+                Attr("maxBladeUpTransitM", Settings.MaxBladeUpTransitM),
                 new XAttribute("loadingSpeedMph", Settings.LoadingSpeedMph.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("haulSpeedMph", Settings.HaulSpeedMph.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("dumpingSpeedMph", Settings.DumpingSpeedMph.ToString("G17", CultureInfo.InvariantCulture)),
@@ -643,6 +647,10 @@ namespace AgGradeDesigner.Core.Persistence
             Settings.EnableMinimumWorkLength = ParseBoolAttr(El, "enableMinimumWorkLength", Defaults.EnableMinimumWorkLength);
             Settings.FieldEfficiency = ParseAttrDouble(El, "fieldEfficiency", Defaults.FieldEfficiency);
             Settings.Zones = ParseAttrInt(El, "zones", Defaults.Zones);
+            Settings.GradeToleranceMm = ParseAttrDouble(El, "gradeToleranceMm", Defaults.GradeToleranceMm);
+            Settings.MinTripLoadPct = ParseAttrDouble(El, "minTripLoadPct", Defaults.MinTripLoadPct);
+            Settings.ResidueSweep = ParseBoolAttr(El, "residueSweep", Defaults.ResidueSweep);
+            Settings.MaxBladeUpTransitM = ParseAttrDouble(El, "maxBladeUpTransitM", Defaults.MaxBladeUpTransitM);
             Settings.LoadingSpeedMph = ParseAttrDouble(El, "loadingSpeedMph", Defaults.LoadingSpeedMph);
             Settings.HaulSpeedMph = ParseAttrDouble(El, "haulSpeedMph", Defaults.HaulSpeedMph);
             Settings.DumpingSpeedMph = ParseAttrDouble(El, "dumpingSpeedMph", Defaults.DumpingSpeedMph);

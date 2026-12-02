@@ -29,7 +29,7 @@ namespace AgGradeDesigner.Core.Haul
         /// <param name="AgdPath">Temporary AGD file path passed to the engine.</param>
         /// <returns>Configured options ready for <see cref="HaulBuilder.HaulBuilderEngine.Run"/>.</returns>
         /// <exception cref="ArgumentException">
-        /// The session debug trace is on and its path is empty or names a folder.
+        /// Haul debug tracing is on and the new trace path is empty or names a folder.
         /// </exception>
         public static HaulBuilder.HaulBuilderOptions Build
             (
@@ -72,6 +72,11 @@ namespace AgGradeDesigner.Core.Haul
                 PivotClearanceFt = Settings.PivotClearanceFt,
                 PivotMoveCost = Settings.PivotMoveCost,
                 ZoneCount = Settings.Zones,
+                // intent: assigning these, including zero and false, keeps the Finish profile from replacing the dialog values
+                GradeToleranceMm = Settings.GradeToleranceMm,
+                MinTripLoadPct = Settings.MinTripLoadPct,
+                ResidueSweep = Settings.ResidueSweep,
+                MaxBladeUpTransitM = Settings.MaxBladeUpTransitM,
                 PixelsPerCell = HaulBuilder.Constants.DEFAULT_PIXELS_PER_BIN,
                 FlowArrowStrideCells = HaulFlowFieldResolver.DEFAULT_ARROW_STRIDE,
                 RandomSeed = HaulBuilder.Constants.DEFAULT_SEED,
@@ -94,7 +99,7 @@ namespace AgGradeDesigner.Core.Haul
             // intent: only features the user saved are built; an empty list leaves the field without a road or pad
             ApplyFieldFeatures(Options, Project);
 
-            // intent: debug tracing stays off unless the settings dialog turned it on for this session
+            // intent: each haul calculation gets a new trace file when the session switch is on
             HaulDebugTraceSession.ApplyTo(Options);
             return Options;
         }

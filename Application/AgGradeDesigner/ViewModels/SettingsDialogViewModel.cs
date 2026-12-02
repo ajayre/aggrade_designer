@@ -30,16 +30,6 @@ namespace AgGradeDesigner.ViewModels
         private bool _SessionDebugLogEnabled;
 
         /// <summary>
-        /// Trace file chosen when the haul debug toggle was turned on. Empty while the toggle is off.
-        /// </summary>
-        private string _DraftTracePath = string.Empty;
-
-        /// <summary>
-        /// True while session state is being copied into the toggle, so that load does not allocate a new file.
-        /// </summary>
-        private bool _LoadingHaulDebugTrace;
-
-        /// <summary>
         /// Open project's haul settings. Equipment and diesel edits are written here on OK.
         /// Null when the dialog is opened without a project, as in the unit tests.
         /// </summary>
@@ -189,10 +179,10 @@ namespace AgGradeDesigner.ViewModels
         public string HaulDebugTraceFolderPath => HaulDebugTraceSession.FolderPath;
 
         /// <summary>
-        /// Full debug trace file path for this dialog session, including the file name.
-        /// Empty until the toggle is turned on.
+        /// Full path of the trace file from the latest haul calculation, including the file name.
+        /// Empty until a calculation runs with haul debug output on.
         /// </summary>
-        public string HaulDebugTraceFilePath => _DraftTracePath;
+        public string HaulDebugTraceFilePath => HaulDebugTraceSession.FilePath;
 
         /// <summary>
         /// Selected display unit option row for the combo box.
@@ -404,65 +394,20 @@ namespace AgGradeDesigner.ViewModels
             _SessionDebugLogEnabled = ImportDiagnosticsLog.IsEnabled;
             DebugLogEnabled = _SessionDebugLogEnabled;
 
-            // intent: opening the dialog must not replace the trace file already chosen for this session
-            _LoadingHaulDebugTrace = true;
-            try
-            {
-                _DraftTracePath = HaulDebugTraceSession.FilePath;
-                HaulDebugTraceEnabled = HaulDebugTraceSession.IsEnabled;
-            }
-            finally
-            {
-                _LoadingHaulDebugTrace = false;
-            }
-
+            HaulDebugTraceEnabled = HaulDebugTraceSession.IsEnabled;
             OnPropertyChanged(nameof(HaulDebugTraceFilePath));
             OnPropertyChanged(nameof(HaulDebugTraceFolderPath));
         }
 
         /// <summary>
-        /// Allocates a new temporary trace file when the user turns haul debug output on.
-        /// </summary>
-        /// <param name="Value">Whether the toggle is on.</param>
-        partial void OnHaulDebugTraceEnabledChanged
-            (
-            bool Value
-            )
-        {
-            if (_LoadingHaulDebugTrace)
-                return;
-
-            if (!Value)
-            {
-                _DraftTracePath = string.Empty;
-                OnPropertyChanged(nameof(HaulDebugTraceFilePath));
-                return;
-            }
-
-            // intent: each time tracing is switched on, keep the previous file and start a new one
-            _DraftTracePath = HaulDebugTraceSession.CreateFilePath();
-            OnPropertyChanged(nameof(HaulDebugTraceFilePath));
-        }
-
-        /// <summary>
-        /// Stores the haul debug trace choice for later haul runs.
-        /// The choice is not written to the user settings file.
+        /// Stores whether later haul calculations write a debug trace.
+        /// Each calculation allocates its own file. The choice is not written to the user settings file.
         /// </summary>
         private void CommitHaulDebugTrace
             (
             )
         {
-            if (!HaulDebugTraceEnabled)
-            {
-                HaulDebugTraceSession.SetEnabled(false);
-                return;
-            }
-
-            // intent: the toggle allocates the path; OK still fills one in if that step was skipped
-            if (string.IsNullOrWhiteSpace(_DraftTracePath))
-                _DraftTracePath = HaulDebugTraceSession.CreateFilePath();
-
-            HaulDebugTraceSession.SetEnabled(true, _DraftTracePath);
+            HaulDebugTraceSession.SetEnabled(HaulDebugTraceEnabled);
         }
 
         /// <summary>

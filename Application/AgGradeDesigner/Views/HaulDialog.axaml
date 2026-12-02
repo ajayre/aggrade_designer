@@ -5,7 +5,7 @@
         x:DataType="vm:HaulDialogViewModel"
         Title="Haul"
         Width="860"
-        Height="680"
+        Height="978"
         MinWidth="780"
         MinHeight="480"
         WindowStartupLocation="CenterOwner"
@@ -36,7 +36,7 @@
 
             <Border Grid.Column="1" Padding="24,20">
                 <Grid RowDefinitions="*,Auto">
-                    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer x:Name="SectionScroll" Grid.Row="0" VerticalScrollBarVisibility="Auto">
                         <Grid>
                             <StackPanel Spacing="8" VerticalAlignment="Top" IsVisible="{Binding IsFieldOperationSectionSelected}">
                                 <TextBlock Text="Field operation" FontSize="16" FontWeight="SemiBold"
@@ -56,6 +56,24 @@
                                 <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
                                     <TextBlock Text="Cut zones (0 disables)" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}"/>
                                     <NumericUpDown Grid.Column="1" Value="{Binding Zones}" Minimum="0" FormatString="F0"/>
+                                </Grid>
+                                <TextBlock Text="Zero turns the grade band, publish floor, and blade-up cap off."
+                                           TextWrapping="Wrap" Opacity="0.75" Foreground="{StaticResource AgTextPrimaryBrush}" Margin="0,4,0,4"/>
+                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
+                                    <TextBlock Text="{Binding DepthUnitSuffix, StringFormat=Grade band ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                                    <TextBox Grid.Column="1" Text="{Binding GradeBandDisplay}"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
+                                    <TextBlock Text="Publish floor (%)" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                                    <TextBox Grid.Column="1" Text="{Binding PublishFloorPercent}"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
+                                    <TextBlock Text="Residue sweep" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding ResidueSweep}" HorizontalAlignment="Left"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
+                                    <TextBlock Text="{Binding LengthUnitSuffix, StringFormat=Blade-up cap ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                                    <TextBox Grid.Column="1" Text="{Binding BladeUpCapDisplay}"/>
                                 </Grid>
                             </StackPanel>
 
