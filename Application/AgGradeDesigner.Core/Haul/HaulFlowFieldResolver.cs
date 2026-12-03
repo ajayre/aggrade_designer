@@ -97,8 +97,8 @@ namespace AgGradeDesigner.Core.Haul
 
             HaulBuilder.Grid? Grid = Data.Result?.Grid;
             HaulBuilder.FlowField? Flow = Data.Result?.Flow;
-            int ArrowStride = Data.Result?.Options?.FlowArrowStrideCells
-                ?? (Data.Payload.ArrowStride > 0 ? Data.Payload.ArrowStride : DEFAULT_ARROW_STRIDE);
+            // intent: the arrow stride is a library constant now, and a saved payload keeps the stride it was drawn with
+            int ArrowStride = Data.Payload.ArrowStride > 0 ? Data.Payload.ArrowStride : DEFAULT_ARROW_STRIDE;
             // intent: the engine always solves Poisson flow; persisted snapshots keep their own mode label
             string TransportMode = Data.Payload.FlowField?.Mode ?? "poisson";
 

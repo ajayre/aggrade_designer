@@ -49,7 +49,7 @@ namespace AgGradeDesigner.ViewModels
             /// <summary>Scraper, blade, depth, equipment size, tractor fuel, and pass limits.</summary>
             Equipment,
 
-            /// <summary>Diesel price used to cost a haul.</summary>
+            /// <summary>Diesel fuel, price, and horsepower used to cost a haul.</summary>
             Diesel,
 
             /// <summary>Miscellaneous session-only settings section.</summary>
@@ -72,7 +72,7 @@ namespace AgGradeDesigner.ViewModels
             _ProjectHaulSettings = ProjectHaulSettings;
             // AI provider controls remain implemented below, but are not listed while the AI panel is hidden.
             SettingsSectionItemViewModel UnitsSection = new SettingsSectionItemViewModel(this, SettingsSectionKind.Units, "Units");
-            SettingsSectionItemViewModel EquipmentSection = new SettingsSectionItemViewModel(this, SettingsSectionKind.Equipment, "Equipment");
+            SettingsSectionItemViewModel EquipmentSection = new SettingsSectionItemViewModel(this, SettingsSectionKind.Equipment, "Machine");
             SettingsSectionItemViewModel DieselSection = new SettingsSectionItemViewModel(this, SettingsSectionKind.Diesel, "Diesel");
             SettingsSectionItemViewModel MiscSection = new SettingsSectionItemViewModel(this, SettingsSectionKind.Misc, "Misc");
             Sections = new ReadOnlyCollection<SettingsSectionItemViewModel>([UnitsSection, EquipmentSection, DieselSection, MiscSection]);

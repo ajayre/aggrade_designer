@@ -862,6 +862,572 @@
             <param name="Points">Centreline. Null or a single point is zero.</param>
             <returns>Metres.</returns>
         </member>
+        <member name="T:HaulBuilder.BoundaryCrossingMeasure">
+            <summary>
+            Measures published guidance that leaves the field mask.
+            The haul list, the lifecycle points, and the hours already stored on the
+            result are not changed. Alternatives are built on copies.
+            </summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.SAMPLE_M">
+            <summary>Along-track step used to split a centreline into inside and outside pieces.</summary>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.Write(HaulBuilder.HaulBuilderResult,System.String)">
+            <summary>
+            Writes <c>boundary.txt</c> for one finished run.
+            The mask is <see cref="M:HaulBuilder.Grid.ContainsWorldXy(System.Double,System.Double)"/>, the same test the
+            leave-field checks use. It is the valid-cell mask, not an AGD ring.
+            </summary>
+            <param name="Result">Finished run. A missing lifecycle writes an explanation.</param>
+            <param name="OutDir">Directory that already holds the summary.</param>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.HalfWidthFt(HaulBuilder.HaulBuilderOptions)">
+            <summary>
+            Half the equipment width, in feet. The brief's 7 ft is half of the 14 ft default.
+            A missing option uses that default.
+            </summary>
+            <param name="Options">Run options, or null.</param>
+            <returns>Half-width in feet.</returns>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.MeasureGeometry(HaulBuilder.Grid,System.Collections.Generic.IReadOnlyList{HaulBuilder.LifecyclePlanner.Segment},System.Double)">
+            <summary>
+            Measures centreline and footprint stretches, and the blade-down edge-cell volume.
+            </summary>
+            <param name="Field">Valid-cell mask.</param>
+            <param name="Segments">Published lifecycle in drive order.</param>
+            <param name="HalfWidthM">Half the equipment width, in metres.</param>
+            <returns>The aggregated counts. Never null.</returns>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.EdgeCells(HaulBuilder.Grid)">
+            <summary>
+            True for a valid cell that shares a side with a missing or invalid cell.
+            Corner-only contact is not an edge. A centreline has to cross a side to leave the mask.
+            </summary>
+            <param name="Field">Valid-cell mask.</param>
+            <returns>A mask the same shape as the grid.</returns>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.WalkSegment(HaulBuilder.Grid,System.Boolean[0:,0:],System.Double[0:,0:],System.Double[0:,0:],HaulBuilder.LifecyclePlanner.Segment,System.Int32,System.Double,HaulBuilder.BoundaryCrossingMeasure.GeometryReport,System.Collections.Generic.HashSet{System.ValueTuple{System.Int32,System.Int32}})">
+            <summary>
+            Splits one segment into outside stretches and, for blade-down work, sums edge-cell volume.
+            </summary>
+            <param name="Field">Valid-cell mask.</param>
+            <param name="Edge">Edge-cell mask.</param>
+            <param name="Supply">Design cut, bank cubic yards.</param>
+            <param name="Demand">Design fill, bank cubic yards.</param>
+            <param name="Segment">Published segment.</param>
+            <param name="Index">Index in the published list.</param>
+            <param name="HalfWidthM">Half the equipment width, in metres.</param>
+            <param name="Report">Totals being filled.</param>
+            <param name="Counted">Edge cells already added to the field volume, so a cell is not billed twice.</param>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.ConsiderPiece(HaulBuilder.Grid,System.Boolean[0:,0:],System.Double,System.ValueTuple{System.Double,System.Double},System.ValueTuple{System.Double,System.Double},System.ValueTuple{System.Double,System.Double},System.Double,HaulBuilder.LifecyclePlanner.Segment,System.String,HaulBuilder.BoundaryCrossingMeasure.GeometryReport,HaulBuilder.BoundaryCrossingMeasure.Stretch,HaulBuilder.BoundaryCrossingMeasure.Stretch,System.Boolean@,System.Boolean@,System.Collections.Generic.HashSet{System.ValueTuple{System.Int32,System.Int32}})">
+            <summary>
+            Classifies one short piece and folds it into the open stretches.
+            A piece with one end outside contributes half its length, matching the
+            connector total already printed for a straddling sample, at this step.
+            </summary>
+            <param name="Field">Valid-cell mask.</param>
+            <param name="Edge">Edge-cell mask.</param>
+            <param name="HalfWidthM">Half the equipment width, in metres.</param>
+            <param name="Start">Piece start.</param>
+            <param name="Mid">Piece midpoint.</param>
+            <param name="End">Piece end.</param>
+            <param name="Length">Piece length in metres.</param>
+            <param name="Segment">Segment that owns the piece.</param>
+            <param name="Origin">Code path that wrote the segment.</param>
+            <param name="Report">Totals a finished stretch is added to.</param>
+            <param name="Center">Open centreline stretch.</param>
+            <param name="Foot">Open footprint stretch.</param>
+            <param name="CenterOut">Set when this segment's centreline leaves the mask.</param>
+            <param name="FootOut">Set when this segment's footprint leaves the mask.</param>
+            <param name="Hit">Valid cells touched by the centreline or an inside offset.</param>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.NoteCell(HaulBuilder.Grid,System.ValueTuple{System.Double,System.Double},System.Collections.Generic.HashSet{System.ValueTuple{System.Int32,System.Int32}})">
+            <summary>
+            Records a valid cell the sample landed in.
+            A sample outside the mask has no cell.
+            </summary>
+            <param name="Field">Valid-cell mask.</param>
+            <param name="Point">World point.</param>
+            <param name="Hit">Cells touched by this run.</param>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.ProbePoint(HaulBuilder.Grid,System.ValueTuple{System.Double,System.Double},System.ValueTuple{System.Double,System.Double},System.Double)">
+            <summary>
+            Samples the centreline and the two offsets at one point.
+            The offset direction is perpendicular to the piece. A zero-length piece has no offset.
+            </summary>
+            <param name="Field">Valid-cell mask.</param>
+            <param name="At">Point to sample.</param>
+            <param name="Other">The other end of the piece, used only for the perpendicular.</param>
+            <param name="HalfWidthM">Half the equipment width, in metres.</param>
+            <returns>The inside/outside state of the centre and the footprint.</returns>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.FarthestSide(HaulBuilder.BoundaryCrossingMeasure.Probe,HaulBuilder.BoundaryCrossingMeasure.Probe,HaulBuilder.BoundaryCrossingMeasure.Probe,System.Boolean)">
+            <summary>Side of the farther of three probes, for the centreline or the footprint.</summary>
+            <param name="Start">Piece start.</param>
+            <param name="Mid">Piece midpoint.</param>
+            <param name="End">Piece end.</param>
+            <param name="Foot">True for the footprint distance.</param>
+            <returns>North, east, south, west, or empty.</returns>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.ConsiderSide(System.Double,System.String,System.Double@,System.String@)">
+            <summary>Keeps the side of the larger distance.</summary>
+            <param name="Distance">Metres outside.</param>
+            <param name="Side">Side of that point.</param>
+            <param name="Best">Largest distance so far.</param>
+            <param name="BestSide">Side of that distance.</param>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.CloseStretch(HaulBuilder.BoundaryCrossingMeasure.Stretch,HaulBuilder.LifecyclePlanner.Segment,System.String,System.Boolean,HaulBuilder.BoundaryCrossingMeasure.GeometryReport)">
+            <summary>
+            Commits an open stretch into the report.
+            A stretch that never opened adds nothing.
+            </summary>
+            <param name="Stretch">Open stretch. Cleared when it was open.</param>
+            <param name="Segment">Segment that owned the stretch.</param>
+            <param name="Origin">Code path that wrote the segment.</param>
+            <param name="Centerline">True for the centreline measure.</param>
+            <param name="Report">Totals being filled.</param>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.Bin(System.Double)">
+            <summary>
+            Histogram bin for one stretch's farthest point.
+            The breaks are 0.5, 2, 5, and 10 metres.
+            </summary>
+            <param name="Metres">Farthest distance of the stretch.</param>
+            <returns>Bin index 0 through 4.</returns>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.FindPhase(System.Collections.Generic.List{HaulBuilder.BoundaryCrossingMeasure.PhaseRow},HaulBuilder.LifecyclePlanner.Segment,System.String)">
+            <summary>Finds or creates the phase row for this segment.</summary>
+            <param name="Rows">Rows for one measure.</param>
+            <param name="Segment">Segment being closed.</param>
+            <param name="Origin">Code path that wrote the segment.</param>
+            <returns>The row to add this stretch to.</returns>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.OriginOf(HaulBuilder.LifecyclePlanner.Segment)">
+            <summary>
+            Names the code path that wrote the published centreline.
+            Join repair wins when it replaced the points. A two-point transit is the
+            straight join the lifecycle draws after the transit planner fails.
+            A longer straight transit is the corridor bridge or a sampled straight.
+            </summary>
+            <param name="Segment">Published segment.</param>
+            <returns>A short origin label.</returns>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.IsStraight(System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double}})">
+            <summary>True when every vertex lies on the chord, within 5 cm.</summary>
+            <param name="Points">Centreline. Null is not straight.</param>
+            <returns>True for a straight polyline.</returns>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.IsBladeDownWork(HaulBuilder.LifecyclePlanner.Phase)">
+            <summary>True for cut, fill, or grade.</summary>
+            <param name="Phase">Lifecycle phase.</param>
+            <returns>True when the blade is down in work.</returns>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.IsBladeUp(HaulBuilder.LifecyclePlanner.Phase)">
+            <summary>
+            True for a blade-up leg the machine drives between work.
+            Start and end poses are not crossings.
+            </summary>
+            <param name="Phase">Lifecycle phase.</param>
+            <returns>True for lineup, exit, transit, turn, and manual assist.</returns>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.VolumeBcy(HaulBuilder.LifecyclePlanner.Phase,System.Double[0:,0:],System.Double[0:,0:],System.Int32,System.Int32)">
+            <summary>
+            Design volume of one cell for this work phase.
+            Cut uses supply. Fill uses demand. Grade uses demand when the cell is a fill, otherwise supply.
+            </summary>
+            <param name="Phase">Cut, fill, or grade.</param>
+            <param name="Supply">Design cut.</param>
+            <param name="Demand">Design fill.</param>
+            <param name="Bx">Cell column.</param>
+            <param name="By">Cell row.</param>
+            <returns>Bank cubic yards.</returns>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.Lerp(System.ValueTuple{System.Double,System.Double},System.ValueTuple{System.Double,System.Double},System.Double)">
+            <summary>Linear point on a piece.</summary>
+            <param name="From">Start.</param>
+            <param name="To">End.</param>
+            <param name="T">Fraction from 0 to 1.</param>
+            <returns>The point.</returns>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.MeasureAvoidance(HaulBuilder.Grid,System.Collections.Generic.IReadOnlyList{HaulBuilder.LifecyclePlanner.Segment},HaulBuilder.HaulBuilderOptions,System.Collections.Generic.IReadOnlyList{System.Int32})">
+            <summary>
+            Tries an in-field replacement for every blade-up segment whose centreline leaves the mask.
+            The published segments are not written. The clock is the existing guidance timing model,
+            run on a copy with every avoidable leg replaced.
+            </summary>
+            <param name="Field">Valid-cell mask.</param>
+            <param name="Segments">Published lifecycle.</param>
+            <param name="Options">Speeds and the turning diameter. Null skips the clock.</param>
+            <param name="Indexes">Indexes of blade-up segments with centreline outside.</param>
+            <returns>The avoidable count and the time delta.</returns>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.TryAlternative(HaulBuilder.Grid,HaulBuilder.LifecyclePlanner.Segment,System.Double,System.Double,System.Collections.Generic.List{HaulBuilder.LifecyclePlanner.Segment}@,System.String@,System.String@)">
+            <summary>
+            Builds the shortest in-field path the existing connectors can make between this leg's ends.
+            An end that is already outside is not avoidable: those builders refuse an outside pose
+            when leaving is forbidden, and moving the pose would move the haul.
+            </summary>
+            <param name="Field">Valid-cell mask.</param>
+            <param name="Segment">Blade-up leg whose centreline leaves the mask.</param>
+            <param name="RadiusM">Minimum turning radius.</param>
+            <param name="SpacingM">Sample spacing the lifecycle used.</param>
+            <param name="Parts">Replacement segments when one stays inside.</param>
+            <param name="Reason">Why no in-field path was accepted.</param>
+            <param name="Builder">Which builder produced the chosen path.</param>
+            <returns>True when a path that stays in the mask was built.</returns>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.TookInside(HaulBuilder.BoundaryCrossingMeasure.Choice@,HaulBuilder.TransitPlanner.Result,HaulBuilder.LifecyclePlanner.Segment,HaulBuilder.Grid)">
+            <summary>
+            Keeps a transit result when its centreline stays in the mask and it is shorter.
+            An exterior curve is a success for the planner and a failure for this hard wall.
+            </summary>
+            <param name="Best">Shortest in-field choice so far.</param>
+            <param name="Transit">Planner result.</param>
+            <param name="Segment">Leg being replaced. Supplies the phase and the load.</param>
+            <param name="Field">Valid-cell mask.</param>
+            <returns>True when this result stayed inside.</returns>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.Consider(HaulBuilder.BoundaryCrossingMeasure.Choice@,System.String,System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double}},HaulBuilder.LifecyclePlanner.Phase,System.Boolean,HaulBuilder.Grid)">
+            <summary>Keeps a single polyline when it stays inside and is shorter than the current choice.</summary>
+            <param name="Best">Shortest in-field choice so far.</param>
+            <param name="Name">Builder name.</param>
+            <param name="Points">Candidate centreline.</param>
+            <param name="Phase">Phase the replacement keeps. Manual assist is its own phase.</param>
+            <param name="Manual">True when the path is an operator alignment.</param>
+            <param name="Field">Valid-cell mask.</param>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.ConsiderParts(HaulBuilder.BoundaryCrossingMeasure.Choice@,System.String,System.Collections.Generic.List{HaulBuilder.LifecyclePlanner.Segment},System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double}},HaulBuilder.Grid)">
+            <summary>Keeps a multi-leg transit when the whole centreline is shorter.</summary>
+            <param name="Best">Shortest in-field choice so far.</param>
+            <param name="Name">Builder name.</param>
+            <param name="Parts">One segment per leg.</param>
+            <param name="Flat">Legs joined, for the length.</param>
+            <param name="Field">Valid-cell mask. Unused when the legs were already checked.</param>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.StaysInside(HaulBuilder.Grid,System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double}})">
+            <summary>
+            True when every sample on the polyline is in a valid cell.
+            The check includes the vertices and a point every <see cref="F:HaulBuilder.BoundaryCrossingMeasure.SAMPLE_M"/>.
+            </summary>
+            <param name="Field">Valid-cell mask.</param>
+            <param name="Points">Candidate centreline.</param>
+            <returns>False when any sample is outside or the line is empty.</returns>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.TimeAlternatives(System.Collections.Generic.IReadOnlyList{HaulBuilder.LifecyclePlanner.Segment},HaulBuilder.HaulBuilderOptions,System.Collections.Generic.Dictionary{System.Int32,System.Collections.Generic.List{HaulBuilder.LifecyclePlanner.Segment}},HaulBuilder.BoundaryCrossingMeasure.AvoidanceReport)">
+            <summary>
+            Times the published lifecycle and the same lifecycle with every avoidable leg replaced.
+            Both clocks use one <see cref="T:HaulBuilder.GuidanceTiming.Options"/>, so the delta is the path change.
+            Zero replacements cost nothing and do not rebuild the clock.
+            </summary>
+            <param name="Segments">Published lifecycle.</param>
+            <param name="Options">Speeds. Null leaves the delta untimed.</param>
+            <param name="Replacements">Replacement segments keyed by published index.</param>
+            <param name="Report">Receives the hour delta.</param>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.CopySegment(HaulBuilder.LifecyclePlanner.Segment,HaulBuilder.LifecyclePlanner.Phase,System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double}})">
+            <summary>Copies identity onto a new centreline. The source points are not shared.</summary>
+            <param name="Source">Published segment.</param>
+            <param name="Phase">Phase the replacement keeps.</param>
+            <param name="Points">New centreline. Copied.</param>
+            <returns>The replacement segment.</returns>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.TurningRadiusM(HaulBuilder.HaulBuilderOptions)">
+            <summary>Turning radius the lifecycle used, in metres.</summary>
+            <param name="Options">Run options. Null uses the library default diameter.</param>
+            <returns>Radius in metres.</returns>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.CompassDegrees(System.Double)">
+            <summary>
+            Compass degrees clockwise from north.
+            The drivability headings are radians anticlockwise from east, which is
+            the conversion the join repair uses.
+            </summary>
+            <param name="MathRadians">Heading anticlockwise from east.</param>
+            <returns>Compass degrees in [0, 360).</returns>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.PolylineLength(System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double}})">
+            <summary>Polyline length.</summary>
+            <param name="Points">Points in order.</param>
+            <returns>Metres.</returns>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.AddReason(HaulBuilder.BoundaryCrossingMeasure.AvoidanceReport,System.String)">
+            <summary>Groups a refusal under a stable label so the degree numbers do not each become a row.</summary>
+            <param name="Report">Avoidance totals.</param>
+            <param name="Reason">Builder text.</param>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.PhaseOrder(HaulBuilder.BoundaryCrossingMeasure.PhaseRow,HaulBuilder.BoundaryCrossingMeasure.PhaseRow)">
+            <summary>Sorts phase rows by outside length, longest first.</summary>
+            <param name="Left">One row.</param>
+            <param name="Right">The other row.</param>
+            <returns>The sort order.</returns>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.AppendGeometry(System.Text.StringBuilder,HaulBuilder.BoundaryCrossingMeasure.GeometryReport)">
+            <summary>Writes the stretch tables.</summary>
+            <param name="Text">Report being built.</param>
+            <param name="Report">Geometry totals.</param>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.AppendMeasure(System.Text.StringBuilder,System.String,System.Int32,System.Double,System.Double,System.String,System.Int32[])">
+            <summary>Writes one measure's size line and histogram.</summary>
+            <param name="Text">Report being built.</param>
+            <param name="Name">centreline or footprint.</param>
+            <param name="Count">Stretch count.</param>
+            <param name="Metres">Outside length.</param>
+            <param name="MaxMetres">Farthest sample.</param>
+            <param name="Side">Side of that sample.</param>
+            <param name="Hist">Five bins.</param>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.AppendPhases(System.Text.StringBuilder,System.Collections.Generic.List{HaulBuilder.BoundaryCrossingMeasure.PhaseRow})">
+            <summary>Writes one row per phase and origin.</summary>
+            <param name="Text">Report being built.</param>
+            <param name="Rows">Rows, longest first.</param>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.AppendAvoidance(System.Text.StringBuilder,HaulBuilder.HaulBuilderResult,HaulBuilder.BoundaryCrossingMeasure.AvoidanceReport)">
+            <summary>Writes the avoidable count, the reasons, and the time delta.</summary>
+            <param name="Text">Report being built.</param>
+            <param name="Result">Finished run, for the published hours and the diesel rate.</param>
+            <param name="Report">Avoidance totals.</param>
+        </member>
+        <member name="T:HaulBuilder.BoundaryCrossingMeasure.Probe">
+            <summary>One centreline or footprint sample.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.Probe.CenterOut">
+            <summary>True when the centreline point is outside the mask.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.Probe.CenterDist">
+            <summary>Metres from the centreline point to the mask.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.Probe.CenterSide">
+            <summary>Side of the centreline point.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.Probe.FootOut">
+            <summary>True when the centre or either offset is outside the mask.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.Probe.FootDist">
+            <summary>Metres from the farther footprint point to the mask.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.Probe.FootSide">
+            <summary>Side of that footprint point.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.Probe.Left">
+            <summary>Left offset.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.Probe.Right">
+            <summary>Right offset.</summary>
+        </member>
+        <member name="T:HaulBuilder.BoundaryCrossingMeasure.Stretch">
+            <summary>
+            An open run of outside pieces.
+            Closing is done by the caller when the segment ends. An inside piece
+            commits the run immediately so the next outside piece starts a new stretch.
+            </summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.Stretch.Open">
+            <summary>True after at least one outside piece, until the stretch is committed.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.Stretch.Used">
+            <summary>True once any outside piece has been added. Distinguishes a committed empty stretch.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.Stretch.Metres">
+            <summary>Outside length so far, in metres.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.Stretch.MaxM">
+            <summary>Farthest sample so far, in metres.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.Stretch.Side">
+            <summary>Side of that sample.</summary>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.Stretch.Add(System.Double,System.Double,System.String)">
+            <summary>Adds one outside piece. The first piece opens the stretch.</summary>
+            <param name="Metres">Length to add.</param>
+            <param name="Distance">Farthest sample on the piece.</param>
+            <param name="Side">Side of that sample.</param>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.Stretch.Reset">
+            <summary>Forgets the committed stretch so the next outside piece starts clean.</summary>
+        </member>
+        <member name="T:HaulBuilder.BoundaryCrossingMeasure.PhaseRow">
+            <summary>One code path's outside stretches.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.PhaseRow.Phase">
+            <summary>Lifecycle phase.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.PhaseRow.Origin">
+            <summary>Code path that wrote the centreline.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.PhaseRow.BladeDown">
+            <summary>True when the blade is down.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.PhaseRow.Stretches">
+            <summary>Stretch count.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.PhaseRow.OutsideM">
+            <summary>Outside length in metres.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.PhaseRow.MaxM">
+            <summary>Farthest sample in metres.</summary>
+        </member>
+        <member name="T:HaulBuilder.BoundaryCrossingMeasure.GeometryReport">
+            <summary>Aggregated geometry for one lifecycle.</summary>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.GeometryReport.#ctor">
+            <summary>Initializes empty histograms.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.GeometryReport.CenterlineStretches">
+            <summary>Centreline stretch count.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.GeometryReport.CenterlineMetres">
+            <summary>Centreline length outside the mask, in metres.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.GeometryReport.CenterlineMaxMetres">
+            <summary>Farthest centreline sample, in metres.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.GeometryReport.CenterlineMaxSide">
+            <summary>Side of that sample.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.GeometryReport.CenterlineHist">
+            <summary>Centreline histogram. Bins are under 0.5, 0.5–2, 2–5, 5–10, and over 10.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.GeometryReport.FootprintStretches">
+            <summary>Footprint stretch count.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.GeometryReport.FootprintMetres">
+            <summary>Length whose footprint leaves the mask, in metres.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.GeometryReport.FootprintMaxMetres">
+            <summary>Farthest footprint sample, in metres.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.GeometryReport.FootprintMaxSide">
+            <summary>Side of that sample.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.GeometryReport.FootprintHist">
+            <summary>Footprint histogram, same bins as the centreline.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.GeometryReport.CenterlinePhases">
+            <summary>Centreline rows by phase and origin.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.GeometryReport.FootprintPhases">
+            <summary>Footprint rows by phase and origin.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.GeometryReport.BladeDownRunsCenterline">
+            <summary>Cut, fill, or grade runs whose centreline leaves the mask.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.GeometryReport.BladeDownRunsFootprintOnly">
+            <summary>Cut, fill, or grade runs whose centreline stays in and whose footprint leaves.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.GeometryReport.EdgeCells">
+            <summary>Distinct edge cells those runs enter.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.GeometryReport.EdgeCutBcy">
+            <summary>Design cut on those edge cells, bank cubic yards.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.GeometryReport.EdgeFillBcy">
+            <summary>Design fill on those edge cells, bank cubic yards.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.GeometryReport.EdgeGradeBcy">
+            <summary>Design volume on grade edge cells, bank cubic yards.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.GeometryReport.BladeUpCenterlineSegments">
+            <summary>Indexes of blade-up segments whose centreline leaves the mask.</summary>
+        </member>
+        <member name="T:HaulBuilder.BoundaryCrossingMeasure.AvoidanceReport">
+            <summary>Avoidable crossings and the time to replace all of them.</summary>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.AvoidanceReport.#ctor">
+            <summary>Initializes an empty reason map.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.AvoidanceReport.Crossings">
+            <summary>Blade-up segments whose centreline leaves the mask.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.AvoidanceReport.Avoidable">
+            <summary>Crossings an existing builder can keep inside the mask.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.AvoidanceReport.NotAvoidable">
+            <summary>Crossings no existing builder can keep inside the mask.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.AvoidanceReport.WonByDubins">
+            <summary>Avoidable crossings whose shortest path was a Dubins word.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.AvoidanceReport.WonByJoin">
+            <summary>Avoidable crossings whose shortest path was the join repair.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.AvoidanceReport.WonByTransitAuto">
+            <summary>Avoidable crossings whose shortest path was an automatic transit.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.AvoidanceReport.WonByTransitManual">
+            <summary>Avoidable crossings whose shortest path was a manual assist.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.AvoidanceReport.ForwardDetourCalls">
+            <summary>Forward-detour searches this measurement started.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.AvoidanceReport.Reasons">
+            <summary>Refusal counts by reason.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.AvoidanceReport.Timed">
+            <summary>True when the hour delta was computed.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.AvoidanceReport.TimingNote">
+            <summary>How the clock was run, or why it was not.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.AvoidanceReport.BaseDetHours">
+            <summary>Deterministic hours of the published lifecycle, from this clock.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.AvoidanceReport.AltDetHours">
+            <summary>Deterministic hours after every avoidable leg is replaced.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.AvoidanceReport.AddedDetHours">
+            <summary>Alternative minus published, deterministic hours.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.AvoidanceReport.BaseSchedHours">
+            <summary>Scheduled hours of the published lifecycle, from this clock.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.AvoidanceReport.AltSchedHours">
+            <summary>Scheduled hours after every avoidable leg is replaced.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.AvoidanceReport.AddedSchedHours">
+            <summary>Alternative minus published, scheduled hours.</summary>
+        </member>
+        <member name="T:HaulBuilder.BoundaryCrossingMeasure.Choice">
+            <summary>One in-field replacement. The parts are what the clock drives.</summary>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.Choice.#ctor(System.String,System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double}},HaulBuilder.LifecyclePlanner.Phase,System.Boolean)">
+            <summary>Builds a one-polyline choice. The segment identity is filled by the caller before the clock.</summary>
+            <param name="Name">Builder name.</param>
+            <param name="Points">Centreline.</param>
+            <param name="Phase">Phase to keep.</param>
+            <param name="Manual">True for an operator alignment.</param>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.Choice.#ctor(System.String,System.Collections.Generic.List{HaulBuilder.LifecyclePlanner.Segment},System.Double)">
+            <summary>Builds a multi-leg choice that is already segmented.</summary>
+            <param name="Name">Builder name.</param>
+            <param name="Parts">Legs.</param>
+            <param name="LengthM">Centreline length in metres.</param>
+        </member>
+        <member name="P:HaulBuilder.BoundaryCrossingMeasure.Choice.Name">
+            <summary>Builder name.</summary>
+        </member>
+        <member name="P:HaulBuilder.BoundaryCrossingMeasure.Choice.Parts">
+            <summary>Replacement legs. Empty until a one-polyline choice is materialized.</summary>
+        </member>
+        <member name="P:HaulBuilder.BoundaryCrossingMeasure.Choice.LengthM">
+            <summary>Centreline length in metres.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.Choice.PendingPoints">
+            <summary>Polyline waiting for the source segment's route number. Null when the legs are already built.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.Choice.PendingPhase">
+            <summary>Phase for <see cref="F:HaulBuilder.BoundaryCrossingMeasure.Choice.PendingPoints"/>.</summary>
+        </member>
+        <member name="F:HaulBuilder.BoundaryCrossingMeasure.Choice.PendingManual">
+            <summary>True when <see cref="F:HaulBuilder.BoundaryCrossingMeasure.Choice.PendingPoints"/> is an operator alignment.</summary>
+        </member>
+        <member name="M:HaulBuilder.BoundaryCrossingMeasure.Choice.Materialize(HaulBuilder.LifecyclePlanner.Segment)">
+            <summary>
+            Fills <see cref="P:HaulBuilder.BoundaryCrossingMeasure.Choice.Parts"/> from the pending polyline.
+            A multi-leg choice is already filled.
+            </summary>
+            <param name="Source">Published leg. Supplies the route number and the load.</param>
+        </member>
         <member name="T:HaulBuilder.BulkRunExtender">
             <summary>
             Before leftover packing, pulls an off-grade cell onto a bulk run that
@@ -1380,6 +1946,13 @@
             <param name="ArrowY">Smoothed flow north. Unused.</param>
             <returns>The cheap pairs, shortest seconds per yard first.</returns>
         </member>
+        <member name="M:HaulBuilder.ClusterHauling.HaulSeconds(System.Double)">
+            <summary>
+            Haul seconds both ways at the user's loaded and empty speeds, plus the 12 s speed change at each end.
+            </summary>
+            <param name="HaulM">Straight-line haul in metres.</param>
+            <returns>Seconds.</returns>
+        </member>
         <member name="M:HaulBuilder.ClusterHauling.CheapSchedule(System.Collections.Generic.IReadOnlyList{HaulBuilder.ResidualPairPiece},System.Double,System.Double)">
             <summary>
             Ranks cut and fill pairs by haul seconds per yard and keeps the cheapest.
@@ -1767,7 +2340,7 @@
         <member name="M:HaulBuilder.ConnectorPlanner.Connect(HaulBuilder.ConnectorPlanner.Pose,HaulBuilder.ConnectorPlanner.Pose,System.Double,System.Double,HaulBuilder.Grid)">
             <summary>
             Selects the shortest sampled Dubins connector wholly inside the raw field.
-            When <see cref="P:HaulBuilder.GuidanceOptions.LeaveFieldAllowed"/> is set, the shortest
+            When <see cref="P:HaulBuilder.LeaveField.Allowed"/> is set, the shortest
             word is kept even if it leaves the field.
             </summary>
             <param name="Start">Start pose.</param>
@@ -3061,6 +3634,12 @@
             <param name="Dy">North component.</param>
             <returns>Heading in degrees.</returns>
         </member>
+        <member name="M:HaulBuilder.CoveragePlanner.RibbonFilletRadiusM">
+            <summary>
+            Radius of the ribbon fillet. The user's turning radius, or the 45 ft circle when no scope is set.
+            </summary>
+            <returns>Metres.</returns>
+        </member>
         <member name="M:HaulBuilder.CoveragePlanner.RibbonCenterline(System.Collections.Generic.List{System.ValueTuple{System.ValueTuple{System.Int32,System.Int32},System.Double}},HaulBuilder.Grid,System.ValueTuple{System.Double,System.Double},System.ValueTuple{System.Double,System.Double})">
             <summary>
             Collapses a blade-wide ribbon to the spine the scraper actually drives.
@@ -3474,6 +4053,31 @@
             then the plan stats and one line per published haul.
             </summary>
         </member>
+        <member name="F:HaulBuilder.DebugTrace.Recording">
+            <summary>True while the run in progress asked for a trace file.</summary>
+        </member>
+        <member name="F:HaulBuilder.DebugTrace.Notes">
+            <summary>Notes collected for the machine-quantity section.</summary>
+        </member>
+        <member name="F:HaulBuilder.DebugTrace.Noted">
+            <summary>Keys already noted, so a hot reader records one line.</summary>
+        </member>
+        <member name="F:HaulBuilder.DebugTrace.NoteGate">
+            <summary>Guards the note list.</summary>
+        </member>
+        <member name="M:HaulBuilder.DebugTrace.Begin(HaulBuilder.HaulBuilderOptions)">
+            <summary>
+            Starts or clears the machine-quantity notes for one run.
+            </summary>
+            <param name="Options">Options about to be planned.</param>
+        </member>
+        <member name="M:HaulBuilder.DebugTrace.NoteOnce(System.String,System.String)">
+            <summary>
+            Records one machine quantity the first time a site reads it.
+            </summary>
+            <param name="Key">Site name. Later reads with the same key are dropped.</param>
+            <param name="Line">The value the site used.</param>
+        </member>
         <member name="M:HaulBuilder.DebugTrace.RequirePath(HaulBuilder.HaulBuilderOptions)">
             <summary>
             Checks the trace path when the trace is on, and creates its folder.
@@ -3527,6 +4131,10 @@
             <param name="PathText">Path from the options.</param>
             <returns>Lower-case hex, or an explanation.</returns>
         </member>
+        <member name="M:HaulBuilder.DebugTrace.WriteMachineQuantities(System.Text.StringBuilder)">
+            <summary>Writes the machine quantities the scrap-trip and geometry sites actually used.</summary>
+            <param name="Text">Trace being built.</param>
+        </member>
         <member name="M:HaulBuilder.DebugTrace.WriteDecisions(System.Text.StringBuilder,HaulBuilder.HaulBuilderResult)">
             <summary>Writes every message the run recorded, in order.</summary>
             <param name="Text">Trace being built.</param>
@@ -3564,11 +4172,21 @@
             <param name="Options">Options used to size the bowl.</param>
             <param name="Result">Result that holds the published route.</param>
         </member>
-        <member name="M:HaulBuilder.DebugTrace.WriteObject(System.Text.StringBuilder,System.Object,System.Int32)">
+        <member name="M:HaulBuilder.DebugTrace.WriteCatalogue(System.Text.StringBuilder,HaulBuilder.HaulBuilderOptions)">
             <summary>Writes every public option on one object, including nested groups and lists.</summary>
             <param name="Text">Trace being built.</param>
             <param name="Value">Options object, road, or pad.</param>
             <param name="Indent">Spaces before each line.</param>
+            <summary>
+            Writes the options in catalogue order, with a heading for each group.
+            </summary>
+            <param name="Text">Trace being built.</param>
+            <param name="Options">Options of the run.</param>
+        </member>
+        <member name="M:HaulBuilder.DebugTrace.GroupHeading(HaulBuilder.SettingGroup)">
+            <summary>Heading printed before a catalogue group.</summary>
+            <param name="Group">Group whose settings follow.</param>
+            <returns>The heading text.</returns>
         </member>
         <member name="M:HaulBuilder.DebugTrace.WriteProperty(System.Text.StringBuilder,System.Object,System.Reflection.PropertyInfo,System.Int32)">
             <summary>Writes one option in a form a person can read.</summary>
@@ -6057,8 +6675,10 @@
         <member name="M:HaulBuilder.FlowRibbonSearch.DefaultClock">
             <summary>
             The machine speeds the cycle clock uses when a caller does not pass its own.
+            A live scope supplies the four travel speeds and the turn speed.
+            Built-in speeds are used only when no scope exists.
             </summary>
-            <returns>The default time parameters.</returns>
+            <returns>The time parameters.</returns>
         </member>
         <member name="M:HaulBuilder.FlowRibbonSearch.SmoothedArrows(HaulBuilder.FlowField,HaulBuilder.Grid)">
             <summary>
@@ -7805,160 +8425,6 @@
             <param name="B">The b used by the operation.</param>
             <returns>The resulting distance.</returns>
         </member>
-        <member name="T:HaulBuilder.GuidanceOptions">
-            <summary>
-            Tuning for Dubins trip guidance. Each default is the rule the measured
-            guidance was built with. <see cref="T:HaulBuilder.TripGuidance"/> reads the values
-            passed to it. Zero on a radius or fraction limit turns that limit off.
-            Speeds stay positive, and a correcting trip keeps at least one line.
-            </summary>
-        </member>
-        <member name="P:HaulBuilder.GuidanceOptions.ShortJointRadii">
-            <summary>
-            Gets or sets the gap, in turning radii, that is still a short joint.
-            A longer gap is a full Dubins connector and is not trimmed.
-            </summary>
-        </member>
-        <member name="P:HaulBuilder.GuidanceOptions.ConnectorTieFraction">
-            <summary>
-            Gets or sets how much longer than the shortest connector still counts
-            as a tie, as a fraction of that shortest length.
-            </summary>
-        </member>
-        <member name="P:HaulBuilder.GuidanceOptions.ConnectorTieRadii">
-            <summary>
-            Gets or sets how much longer than the shortest connector still counts
-            as a tie, in turning radii. The wider of this and
-            <see cref="P:HaulBuilder.GuidanceOptions.ConnectorTieFraction"/> is the band. Inside the band, the
-            path with the least length outside the field wins.
-            </summary>
-        </member>
-        <member name="P:HaulBuilder.GuidanceOptions.SteerHeadingDeg">
-            <summary>
-            Gets or sets the heading change, in degrees, below which a short
-            joint may be a straight steer across.
-            </summary>
-        </member>
-        <member name="P:HaulBuilder.GuidanceOptions.MaxCorrectingLines">
-            <summary>
-            Gets or sets how many cut lines, and how many spread lines, one
-            correcting trip keeps. Further lines wait for a later trip.
-            </summary>
-        </member>
-        <member name="P:HaulBuilder.GuidanceOptions.LeftoverRatio">
-            <summary>
-            Gets or sets the connector length, divided by productive length,
-            above which a correcting trip is a leftover and may merge.
-            </summary>
-        </member>
-        <member name="P:HaulBuilder.GuidanceOptions.MergeRouteRadii">
-            <summary>
-            Gets or sets how close, in turning radii, a later correcting route
-            must pass to take a leftover fragment.
-            </summary>
-        </member>
-        <member name="P:HaulBuilder.GuidanceOptions.EndFragmentSpanRadii">
-            <summary>
-            Gets or sets the end-fragment length, in turning radii, that is
-            short enough to defer.
-            </summary>
-        </member>
-        <member name="P:HaulBuilder.GuidanceOptions.EndFragmentGapRadii">
-            <summary>
-            Gets or sets the gap, in turning radii, past the next fragment that
-            defers a short end for a sweep-up trip.
-            </summary>
-        </member>
-        <member name="P:HaulBuilder.GuidanceOptions.NearEmptyRadii">
-            <summary>
-            Gets or sets the lane length, in turning radii, below which a cut
-            or spread does not separate connectors. Its cells are still worked.
-            </summary>
-        </member>
-        <member name="P:HaulBuilder.GuidanceOptions.NearEmptyBowlFraction">
-            <summary>
-            Gets or sets the lane volume, as a fraction of the bowl, below which
-            a cut or spread does not separate connectors.
-            </summary>
-        </member>
-        <member name="P:HaulBuilder.GuidanceOptions.ArcSpeedMph">
-            <summary>
-            Gets or sets arc speed in miles per hour. Straights keep the haul
-            clock. This starts at <see cref="F:HaulBuilder.TripGuidance.TURN_SPEED_MPH"/> and
-            is separate from <see cref="P:HaulBuilder.HaulBuilderOptions.TurnSpeedMph"/>,
-            which route order uses.
-            </summary>
-        </member>
-        <member name="P:HaulBuilder.GuidanceOptions.GradeLaneSpeedMph">
-            <summary>
-            Gets or sets the speed of a grade lane in miles per hour. This
-            starts at the fill speed. <see cref="P:HaulBuilder.HaulBuilderOptions.GradeSpeedMph"/>
-            remains the grade-return speed of the production guidance planner.
-            </summary>
-        </member>
-        <member name="P:HaulBuilder.GuidanceOptions.AllowLeaveField">
-            <summary>
-            Gets or sets whether equipment may leave the field.
-            False keeps an in-field path whenever one exists, and pulls a run
-            inward until its turn fits. True keeps the shorter path, including
-            one that leaves, and does not shorten a run to stay inside.
-            Assigning this keeps an Intermediate profile from replacing it.
-            </summary>
-        </member>
-        <member name="F:HaulBuilder.GuidanceOptions._AllowLeaveField">
-            <summary>Leave-field permission assigned by the caller, or the profile when the caller did not assign it.</summary>
-        </member>
-        <member name="F:HaulBuilder.GuidanceOptions._AllowLeaveFieldWasSet">
-            <summary>True after the caller assigns <see cref="P:HaulBuilder.GuidanceOptions.AllowLeaveField"/>.</summary>
-        </member>
-        <member name="P:HaulBuilder.GuidanceOptions.AllowLeaveFieldWasSet">
-            <summary>
-            True when the caller assigned <see cref="P:HaulBuilder.GuidanceOptions.AllowLeaveField"/>.
-            An Intermediate profile turns leaving on only when this is false.
-            </summary>
-        </member>
-        <member name="M:HaulBuilder.GuidanceOptions.CopyAllowLeaveSelectionFrom(HaulBuilder.GuidanceOptions)">
-            <summary>
-            Copies whether the caller assigned leave-field permission.
-            The clone's setter marks the copied value as assigned. This puts the caller's mark back.
-            </summary>
-            <param name="Source">Guidance options the caller built.</param>
-        </member>
-        <member name="F:HaulBuilder.GuidanceOptions.AmbientAllowLeaveField">
-            <summary>Ambient permission for the haul run now executing on this thread.</summary>
-        </member>
-        <member name="P:HaulBuilder.GuidanceOptions.LeaveFieldAllowed">
-            <summary>
-            True when the active run allows equipment to leave the field.
-            A run that never set the scope stays inside.
-            </summary>
-        </member>
-        <member name="M:HaulBuilder.GuidanceOptions.PushAllowLeaveField(System.Boolean)">
-            <summary>
-            Allows or forbids leaving the field until the returned scope is disposed.
-            Nested calls restore the previous permission.
-            </summary>
-            <param name="Allow">True when this run may leave the field.</param>
-            <returns>Scope that restores the previous permission.</returns>
-        </member>
-        <member name="T:HaulBuilder.GuidanceOptions.AllowLeaveFieldScope">
-            <summary>Restores the previous leave-field permission.</summary>
-        </member>
-        <member name="F:HaulBuilder.GuidanceOptions.AllowLeaveFieldScope.Previous">
-            <summary>Permission to restore.</summary>
-        </member>
-        <member name="F:HaulBuilder.GuidanceOptions.AllowLeaveFieldScope.Disposed">
-            <summary>True after the first dispose.</summary>
-        </member>
-        <member name="M:HaulBuilder.GuidanceOptions.AllowLeaveFieldScope.#ctor(System.Nullable{System.Boolean})">
-            <summary>
-            Initializes one restore scope.
-            </summary>
-            <param name="Previous">Permission that was active before this scope.</param>
-        </member>
-        <member name="M:HaulBuilder.GuidanceOptions.AllowLeaveFieldScope.Dispose">
-            <summary>Restores the prior leave-field permission.</summary>
-        </member>
         <member name="T:HaulBuilder.GuidancePlanner">
             <summary>
             Builds production coverage, forward-only connectors, lifecycle guidance, and diagnostics.
@@ -9530,24 +9996,11 @@
             <param name="Source">The source used by the operation.</param>
             <param name="Destination">The destination used by the operation.</param>
         </member>
-        <member name="M:HaulBuilder.HaulBuilderEngine.CopyGuidance(HaulBuilder.GuidanceOptions,HaulBuilder.GuidanceOptions)">
-            <summary>
-            Copies Dubins guidance rules onto the clone's own group.
-            </summary>
-            <param name="Source">Rules to read.</param>
-            <param name="Destination">Rules on the cloned options.</param>
-        </member>
         <member name="M:HaulBuilder.HaulBuilderEngine.ValidateOptions(HaulBuilder.HaulBuilderOptions)">
             <summary>
             Executes the validate options operation.
             </summary>
             <param name="Options">Configuration controlling the operation.</param>
-        </member>
-        <member name="M:HaulBuilder.HaulBuilderEngine.ValidateGuidanceOptions(HaulBuilder.GuidanceOptions)">
-            <summary>
-            Rejects a Dubins rule that is not a finite limit.
-            </summary>
-            <param name="Rules">Guidance rules to check.</param>
         </member>
         <member name="M:HaulBuilder.HaulBuilderEngine.ValidatePondingOptions(HaulBuilder.PondingOptions)">
             <summary>Rejects a ponding setting that is not a finite limit.</summary>
@@ -9568,7 +10021,7 @@
             selection and production guidance are always used unless
             <see cref="P:HaulBuilder.HaulBuilderOptions.SkipGuidance"/> requests a fast plan-only preview. This type
             does not expose the retired greedy allocation mode. Dubins path rules
-            live on <see cref="P:HaulBuilder.HaulBuilderOptions.Guidance"/>.
+            are fixed. <see cref="P:HaulBuilder.HaulBuilderOptions.AllowLeaveField"/> is the leave-field choice.
             </summary>
         </member>
         <member name="M:HaulBuilder.HaulBuilderOptions.#ctor">
@@ -9612,7 +10065,7 @@
             Gets or sets the publish floor, as a fraction of the bowl.
             Zero is off: every haul is published, including the existing top-up packing.
             Above zero, a haul whose load is below this share is not published and its cells stay on the grid.
-            This is not <see cref="P:HaulBuilder.HaulOptimizationOptions.MinTripLoadPct"/>, which only decides when a short trip is topped up.
+            This is not <see cref="!:HaulOptimizationOptions.MinTripLoadPct"/>, which only decides when a short trip is topped up.
             Assigning this, including zero, keeps the profile from replacing it.
             </summary>
         </member>
@@ -9639,15 +10092,65 @@
         <member name="F:HaulBuilder.HaulBuilderOptions._MaxBladeUpTransitM">
             <summary>Blade-up cap assigned by the caller, or the profile when the caller did not assign it.</summary>
         </member>
-        <member name="P:HaulBuilder.HaulBuilderOptions.LineupMode">
+        <member name="P:HaulBuilder.HaulBuilderOptions.EntryLineupFt">
             <summary>
-            Gets or sets the straight-lineup length.
-            <see cref="F:HaulBuilder.LineupMode.Current"/> keeps today's equipment-length straights.
-            Assigning this keeps the profile from replacing it.
+            Gets or sets the straight driven on the run's line before the blade drops, in feet.
+            Null means <see cref="P:HaulBuilder.HaulBuilderOptions.EquipmentLengthFt"/>. The shortest accepted value is 3.28 ft (1 m).
+            Cut, fill, and grade runs use this. Assigning this, including a later null, keeps the profile from replacing it.
             </summary>
         </member>
-        <member name="F:HaulBuilder.HaulBuilderOptions._LineupMode">
-            <summary>Lineup assigned by the caller, or the profile when the caller did not assign it.</summary>
+        <member name="F:HaulBuilder.HaulBuilderOptions._EntryLineupFt">
+            <summary>Entry length assigned by the caller, or stored by the profile without that mark.</summary>
+        </member>
+        <member name="P:HaulBuilder.HaulBuilderOptions.ExitStraightFt">
+            <summary>
+            Gets or sets the straight driven after the blade lifts, before the turn, in feet.
+            Null means <see cref="P:HaulBuilder.HaulBuilderOptions.EquipmentLengthFt"/>. Zero draws no exit straight. A negative value is rejected.
+            Assigning this, including a later null, keeps the profile from replacing it.
+            </summary>
+        </member>
+        <member name="F:HaulBuilder.HaulBuilderOptions._ExitStraightFt">
+            <summary>Exit length assigned by the caller, or stored by the profile without that mark.</summary>
+        </member>
+        <member name="P:HaulBuilder.HaulBuilderOptions.AllowLeaveField">
+            <summary>
+            Gets or sets whether equipment may leave the field.
+            False keeps an in-field path whenever one exists, and pulls a run
+            inward until its turn fits. True keeps the shorter path, including
+            one that leaves, and does not shorten a run to stay inside.
+            Assigning this keeps an Intermediate profile from replacing it.
+            </summary>
+        </member>
+        <member name="F:HaulBuilder.HaulBuilderOptions._AllowLeaveField">
+            <summary>Leave-field permission assigned by the caller, or the profile when the caller did not assign it.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulBuilderOptions._AllowLeaveFieldWasSet">
+            <summary>True after the caller assigns <see cref="P:HaulBuilder.HaulBuilderOptions.AllowLeaveField"/>.</summary>
+        </member>
+        <member name="P:HaulBuilder.HaulBuilderOptions.AllowLeaveFieldWasSet">
+            <summary>
+            True when the caller assigned <see cref="P:HaulBuilder.HaulBuilderOptions.AllowLeaveField"/>.
+            An Intermediate profile turns leaving on only when this is false.
+            </summary>
+        </member>
+        <member name="M:HaulBuilder.HaulBuilderOptions.CopyAllowLeaveSelectionFrom(HaulBuilder.HaulBuilderOptions)">
+            <summary>
+            Copies whether the caller assigned leave-field permission.
+            The clone's setter marks the copied value as assigned. This puts the caller's mark back.
+            </summary>
+            <param name="Source">Options the caller built.</param>
+        </member>
+        <member name="M:HaulBuilder.HaulBuilderOptions.SetEntryLineupFromProfile(System.Double)">
+            <summary>
+            Stores the profile's entry length without marking it as the caller's choice.
+            </summary>
+            <param name="Feet">Entry straight in feet. One metre for Intermediate.</param>
+        </member>
+        <member name="M:HaulBuilder.HaulBuilderOptions.SetExitStraightFromProfile(System.Double)">
+            <summary>
+            Stores the profile's exit length without marking it as the caller's choice.
+            </summary>
+            <param name="Feet">Exit straight in feet. Zero for Intermediate.</param>
         </member>
         <member name="P:HaulBuilder.HaulBuilderOptions.ProfileSources">
             <summary>
@@ -9705,15 +10208,6 @@
         <member name="P:HaulBuilder.HaulBuilderOptions.DecelerationTimeS">
             <summary>Gets or sets deceleration time in seconds.</summary>
         </member>
-        <member name="P:HaulBuilder.HaulBuilderOptions.PixelsPerCell">
-            <summary>Gets or sets pixels per grid cell for static maps.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulBuilderOptions.FlowArrowStrideCells">
-            <summary>Gets or sets flow-arrow spacing in cells; zero disables arrows.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulBuilderOptions.ZoneCount">
-            <summary>Gets or sets coarse operational zone count; zero disables zones.</summary>
-        </member>
         <member name="P:HaulBuilder.HaulBuilderOptions.IncludeCutFillPairCsv">
             <summary>Gets or sets whether cut/fill pair CSV text is included.</summary>
         </member>
@@ -9732,16 +10226,14 @@
         </member>
         <member name="P:HaulBuilder.HaulBuilderOptions.TurnSpeedMph">
             <summary>
-            Gets or sets turn speed in miles per hour for route order and the
-            production guidance planner. Dubins arcs use
-            <see cref="P:HaulBuilder.GuidanceOptions.ArcSpeedMph"/>.
+            Gets or sets turn speed in miles per hour for route order, the
+            production guidance planner, and Dubins arcs.
             </summary>
         </member>
         <member name="P:HaulBuilder.HaulBuilderOptions.GradeSpeedMph">
             <summary>
             Gets or sets grade-return speed in miles per hour for the production
-            guidance planner. A Dubins grade lane uses
-            <see cref="P:HaulBuilder.GuidanceOptions.GradeLaneSpeedMph"/>.
+            guidance planner. A Dubins grade lane uses <see cref="P:HaulBuilder.HaulBuilderOptions.FillSpeedMph"/>.
             </summary>
         </member>
         <member name="P:HaulBuilder.HaulBuilderOptions.MinimumTurningDiameterFt">
@@ -9753,26 +10245,16 @@
         <member name="P:HaulBuilder.HaulBuilderOptions.MinimumWorkLengthFt">
             <summary>
             Gets or sets the minimum blade-down cut/fill run length in feet.
-            Zero means half of <see cref="P:HaulBuilder.HaulBuilderOptions.EquipmentLengthFt"/>.
-            Shorter coverage runs are omitted from automatic guidance and deferred.
-            Ignored when <see cref="P:HaulBuilder.HaulBuilderOptions.EnableMinimumWorkLength"/> is false.
+            Null, the default, is half of <see cref="P:HaulBuilder.HaulBuilderOptions.EquipmentLengthFt"/>.
+            Zero keeps every coverage run, however short.
+            A positive value is that length. Shorter runs are omitted from automatic guidance and deferred.
             </summary>
-        </member>
-        <member name="P:HaulBuilder.HaulBuilderOptions.EnableMinimumWorkLength">
-            <summary>
-            Gets or sets whether a minimum blade-down run length is applied.
-            When false, every coverage run is kept, however short, and
-            <see cref="P:HaulBuilder.HaulBuilderOptions.MinimumWorkLengthFt"/> is ignored.
-            </summary>
-        </member>
-        <member name="P:HaulBuilder.HaulBuilderOptions.WaypointTurnThresholdDeg">
-            <summary>Gets or sets the waypoint heading-change threshold counted as a turn.</summary>
         </member>
         <member name="M:HaulBuilder.HaulBuilderOptions.ResolveMinimumWorkLengthFt">
             <summary>
             Resolves the effective minimum blade-down work length in feet.
             </summary>
-            <returns>Configured override, or half the equipment length when unset.</returns>
+            <returns>The configured length, zero when the rule is off, or half the equipment length when unset.</returns>
         </member>
         <member name="M:HaulBuilder.HaulBuilderOptions.Clone">
             <summary>
@@ -9791,12 +10273,6 @@
         </member>
         <member name="P:HaulBuilder.HaulBuilderOptions.IncludeAnimationFrames">
             <summary>Gets or sets whether leveling animation frame PNGs are included.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulBuilderOptions.AnimationStride">
-            <summary>Gets or sets the number of completed routes between animation frames.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulBuilderOptions.AnimationPixelsPerCell">
-            <summary>Gets or sets animation pixels per grid cell.</summary>
         </member>
         <member name="P:HaulBuilder.HaulBuilderOptions.AnimationMode">
             <summary>Gets or sets animation mode: <c>cutfill</c> or <c>topology</c>.</summary>
@@ -9839,12 +10315,6 @@
         </member>
         <member name="P:HaulBuilder.HaulBuilderOptions.Optimization">
             <summary>Gets current optimizer tuning. Production defaults are measured.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulBuilderOptions.Guidance">
-            <summary>
-            Gets the Dubins guidance rules. <see cref="T:HaulBuilder.TripGuidance"/> reads them.
-            The defaults are the rules the measured guidance was built with.
-            </summary>
         </member>
         <member name="P:HaulBuilder.HaulBuilderOptions.Ponding">
             <summary>Gets ponding-aware audit and sequencing options.</summary>
@@ -9947,9 +10417,6 @@
             consecutive routes with cut runs in red and fill runs in blue.
             Zero disables triplet renders.
             </summary>
-        </member>
-        <member name="P:HaulBuilder.HaulBuilderOptions.RandomSeed">
-            <summary>Gets or sets the deterministic seed for zones and random renders.</summary>
         </member>
         <member name="P:HaulBuilder.HaulBuilderOptions.EnableDebugTrace">
             <summary>
@@ -10159,7 +10626,7 @@
             Gets or sets the found-order route where hauling handed off to
             clusters. Zero when the trailing mean never falls below the
             cluster fraction of bowl capacity. That route is not built.
-            The mean covers <see cref="P:HaulBuilder.HaulOptimizationOptions.ClusterModeAverageWindow"/>
+            The mean covers <see cref="F:HaulBuilder.HaulSettingConstants.ClusterModeAverageWindow"/>
             loads ending on the haul before it.
             </summary>
         </member>
@@ -10224,20 +10691,8 @@
             guidance build of the run. No route drives their cells.
             </summary>
         </member>
-        <member name="P:HaulBuilder.HaulBuilderResult.HaulMultiRouteExchange">
-            <summary>Gets or sets optional multi-route fragment-exchange diagnostics.</summary>
-        </member>
         <member name="P:HaulBuilder.HaulBuilderResult.HaulRouteConsolidation">
             <summary>Gets or sets capacity-flexible route-consolidation diagnostics.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulBuilderResult.HaulCycleChainOptimization">
-            <summary>Gets or sets optional field-wide cut/fill-chain diagnostics.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulBuilderResult.HaulCycleChainPromoted">
-            <summary>
-            Gets or sets whether the provisional cycle-chain result strictly
-            improved full production guidance and became the final route plan.
-            </summary>
         </member>
         <member name="P:HaulBuilder.HaulBuilderResult.Route">
             <summary>
@@ -10892,146 +11347,6 @@
         <member name="F:HaulBuilder.HaulCostSearch.ScoredTrip.Cost">
             <summary>Gets or sets seconds per bank cubic yard.</summary>
         </member>
-        <member name="T:HaulBuilder.HaulCycleChainOptimizer">
-            <summary>
-            Couples cut-to-fill ownership with the following next-cut transition.
-            It searches the complete equal-load portfolio, swaps whole fill ledgers,
-            and scores candidates with the production time model plus the actual
-            routing transition model. Only compact-guidance-feasible, exactly
-            conserved changes are accepted. Route count and every cut ownership
-            remain fixed.
-            </summary>
-        </member>
-        <member name="T:HaulBuilder.HaulCycleChainOptimizer.Result">
-            <summary>Joint field-wide optimization diagnostics.</summary>
-        </member>
-        <member name="M:HaulBuilder.HaulCycleChainOptimizer.Result.#ctor(System.Collections.Generic.List{HaulBuilder.Pass},System.Int32,System.Int32,System.Double,System.Double,System.Double,System.Double,System.Double,System.Double,System.Double,System.Double)">
-            <summary>Initializes one optimization result.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulCycleChainOptimizer.Result.Passes">
-            <summary>Gets optimized passes in their input route order.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulCycleChainOptimizer.Result.AcceptedSwaps">
-            <summary>Gets accepted whole-fill exchanges.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulCycleChainOptimizer.Result.ExactCandidateEvaluations">
-            <summary>Gets compact-guidance candidate evaluations.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulCycleChainOptimizer.Result.BeforeObjectiveSeconds">
-            <summary>Gets initial production-time plus transition objective.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulCycleChainOptimizer.Result.AfterObjectiveSeconds">
-            <summary>Gets final production-time plus transition objective.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulCycleChainOptimizer.Result.BeforeProxySeconds">
-            <summary>Gets initial production proxy time.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulCycleChainOptimizer.Result.AfterProxySeconds">
-            <summary>Gets final production proxy time.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulCycleChainOptimizer.Result.BeforeCompactM">
-            <summary>Gets initial compact-guidance distance.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulCycleChainOptimizer.Result.AfterCompactM">
-            <summary>Gets final compact-guidance distance.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulCycleChainOptimizer.Result.BeforeTransitionSeconds">
-            <summary>Gets initial ordered next-cut transition seconds.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulCycleChainOptimizer.Result.AfterTransitionSeconds">
-            <summary>Gets final ordered next-cut transition seconds.</summary>
-        </member>
-        <member name="M:HaulBuilder.HaulCycleChainOptimizer.Optimize(System.Collections.Generic.IReadOnlyList{HaulBuilder.Pass},HaulBuilder.Grid,System.Double,System.Boolean,System.Boolean,System.Double,System.Double,System.Double,HaulBuilder.TimeParams,System.Int32,System.Int32,System.Double,HaulBuilder.ObstacleField)">
-            <summary>Runs deterministic field-wide chain refinement.</summary>
-        </member>
-        <member name="M:HaulBuilder.HaulCycleChainOptimizer.LocalObjectiveSeconds(System.Int32,System.Collections.Generic.IReadOnlyList{HaulBuilder.Pass},HaulBuilder.Routing.TransitionCostEvaluator,HaulBuilder.Grid,HaulBuilder.TimeParams)">
-            <summary>
-            Executes the local objective seconds operation.
-            </summary>
-            <param name="Index">Zero-based item index.</param>
-            <param name="Passes">The passes used by the operation.</param>
-            <param name="Evaluator">The evaluator used by the operation.</param>
-            <param name="Grid">Field grid used by the operation.</param>
-            <param name="TimeParameters">The time parameters used by the operation.</param>
-            <returns>The resulting local objective seconds.</returns>
-        </member>
-        <member name="M:HaulBuilder.HaulCycleChainOptimizer.LocalPairObjectiveSeconds(System.Int32,System.Int32,HaulBuilder.Pass,HaulBuilder.Pass,System.Collections.Generic.IReadOnlyList{HaulBuilder.Pass},HaulBuilder.Routing.TransitionCostEvaluator,HaulBuilder.Grid,HaulBuilder.TimeParams)">
-            <summary>
-            Executes the local pair objective seconds operation.
-            </summary>
-            <param name="FirstIndex">Zero-based item index.</param>
-            <param name="SecondIndex">Zero-based item index.</param>
-            <param name="First">The first used by the operation.</param>
-            <param name="Second">The second used by the operation.</param>
-            <param name="Current">The current used by the operation.</param>
-            <param name="Evaluator">The evaluator used by the operation.</param>
-            <param name="Grid">Field grid used by the operation.</param>
-            <param name="TimeParameters">The time parameters used by the operation.</param>
-            <returns>The resulting local pair objective seconds.</returns>
-        </member>
-        <member name="M:HaulBuilder.HaulCycleChainOptimizer.CheapPairDeltaM(System.Int32,System.Int32,System.Collections.Generic.IReadOnlyList{HaulBuilder.Pass},System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.Double,System.Double}},System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.Double,System.Double}})">
-            <summary>
-            Executes the cheap pair delta m operation.
-            </summary>
-            <param name="First">The first used by the operation.</param>
-            <param name="Second">The second used by the operation.</param>
-            <param name="Passes">The passes used by the operation.</param>
-            <param name="Cuts">The cuts used by the operation.</param>
-            <param name="Fills">The fills used by the operation.</param>
-            <returns>The resulting cheap pair delta m.</returns>
-        </member>
-        <member name="M:HaulBuilder.HaulCycleChainOptimizer.InsertCandidate(System.Collections.Generic.List{System.ValueTuple{System.Int32,System.Double}},System.ValueTuple{System.Int32,System.Double},System.Int32)">
-            <summary>
-            Executes the insert candidate operation.
-            </summary>
-            <param name="Candidates">The candidates used by the operation.</param>
-            <param name="Candidate">The candidate used by the operation.</param>
-            <param name="MaximumCount">Count limit applied by the operation.</param>
-        </member>
-        <member name="M:HaulBuilder.HaulCycleChainOptimizer.RebuildWithFill(HaulBuilder.Pass,System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.ValueTuple{System.Int32,System.Int32},System.Double}},System.Nullable{System.Double},HaulBuilder.Grid,HaulBuilder.ObstacleField)">
-            <summary>
-            Executes the rebuild with fill operation.
-            </summary>
-            <param name="CutSource">The cut source used by the operation.</param>
-            <param name="FillCells">The fill cells used by the operation.</param>
-            <param name="FillHeadingDeg">Direction in degrees.</param>
-            <param name="Grid">Field grid used by the operation.</param>
-            <param name="Obstacles">The obstacles used by the operation.</param>
-            <returns>The resulting rebuild with fill.</returns>
-        </member>
-        <member name="M:HaulBuilder.HaulCycleChainOptimizer.TransitionSeconds(System.Collections.Generic.IReadOnlyList{HaulBuilder.Pass},HaulBuilder.Routing.TransitionCostEvaluator)">
-            <summary>
-            Executes the transition seconds operation.
-            </summary>
-            <param name="Passes">The passes used by the operation.</param>
-            <param name="Evaluator">The evaluator used by the operation.</param>
-            <returns>The resulting transition seconds.</returns>
-        </member>
-        <member name="M:HaulBuilder.HaulCycleChainOptimizer.SameWork(System.Collections.Generic.IEnumerable{HaulBuilder.Pass},System.Collections.Generic.IEnumerable{HaulBuilder.Pass},System.Boolean)">
-            <summary>
-            Executes the same work operation.
-            </summary>
-            <param name="First">The first used by the operation.</param>
-            <param name="Second">The second used by the operation.</param>
-            <param name="FillKind">The fill kind used by the operation.</param>
-            <returns>The resulting same work.</returns>
-        </member>
-        <member name="M:HaulBuilder.HaulCycleChainOptimizer.Centroid(System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.ValueTuple{System.Int32,System.Int32},System.Double}},HaulBuilder.Grid)">
-            <summary>
-            Executes the centroid operation.
-            </summary>
-            <param name="Cells">The cells used by the operation.</param>
-            <param name="Grid">Field grid used by the operation.</param>
-            <returns>The resulting centroid.</returns>
-        </member>
-        <member name="M:HaulBuilder.HaulCycleChainOptimizer.Distance(System.ValueTuple{System.Double,System.Double},System.ValueTuple{System.Double,System.Double})">
-            <summary>
-            Executes the distance operation.
-            </summary>
-            <param name="First">The first used by the operation.</param>
-            <param name="Second">The second used by the operation.</param>
-            <returns>The resulting distance.</returns>
-        </member>
         <member name="T:HaulBuilder.HaulCycleOptimizer">
             <summary>
             Pairs lane-first cut and fill work into capacity-balanced machine cycles.
@@ -11554,244 +11869,15 @@
             <param name="Flow">Flow field used to choose each cell's preferred axis.</param>
             <returns>The flow-aligned lanes covering all eligible work.</returns>
         </member>
-        <member name="T:HaulBuilder.HaulMultiRouteExchangeOptimizer">
-            <summary>
-            Optionally removes remote cut/fill fragments by transactionally pooling
-            one work kind across a bounded group of nearby routes. Each route keeps
-            its original work volume, so balance and scraper capacity cannot ripple
-            outside the group; the pooled cell-depth ledger is conserved exactly.
-            </summary>
-        </member>
-        <member name="T:HaulBuilder.HaulMultiRouteExchangeOptimizer.Result">
-            <summary>Diagnostics from bounded multi-route exchanges.</summary>
-        </member>
-        <member name="M:HaulBuilder.HaulMultiRouteExchangeOptimizer.Result.#ctor(System.Collections.Generic.List{HaulBuilder.Pass},System.Int32,System.Int32,System.Int32,System.Double,System.Double,System.Boolean)">
-            <summary>Initializes exchange diagnostics.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulMultiRouteExchangeOptimizer.Result.Passes">
-            <summary>Gets the accepted route allocation.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulMultiRouteExchangeOptimizer.Result.AcceptedGroups">
-            <summary>Gets the number of committed route-group transactions.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulMultiRouteExchangeOptimizer.Result.RejectedGroups">
-            <summary>Gets candidate groups rejected by objective or validation.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulMultiRouteExchangeOptimizer.Result.RoutesChanged">
-            <summary>Gets the number of distinct routes changed.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulMultiRouteExchangeOptimizer.Result.BeforeM">
-            <summary>Gets the initial compactness/connection objective in metres.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulMultiRouteExchangeOptimizer.Result.AfterM">
-            <summary>Gets the final compactness/connection objective in metres.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulMultiRouteExchangeOptimizer.Result.ConservationValidated">
-            <summary>Gets whether the final exact work ledger matched the input.</summary>
-        </member>
-        <member name="T:HaulBuilder.HaulMultiRouteExchangeOptimizer.Geometry">
-            <summary>
-            Provides geometry behavior.
-            </summary>
-        </member>
-        <member name="M:HaulBuilder.HaulMultiRouteExchangeOptimizer.Geometry.#ctor(System.Int32,System.ValueTuple{System.Double,System.Double},System.ValueTuple{System.Double,System.Double},System.Double)">
-            <summary>
-            Initializes a new Geometry instance.
-            </summary>
-            <param name="RouteIndex">Zero-based item index.</param>
-            <param name="Anchor">The anchor used by the operation.</param>
-            <param name="Outlier">The outlier used by the operation.</param>
-            <param name="OutlierDistanceM">Distance in field units.</param>
-        </member>
-        <member name="T:HaulBuilder.HaulMultiRouteExchangeOptimizer.PooledCell">
-            <summary>
-            Provides pooled cell behavior.
-            </summary>
-        </member>
-        <member name="M:HaulBuilder.HaulMultiRouteExchangeOptimizer.PooledCell.#ctor(System.ValueTuple{System.Int32,System.Int32},System.Double)">
-            <summary>
-            Initializes a new Pooled Cell instance.
-            </summary>
-            <param name="Cell">The cell used by the operation.</param>
-            <param name="RemainingDepthM">The remaining depth m used by the operation.</param>
-        </member>
-        <member name="M:HaulBuilder.HaulMultiRouteExchangeOptimizer.Optimize(System.Collections.Generic.IReadOnlyList{HaulBuilder.Pass},HaulBuilder.Grid,System.Double,System.Int32,System.Int32,System.Int32,System.Double,System.Double,System.Double,System.Boolean,HaulBuilder.ObstacleField)">
-            <summary>
-            Runs deterministic bounded route-group exchanges. This is deliberately
-            optional because each round evaluates many local transportation pools.
-            </summary>
-        </member>
-        <member name="M:HaulBuilder.HaulMultiRouteExchangeOptimizer.BuildGroup(HaulBuilder.HaulMultiRouteExchangeOptimizer.Geometry,System.Collections.Generic.IReadOnlyList{HaulBuilder.HaulMultiRouteExchangeOptimizer.Geometry},System.Collections.Generic.HashSet{System.Int32},System.Int32)">
-            <summary>
-            Builds group.
-            </summary>
-            <param name="Seed">The seed used by the operation.</param>
-            <param name="GeometryByRoute">The geometry by route used by the operation.</param>
-            <param name="UsedRoutes">The used routes used by the operation.</param>
-            <param name="MaximumGroupRoutes">Count limit applied by the operation.</param>
-            <returns>The resulting group.</returns>
-        </member>
-        <member name="M:HaulBuilder.HaulMultiRouteExchangeOptimizer.TryReassignGroup(System.Collections.Generic.IReadOnlyList{HaulBuilder.Pass},System.Collections.Generic.IReadOnlyList{System.Int32},System.Boolean,System.Collections.Generic.IReadOnlyList{HaulBuilder.HaulMultiRouteExchangeOptimizer.Geometry},HaulBuilder.Grid,System.Double,System.Double,System.Double,System.Boolean,HaulBuilder.ObstacleField,System.Collections.Generic.List{HaulBuilder.Pass}@)">
-            <summary>
-            Executes the try reassign group operation.
-            </summary>
-            <param name="Source">The source used by the operation.</param>
-            <param name="Group">The group used by the operation.</param>
-            <param name="FillKind">The fill kind used by the operation.</param>
-            <param name="GeometryByRoute">The geometry by route used by the operation.</param>
-            <param name="Grid">Field grid used by the operation.</param>
-            <param name="MaximumDepthM">Count limit applied by the operation.</param>
-            <param name="MinimumImprovementM">The minimum improvement m used by the operation.</param>
-            <param name="BladeWidthM">The blade width m used by the operation.</param>
-            <param name="GradeReturn">The grade return used by the operation.</param>
-            <param name="Obstacles">The obstacles used by the operation.</param>
-            <param name="Candidate">The candidate used by the operation.</param>
-            <returns>The resulting try reassign group.</returns>
-        </member>
-        <member name="M:HaulBuilder.HaulMultiRouteExchangeOptimizer.AvailableDepth(System.Collections.Generic.IReadOnlyDictionary{System.ValueTuple{System.Int32,System.Int32},System.Double},System.ValueTuple{System.Int32,System.Int32},System.Double,System.Double)">
-            <summary>
-            Executes the available depth operation.
-            </summary>
-            <param name="Allocation">The allocation used by the operation.</param>
-            <param name="Cell">The cell used by the operation.</param>
-            <param name="RemainingQuotaM">The remaining quota m used by the operation.</param>
-            <param name="MaximumDepthM">Count limit applied by the operation.</param>
-            <returns>The resulting available depth.</returns>
-        </member>
-        <member name="M:HaulBuilder.HaulMultiRouteExchangeOptimizer.BuildGeometry(System.Int32,System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.ValueTuple{System.Int32,System.Int32},System.Double}},HaulBuilder.Grid)">
-            <summary>
-            Builds geometry.
-            </summary>
-            <param name="RouteIndex">Zero-based item index.</param>
-            <param name="Cells">The cells used by the operation.</param>
-            <param name="Grid">Field grid used by the operation.</param>
-            <returns>The resulting geometry.</returns>
-        </member>
-        <member name="M:HaulBuilder.HaulMultiRouteExchangeOptimizer.Cells(HaulBuilder.Pass,System.Boolean)">
-            <summary>
-            Executes the cells operation.
-            </summary>
-            <param name="Pass">The pass used by the operation.</param>
-            <param name="FillKind">The fill kind used by the operation.</param>
-            <returns>The resulting cells.</returns>
-        </member>
-        <member name="M:HaulBuilder.HaulMultiRouteExchangeOptimizer.Objective(System.Collections.Generic.IEnumerable{HaulBuilder.Pass},HaulBuilder.Grid)">
-            <summary>
-            Executes the objective operation.
-            </summary>
-            <param name="Passes">The passes used by the operation.</param>
-            <param name="Grid">Field grid used by the operation.</param>
-            <returns>The resulting objective.</returns>
-        </member>
-        <member name="M:HaulBuilder.HaulMultiRouteExchangeOptimizer.RouteObjective(HaulBuilder.Pass,HaulBuilder.Grid)">
-            <summary>
-            Executes the route objective operation.
-            </summary>
-            <param name="Pass">The pass used by the operation.</param>
-            <param name="Grid">Field grid used by the operation.</param>
-            <returns>The resulting route objective.</returns>
-        </member>
-        <member name="M:HaulBuilder.HaulMultiRouteExchangeOptimizer.PatchTreeLength(System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.ValueTuple{System.Int32,System.Int32},System.Double}},HaulBuilder.Grid)">
-            <summary>
-            Executes the patch tree length operation.
-            </summary>
-            <param name="Cells">The cells used by the operation.</param>
-            <param name="Grid">Field grid used by the operation.</param>
-            <returns>The resulting patch tree length.</returns>
-        </member>
-        <member name="M:HaulBuilder.HaulMultiRouteExchangeOptimizer.NearestDistance(System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.ValueTuple{System.Int32,System.Int32},System.Double}},System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.ValueTuple{System.Int32,System.Int32},System.Double}},HaulBuilder.Grid)">
-            <summary>
-            Executes the nearest distance operation.
-            </summary>
-            <param name="First">The first used by the operation.</param>
-            <param name="Second">The second used by the operation.</param>
-            <param name="Grid">Field grid used by the operation.</param>
-            <returns>The resulting nearest distance.</returns>
-        </member>
-        <member name="M:HaulBuilder.HaulMultiRouteExchangeOptimizer.SameWork(System.Collections.Generic.IEnumerable{HaulBuilder.Pass},System.Collections.Generic.IEnumerable{HaulBuilder.Pass},System.Boolean)">
-            <summary>
-            Executes the same work operation.
-            </summary>
-            <param name="First">The first used by the operation.</param>
-            <param name="Second">The second used by the operation.</param>
-            <param name="FillKind">The fill kind used by the operation.</param>
-            <returns>The resulting same work.</returns>
-        </member>
-        <member name="M:HaulBuilder.HaulMultiRouteExchangeOptimizer.SameRouteVolumes(System.Collections.Generic.IEnumerable{HaulBuilder.Pass},System.Collections.Generic.IEnumerable{HaulBuilder.Pass})">
-            <summary>
-            Executes the same route volumes operation.
-            </summary>
-            <param name="First">The first used by the operation.</param>
-            <param name="Second">The second used by the operation.</param>
-            <returns>The resulting same route volumes.</returns>
-        </member>
-        <member name="M:HaulBuilder.HaulMultiRouteExchangeOptimizer.Distance(System.ValueTuple{System.Double,System.Double},System.ValueTuple{System.Double,System.Double})">
-            <summary>
-            Executes the distance operation.
-            </summary>
-            <param name="First">The first used by the operation.</param>
-            <param name="Second">The second used by the operation.</param>
-            <returns>The resulting distance.</returns>
-        </member>
         <member name="T:HaulBuilder.HaulOptimizationOptions">
             <summary>
-            Advanced tuning for haul selection and route order. Route order,
-            banding, and the cluster window apply to every plan. Fixed correctness
-            policy is intentionally not optional.
+            Tuning that still changes the haul list.
+            Consolidation, pair refinement, the cluster window, the land-plane band,
+            and the two off-by-default exchanges are fixed at the measured defaults.
             </summary>
-        </member>
-        <member name="P:HaulBuilder.HaulOptimizationOptions.EnableRouteConsolidation">
-            <summary>
-            Gets or sets whether capacity-flexible route consolidation runs.
-            A plan whose passes already have ribbon order keeps those passes.
-            </summary>
-        </member>
-        <member name="P:HaulBuilder.HaulOptimizationOptions.RouteConsolidationGroupSize">
-            <summary>Gets or sets the maximum routes pooled in one consolidation transaction.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulOptimizationOptions.RouteConsolidationMaximumCycles">
-            <summary>Gets or sets the maximum cycles removed by consolidation.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulOptimizationOptions.PairRefinementRounds">
-            <summary>
-            Gets or sets deterministic equal-load fill-pair refinement rounds.
-            A ribbon plan keeps the passes the search built. Zero skips
-            refinement on every other plan.
-            </summary>
-        </member>
-        <member name="P:HaulBuilder.HaulOptimizationOptions.EnableMultiRouteExchange">
-            <summary>Gets or sets whether the slower closed multi-route exchange runs.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulOptimizationOptions.MultiRouteExchangeRounds">
-            <summary>Gets or sets bounded multi-route exchange rounds.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulOptimizationOptions.MultiRouteExchangeGroupSize">
-            <summary>Gets or sets maximum routes in one multi-route exchange.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulOptimizationOptions.MultiRouteExchangeMaximumGroups">
-            <summary>Gets or sets maximum committed multi-route exchanges.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulOptimizationOptions.MultiRouteExchangeMinimumImprovementM">
-            <summary>Gets or sets minimum compact-guidance improvement per exchange.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulOptimizationOptions.EnableCycleChainOptimization">
-            <summary>
-            Gets or sets whether exact-gated field-wide fill-chain refinement runs.
-            Disabled by default because promotion requires two full guidance builds;
-            enable when trading build time for lower deterministic drive time.
-            </summary>
-        </member>
-        <member name="P:HaulBuilder.HaulOptimizationOptions.CycleChainRounds">
-            <summary>Gets or sets field-wide fill-chain rounds.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulOptimizationOptions.CycleChainCandidatesPerRoute">
-            <summary>Gets or sets exact candidates checked per route.</summary>
-        </member>
-        <member name="P:HaulBuilder.HaulOptimizationOptions.CycleChainMinimumImprovementSeconds">
-            <summary>Gets or sets minimum production-objective saving per chain exchange.</summary>
         </member>
         <member name="P:HaulBuilder.HaulOptimizationOptions.RouteReorderWindow">
-            <summary>Gets or sets route relocation search window; zero disables relocation.</summary>
+            <summary>Gets or sets route relocation search window. Zero disables relocation.</summary>
         </member>
         <member name="P:HaulBuilder.HaulOptimizationOptions.EnableEarlyFullStripBanding">
             <summary>
@@ -11808,24 +11894,18 @@
             hop in seconds, with the turn at turn speed.
             </summary>
         </member>
-        <member name="P:HaulBuilder.HaulOptimizationOptions.ClusterModeAverageWindow">
-            <summary>
-            Gets or sets whether hauling prices each trip by seconds per yard.
-            A positive window, with a positive fraction, compares the next flow
-            trip with the cluster plan and the thin-cut plan. Zero keeps the
-            flow ribbon for the whole field. The count is no longer a mean.
-            </summary>
-        </member>
         <member name="P:HaulBuilder.HaulOptimizationOptions.ClusterModeLoadFraction">
             <summary>
             Gets or sets whether the cost selection is allowed to leave the flow ribbon.
             Zero keeps hauling on the ribbon. The default is one half, which leaves it on.
             </summary>
         </member>
-        <member name="P:HaulBuilder.HaulOptimizationOptions.MinTripLoadPct">
+        <member name="P:HaulBuilder.HaulOptimizationOptions.PackingMinLoadPct">
             <summary>
             Gets or sets the load, as a fraction of the bowl, below which a flow
             or thin-cut trip is topped up from the leftover pool before it hauls.
+            This is not <see cref="P:HaulBuilder.HaulBuilderOptions.MinTripLoadPct"/>, which decides
+            whether a finished haul is published.
             </summary>
         </member>
         <member name="P:HaulBuilder.HaulOptimizationOptions.MultiPassReachFt">
@@ -11843,7 +11923,7 @@
         <member name="P:HaulBuilder.HaulOptimizationOptions.MaxFragmentsPerTrip">
             <summary>
             Gets or sets how many cut or fill fragments one packed trip may visit.
-            The default is 8.
+            The default is 8. A value below 1 is rejected.
             </summary>
         </member>
         <member name="P:HaulBuilder.HaulOptimizationOptions.MaxCleanupSweeps">
@@ -11853,15 +11933,9 @@
             lines. The default is 2. Zero sends every leftover cell to finishing.
             </summary>
         </member>
-        <member name="P:HaulBuilder.HaulOptimizationOptions.LandPlaneMaxMoveMm">
-            <summary>
-            Gets or sets the deepest scrap, in millimetres, the land plane may take.
-            A route under one percent of the bowl whose every cell is within this of
-            target is handed to the finishing pass. The default is 25 mm. Zero uses that default.
-            </summary>
-        </member>
         <member name="M:HaulBuilder.HaulOptimizationOptions.Clone">
-            <summary>Copies all resolved tuning values.</summary>
+            <summary>Copies the tuning the caller can still set.</summary>
+            <returns>A new options object with the same values.</returns>
         </member>
         <member name="T:HaulBuilder.HaulOptimizationResult">
             <summary>Result and diagnostics from one complete optimized allocation.</summary>
@@ -12639,6 +12713,85 @@
         <member name="F:HaulBuilder.HaulSearchState.Correcting">
             <summary>Thin-cut finished. Coverage passes cut and spread to grade.</summary>
         </member>
+        <member name="T:HaulBuilder.HaulSettingConstants">
+            <summary>
+            Defaults of settings that left the public options.
+            Each value is the default the measured plans were built with.
+            Callers cannot change them. The plan stays the one those defaults produce.
+            </summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.WaypointTurnThresholdDeg">
+            <summary>Heading change, in degrees, counted as a waypoint turn.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.ShortJointRadii">
+            <summary>Gap, in turning radii, that is still a short joint.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.ConnectorTieFraction">
+            <summary>How much longer than the shortest connector still counts as a tie, as a fraction.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.ConnectorTieRadii">
+            <summary>How much longer than the shortest connector still counts as a tie, in turning radii.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.SteerHeadingDeg">
+            <summary>Heading change, in degrees, below which a short joint may steer straight across.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.MaxCorrectingLines">
+            <summary>Cut lines, and spread lines, one correcting trip keeps.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.LeftoverRatio">
+            <summary>Connector length divided by productive length, above which a correcting trip may merge.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.MergeRouteRadii">
+            <summary>How close, in turning radii, a later route must pass to take a leftover fragment.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.EndFragmentSpanRadii">
+            <summary>End-fragment length, in turning radii, that is short enough to defer.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.EndFragmentGapRadii">
+            <summary>Gap, in turning radii, past the next fragment that defers a short end.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.NearEmptyRadii">
+            <summary>Lane length, in turning radii, below which a cut or spread does not separate connectors.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.NearEmptyBowlFraction">
+            <summary>Lane volume, as a fraction of the bowl, below which a cut or spread does not separate connectors.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.EnableRouteConsolidation">
+            <summary>Capacity-flexible route consolidation stays on. A ribbon plan keeps its passes.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.RouteConsolidationGroupSize">
+            <summary>Maximum routes pooled in one consolidation transaction.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.RouteConsolidationMaximumCycles">
+            <summary>Maximum cycles removed by consolidation.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.PairRefinementRounds">
+            <summary>Equal-load fill-pair refinement rounds. A ribbon plan keeps the passes the search built.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.ClusterModeAverageWindow">
+            <summary>Routes compared when the cost selection may leave the flow ribbon. The count is not a mean.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.LandPlaneMaxMoveMm">
+            <summary>Deepest scrap, in millimetres, the land plane may take. Zero on the old option meant this same value.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.PixelsPerCell">
+            <summary>Pixels across one grid cell in the plan images.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.FlowArrowStrideCells">
+            <summary>Cells between flow arrows. Zero would draw an arrow on every cell.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.ZoneCount">
+            <summary>Zones the random-route images are drawn from.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.AnimationStride">
+            <summary>Completed routes between animation frames.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.AnimationPixelsPerCell">
+            <summary>Animation pixels per grid cell.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulSettingConstants.RandomSeed">
+            <summary>Seed for zones and random renders.</summary>
+        </member>
         <member name="T:HaulBuilder.HaulStage">
             <summary>
             Which builder produced a trip. Later trips may come from an earlier
@@ -12891,6 +13044,48 @@
             <param name="Plan">Pivot schedule to draw.</param>
             <param name="Options">Pivot picture flags, scale, and mode.</param>
         </member>
+        <member name="T:HaulBuilder.LeaveField">
+            <summary>
+            Whether the haul run now executing on this thread may leave the field.
+            The public choice is <see cref="P:HaulBuilder.HaulBuilderOptions.AllowLeaveField"/>.
+            The engine pushes that choice for the run. Nested calls restore the previous permission.
+            </summary>
+        </member>
+        <member name="F:HaulBuilder.LeaveField.Ambient">
+            <summary>Permission for the haul run now executing on this thread.</summary>
+        </member>
+        <member name="P:HaulBuilder.LeaveField.Allowed">
+            <summary>
+            True when the active run allows equipment to leave the field.
+            A run that never set the scope stays inside.
+            </summary>
+        </member>
+        <member name="M:HaulBuilder.LeaveField.Push(System.Boolean)">
+            <summary>
+            Allows or forbids leaving the field until the returned scope is disposed.
+            Nested calls restore the previous permission.
+            </summary>
+            <param name="Allow">True when this run may leave the field.</param>
+            <returns>Scope that restores the previous permission.</returns>
+        </member>
+        <member name="T:HaulBuilder.LeaveField.Scope">
+            <summary>Restores the previous leave-field permission.</summary>
+        </member>
+        <member name="F:HaulBuilder.LeaveField.Scope.Previous">
+            <summary>Permission to restore.</summary>
+        </member>
+        <member name="F:HaulBuilder.LeaveField.Scope.Disposed">
+            <summary>True after the first dispose.</summary>
+        </member>
+        <member name="M:HaulBuilder.LeaveField.Scope.#ctor(System.Nullable{System.Boolean})">
+            <summary>
+            Initializes one restore scope.
+            </summary>
+            <param name="Previous">Permission that was active before this scope.</param>
+        </member>
+        <member name="M:HaulBuilder.LeaveField.Scope.Dispose">
+            <summary>Restores the prior leave-field permission.</summary>
+        </member>
         <member name="T:HaulBuilder.LeaveFieldMeasure">
             <summary>
             Counts repaired connectors whose centreline leaves the field.
@@ -12900,6 +13095,13 @@
         </member>
         <member name="F:HaulBuilder.LeaveFieldMeasure.Current">
             <summary>Connectors measured on this run. Null until <see cref="M:HaulBuilder.LeaveFieldMeasure.Begin"/>.</summary>
+        </member>
+        <member name="F:HaulBuilder.LeaveFieldMeasure.JoinRepaired">
+            <summary>
+            Segments whose published centreline was written by the join repair.
+            Planning does not read this set. It exists so a later measurement can
+            name the code path without rebuilding the haul list.
+            </summary>
         </member>
         <member name="F:HaulBuilder.LeaveFieldMeasure.RejectOutside">
             <summary>True on the shadow repair that must not leave the mask.</summary>
@@ -12915,6 +13117,20 @@
         </member>
         <member name="M:HaulBuilder.LeaveFieldMeasure.Begin">
             <summary>Starts a fresh count for the run now executing.</summary>
+        </member>
+        <member name="M:HaulBuilder.LeaveFieldMeasure.MarkJoinRepair(HaulBuilder.LifecyclePlanner.Segment)">
+            <summary>
+            Remembers that join repair wrote this segment's centreline.
+            The points are not changed. A run that never called <see cref="M:HaulBuilder.LeaveFieldMeasure.Begin"/> records nothing.
+            </summary>
+            <param name="Segment">Segment the repair inserted or rewrote.</param>
+        </member>
+        <member name="M:HaulBuilder.LeaveFieldMeasure.WasJoinRepair(HaulBuilder.LifecyclePlanner.Segment)">
+            <summary>
+            True when join repair wrote this segment during the current run.
+            </summary>
+            <param name="Segment">Published lifecycle segment.</param>
+            <returns>True when <see cref="M:HaulBuilder.LeaveFieldMeasure.MarkJoinRepair(HaulBuilder.LifecyclePlanner.Segment)"/> saw this instance.</returns>
         </member>
         <member name="P:HaulBuilder.LeaveFieldMeasure.CurrentReport">
             <summary>The count for this run, or null when <see cref="M:HaulBuilder.LeaveFieldMeasure.Begin"/> was not called.</summary>
@@ -13728,9 +13944,10 @@
         </member>
         <member name="M:HaulBuilder.LifecycleJoinRepair.KeepShortExits(System.Collections.Generic.List{HaulBuilder.LifecyclePlanner.Segment},System.Double,HaulBuilder.Grid)">
             <summary>
-            Keeps a short exit where Join1m would let a manual assist or a grade turn meet the work at an angle.
+            Keeps a short exit where a missing exit straight would let a manual assist or a grade turn meet the work at an angle.
             The haul list is not touched. The drivability limits are not changed.
             A grade turn that would arrive off the lineup is rebuilt from the end of that exit.
+            An exit the caller asked for, including one the field clipped to a stub, is left as it was drawn.
             </summary>
             <param name="Segments">Lifecycle in drive order. Updated in place.</param>
             <param name="RadiusM">Minimum turning radius in metres.</param>
@@ -13785,7 +14002,7 @@
         <member name="M:HaulBuilder.LifecycleJoinRepair.ShortExitEnd(System.ValueTuple{System.Double,System.Double},System.Double,System.Int32,System.Collections.Generic.List{HaulBuilder.LifecyclePlanner.Segment},HaulBuilder.Grid)">
             <summary>
             End of a short exit along the work heading, or on the grade lineup when that point is already there.
-            The exit stays inside the field and is at most the 1 m join.
+            The exit stays inside the field and is at most the entry straight.
             </summary>
             <param name="WorkEnd">Last point of the work.</param>
             <param name="WorkHeading">Departure heading, radians anticlockwise from east.</param>
@@ -13804,6 +14021,18 @@
             <param name="Work">The work segment.</param>
             <param name="WorkEnd">Last point of the work.</param>
             <param name="ExitEnd">End of the short exit.</param>
+        </member>
+        <member name="M:HaulBuilder.LifecycleJoinRepair.TryHardWall(HaulBuilder.DubinsConnector.Pose,HaulBuilder.DubinsConnector.Pose,System.Double,HaulBuilder.Grid)">
+            <summary>
+            Tries the join repair's tangent connector with the mask as a hard wall.
+            The published repair is not used and is not changed. A curve that leaves
+            the mask is refused, including the fallback the published repair keeps.
+            </summary>
+            <param name="Start">Pose the previous anchor left on.</param>
+            <param name="End">Pose the next anchor arrives on.</param>
+            <param name="RadiusM">Minimum turning radius in metres.</param>
+            <param name="Field">Field mask.</param>
+            <returns>An in-field centreline, or null when every tangent word leaves or kinks.</returns>
         </member>
         <member name="M:HaulBuilder.LifecycleJoinRepair.Distance(System.ValueTuple{System.Double,System.Double},System.ValueTuple{System.Double,System.Double})">
             <summary>Straight distance between two points.</summary>
@@ -14335,7 +14564,8 @@
         </member>
         <member name="M:HaulBuilder.LifecyclePlanner.AppendDirectJoin(System.Collections.Generic.List{HaulBuilder.LifecyclePlanner.Segment},HaulBuilder.ConnectorPlanner.Pose,HaulBuilder.ConnectorPlanner.Pose,HaulBuilder.LifecyclePlanner.Phase)">
             <summary>
-            Joins two ribbon poses with a straight blade-up segment when the turning circle does not fit.
+            Joins two poses with a straight blade-up segment when the turning circle does not fit.
+            A ribbon pass and a pass with no ribbon drive points both use this.
             </summary>
             <param name="Output">Lifecycle segments.</param>
             <param name="Start">Pose the machine already holds.</param>
@@ -14371,20 +14601,106 @@
         <member name="M:HaulBuilder.LifecyclePlanner.Failure(System.Collections.Generic.List{HaulBuilder.LifecyclePlanner.Segment},System.Int32,System.String)">
             <summary>Creates a failed partial lifecycle for diagnostics.</summary>
         </member>
-        <member name="T:HaulBuilder.LineupMode">
+        <member name="T:HaulBuilder.LineupLengths">
             <summary>
-            How long the straight is before work, and whether an exit straight is drawn.
-            <see cref="F:HaulBuilder.LineupMode.Current"/> is the equipment-length lineup. <see cref="F:HaulBuilder.LineupMode.Join1m"/> is the short join.
+            The two straights a run draws: into the work, and out of it.
+            An unset length is the equipment length.
+            An explicit length wins. The profile writes its lengths without marking them explicit.
             </summary>
         </member>
-        <member name="F:HaulBuilder.LineupMode.Current">
-            <summary>Equipment-length entry and exit straights. This is today's path.</summary>
-        </member>
-        <member name="F:HaulBuilder.LineupMode.Join1m">
+        <member name="F:HaulBuilder.LineupLengths.MIN_ENTRY_FT">
             <summary>
-            A 1 m entry straight where the field has room, and no exit straight after cut, fill, or grade,
-            except a short exit where a manual assist or a grade turn would otherwise meet the work at an angle.
+            Shortest entry, in feet. One metre, written the way the option is set.
+            A shorter straight does not leave the turn tangent to the run.
             </summary>
+        </member>
+        <member name="F:HaulBuilder.LineupLengths.MIN_EXIT_FT">
+            <summary>Shortest exit, in feet. Zero draws no straight after the blade lifts.</summary>
+        </member>
+        <member name="F:HaulBuilder.LineupLengths.JOIN_ENTRY_M">
+            <summary>One-metre entry the Intermediate profile stores, in metres.</summary>
+        </member>
+        <member name="F:HaulBuilder.LineupLengths.JOIN_ENTRY_FT">
+            <summary>
+            <see cref="F:HaulBuilder.LineupLengths.JOIN_ENTRY_M"/> in feet.
+            Multiplying by <see cref="F:HaulBuilder.Constants.FEET_TO_METERS"/> is one metre, apart from binary rounding.
+            </summary>
+        </member>
+        <member name="M:HaulBuilder.LineupLengths.Validate(HaulBuilder.HaulBuilderOptions)">
+            <summary>
+            Rejects an entry below one metre and an exit below zero.
+            An unset length is not checked: it means the equipment length, which has its own check.
+            </summary>
+            <param name="Options">Options the run will read. Not null.</param>
+        </member>
+        <member name="M:HaulBuilder.LineupLengths.EntryFeet(HaulBuilder.HaulBuilderOptions)">
+            <summary>
+            Entry straight this run will draw, in feet.
+            An explicit length wins.
+            A profile value sits on the option without the explicit mark. Anything else is the equipment length.
+            </summary>
+            <param name="Options">Options after the preset, or the caller's object when the preset has not run.</param>
+            <returns>Feet of straight before the blade drops.</returns>
+        </member>
+        <member name="M:HaulBuilder.LineupLengths.ExitFeet(HaulBuilder.HaulBuilderOptions)">
+            <summary>
+            Exit straight this run will draw, in feet.
+            Same precedence as <see cref="M:HaulBuilder.LineupLengths.EntryFeet(HaulBuilder.HaulBuilderOptions)"/>.
+            </summary>
+            <param name="Options">Options after the preset, or the caller's object when the preset has not run.</param>
+            <returns>Feet of straight after the blade lifts.</returns>
+        </member>
+        <member name="M:HaulBuilder.LineupLengths.EntryMetres(HaulBuilder.HaulBuilderOptions)">
+            <summary>
+            Entry straight in metres. The one-metre join is exact, so a foot round-trip does not shorten it.
+            </summary>
+            <param name="Options">Options the run will read.</param>
+            <returns>Metres of straight before the blade drops.</returns>
+        </member>
+        <member name="M:HaulBuilder.LineupLengths.ExitMetres(HaulBuilder.HaulBuilderOptions)">
+            <summary>
+            Exit straight in metres.
+            </summary>
+            <param name="Options">Options the run will read.</param>
+            <returns>Metres of straight after the blade lifts.</returns>
+        </member>
+        <member name="M:HaulBuilder.LineupLengths.EntrySource(HaulBuilder.HaulBuilderOptions)">
+            <summary>
+            Where the entry number came from. The trace prints this word.
+            </summary>
+            <param name="Options">Options after the preset.</param>
+            <returns><c>explicit</c>, <c>profile</c>, or <c>equipment length</c>.</returns>
+        </member>
+        <member name="M:HaulBuilder.LineupLengths.ExitSource(HaulBuilder.HaulBuilderOptions)">
+            <summary>
+            Where the exit number came from. The trace prints this word.
+            </summary>
+            <param name="Options">Options after the preset.</param>
+            <returns><c>explicit</c>, <c>profile</c>, or <c>equipment length</c>.</returns>
+        </member>
+        <member name="M:HaulBuilder.LineupLengths.ExplicitFeet(System.Boolean,System.Nullable{System.Double},System.Double@)">
+            <summary>
+            Reads a length the caller assigned. An assigned null is not a number: the equipment length applies.
+            </summary>
+            <param name="WasSet">True when the caller assigned the property.</param>
+            <param name="Feet">The assigned value. Null when it was cleared or never stored.</param>
+            <param name="Explicit">The caller's feet, when this returns true.</param>
+            <returns>True when the caller supplied a number.</returns>
+        </member>
+        <member name="M:HaulBuilder.LineupLengths.Source(System.Boolean,System.Nullable{System.Double})">
+            <summary>
+            The trace word for one length.
+            </summary>
+            <param name="WasSet">True when the caller assigned the property.</param>
+            <param name="Feet">Stored feet. A profile value is stored with the mark clear.</param>
+            <returns><c>explicit</c>, <c>profile</c>, or <c>equipment length</c>.</returns>
+        </member>
+        <member name="M:HaulBuilder.LineupLengths.Metres(System.Double)">
+            <summary>
+            Feet to metres. A value that is one metre in feet becomes exactly one metre.
+            </summary>
+            <param name="Feet">Length in feet.</param>
+            <returns>Metres.</returns>
         </member>
         <member name="T:HaulBuilder.MinimumLoadGate">
             <summary>
@@ -16322,8 +16638,11 @@
         <member name="F:HaulBuilder.ProfileOptionMarks.MaxBladeUpTransitM">
             <summary><see cref="P:HaulBuilder.HaulBuilderOptions.MaxBladeUpTransitM"/> was assigned.</summary>
         </member>
-        <member name="F:HaulBuilder.ProfileOptionMarks.LineupMode">
-            <summary><see cref="P:HaulBuilder.HaulBuilderOptions.LineupMode"/> was assigned.</summary>
+        <member name="F:HaulBuilder.ProfileOptionMarks.EntryLineupFt">
+            <summary><see cref="P:HaulBuilder.HaulBuilderOptions.EntryLineupFt"/> was assigned.</summary>
+        </member>
+        <member name="F:HaulBuilder.ProfileOptionMarks.ExitStraightFt">
+            <summary><see cref="P:HaulBuilder.HaulBuilderOptions.ExitStraightFt"/> was assigned.</summary>
         </member>
         <member name="T:HaulBuilder.ProfileSources">
             <summary>
@@ -16343,9 +16662,6 @@
         <member name="F:HaulBuilder.ProfileSources.MaxBladeUpFromProfile">
             <summary>True when the blade-up cap was filled by the profile.</summary>
         </member>
-        <member name="F:HaulBuilder.ProfileSources.LineupFromProfile">
-            <summary>True when the lineup mode was filled by the profile.</summary>
-        </member>
         <member name="F:HaulBuilder.ProfileSources.AllowLeaveFromProfile">
             <summary>True when leave-field permission was filled by the profile.</summary>
         </member>
@@ -16358,8 +16674,9 @@
         </member>
         <member name="T:HaulBuilder.PlanProfilePresets">
             <summary>
-            Fills the six profile options from <see cref="P:HaulBuilder.HaulBuilderOptions.PlanProfile"/>
+            Fills the profile options from <see cref="P:HaulBuilder.HaulBuilderOptions.PlanProfile"/>
             where the caller did not assign them. An assigned option wins, including an assigned zero.
+            Intermediate writes the lineup lengths.
             </summary>
         </member>
         <member name="F:HaulBuilder.PlanProfilePresets.INTERMEDIATE_GRADE_MM">
@@ -16396,10 +16713,10 @@
         <member name="T:HaulBuilder.PondingOptions">
             <summary>
             Options for the optional ponding-aware post-routing stage.
-            The in-process analyser implements the fill-until-spill equivalent allowed
-            by PONDING-SPEC 7.1.  The documented WhiteBoxTools reference chain is
-            breach_depressions_least_cost(flat_increment=0.001m, fill=false), sink,
-            max_depth_in_watershed, then depth * cell-area volume integration.
+            The in-process analyser is always used. It implements the fill-until-spill
+            equivalent allowed by PONDING-SPEC 7.1: breach_depressions_least_cost
+            (flat_increment=0.001m, fill=false), sink, max_depth_in_watershed, then
+            depth * cell-area volume integration.
             </summary>
         </member>
         <member name="M:HaulBuilder.PondingOptions.#ctor">
@@ -16433,12 +16750,6 @@
         </member>
         <member name="P:HaulBuilder.PondingOptions.CheckpointInterval">
             <summary>Gets or sets the maximum pass gap between optimisation checkpoints.</summary>
-        </member>
-        <member name="P:HaulBuilder.PondingOptions.WhiteBoxToolsPath">
-            <summary>Gets or sets the WhiteBoxTools executable or install directory.</summary>
-        </member>
-        <member name="P:HaulBuilder.PondingOptions.WhiteBoxToolsWorkDirectory">
-            <summary>Gets or sets the scratch directory for external ponding rasters.</summary>
         </member>
         <member name="P:HaulBuilder.PondingOptions.WarnDepthFt">
             <summary>Gets or sets the warning threshold for max pond depth in feet.</summary>
@@ -16769,6 +17080,12 @@
             <param name="Current">Current retained worst metrics.</param>
             <param name="ObjectiveMode">Active objective mode.</param>
             <returns>True when the candidate should replace the retained worst checkpoint.</returns>
+        </member>
+        <member name="M:HaulBuilder.Ponding.CreateAnalyser">
+            <summary>
+            Returns the in-process analyser. An external Whitebox executable is not called.
+            </summary>
+            <returns>The analyser that scores each checkpoint.</returns>
         </member>
         <member name="T:HaulBuilder.PublishFloor">
             <summary>
@@ -18837,23 +19154,22 @@
             <see cref="F:HaulBuilder.ResidualPairing.REPLAN_EVERY_TRIPS"/> executed trips. The previous schedule is not kept.
             </summary>
         </member>
-        <member name="F:HaulBuilder.ResidualPairing.V_LOAD_MS">
-            <summary>Loading speed in metres per second. The machine cut speed is 4 mph.</summary>
+        <member name="P:HaulBuilder.ResidualPairing.V_LOAD_MS">
+            <summary>Loading speed in metres per second. The user's cut speed, or 4 mph when no scope is set.</summary>
         </member>
-        <member name="F:HaulBuilder.ResidualPairing.V_LOADED_MS">
-            <summary>Hauling speed when full, in metres per second. The machine loaded speed is 10 mph.</summary>
+        <member name="P:HaulBuilder.ResidualPairing.V_LOADED_MS">
+            <summary>Hauling speed when full, in metres per second. The user's loaded speed, or 10 mph when no scope is set.</summary>
         </member>
-        <member name="F:HaulBuilder.ResidualPairing.V_EMPTY_MS">
-            <summary>Return speed when empty, in metres per second. The machine unloaded speed is 13 mph.</summary>
+        <member name="P:HaulBuilder.ResidualPairing.V_EMPTY_MS">
+            <summary>Return speed when empty, in metres per second. The user's empty speed, or 13 mph when no scope is set.</summary>
         </member>
-        <member name="F:HaulBuilder.ResidualPairing.V_SPREAD_MS">
-            <summary>Spreading speed in metres per second. The machine fill speed is 5 mph.</summary>
+        <member name="P:HaulBuilder.ResidualPairing.V_SPREAD_MS">
+            <summary>Spreading speed in metres per second. The user's fill speed, or 5 mph when no scope is set.</summary>
         </member>
-        <member name="F:HaulBuilder.ResidualPairing.T_TURN_S">
+        <member name="P:HaulBuilder.ResidualPairing.T_TURN_S">
             <summary>
-            Seconds for one 180 degree turn on the edge turning circle at the turn speed.
-            The circle diameter is <see cref="F:HaulBuilder.Constants.DEFAULT_TURNING_CIRCLE_FT"/> feet
-            and the turn speed is <see cref="F:HaulBuilder.Constants.DEFAULT_TURN_SPEED_MPH"/> mph.
+            Seconds for one 180 degree turn on the user's turning circle at the user's turn speed.
+            With no scope the circle is 45 ft and the turn speed is 4 mph.
             </summary>
         </member>
         <member name="F:HaulBuilder.ResidualPairing.SPREAD_LIFT_M">
@@ -19209,11 +19525,24 @@
             <param name="Right">Second trip.</param>
             <returns>A sort comparison.</returns>
         </member>
+        <member name="M:HaulBuilder.ResidualPairing.ScopeSpeed(System.Double,System.String,System.String)">
+            <summary>
+            Records one speed the first time this run reads it.
+            </summary>
+            <param name="MetresPerSecond">Speed from the scope, or the built-in fallback.</param>
+            <param name="Key">Trace key.</param>
+            <param name="Label">Trace label.</param>
+            <returns>The same speed.</returns>
+        </member>
         <member name="M:HaulBuilder.ResidualPairing.TurnSeconds">
             <summary>
-            Seconds for a half turn around the edge turning circle.
+            Seconds for a half turn at the scope's diameter and turn speed.
             </summary>
             <returns>The turn time in seconds.</returns>
+        </member>
+        <member name="M:HaulBuilder.ResidualPairing.ScopeWord">
+            <summary>Scope or fallback, for the trace.</summary>
+            <returns>The word in parentheses.</returns>
         </member>
         <member name="M:HaulBuilder.ResidualPairing.DrawArrow(SixLabors.ImageSharp.Image{SixLabors.ImageSharp.PixelFormats.Rgba32},System.Double,System.Double,System.Double,System.Double,System.Double,SixLabors.ImageSharp.PixelFormats.Rgba32,SixLabors.ImageSharp.PixelFormats.Rgba32,System.Boolean)">
             <summary>
@@ -22808,15 +23137,18 @@
             Attaches lineups and retreats soft work endpoints when field-edge clearance prevents a turn.
             </summary>
         </member>
-        <member name="M:HaulBuilder.RunSequencer.ApplyJoin1mLineup(HaulBuilder.RunSequencer.SequencedRun,System.Double,HaulBuilder.Grid)">
+        <member name="M:HaulBuilder.RunSequencer.ApplyLineup(HaulBuilder.RunSequencer.SequencedRun,System.Double,System.Double,System.Double,HaulBuilder.Grid)">
             <summary>
-            Puts a 1 m entry on a run that was already sequenced, and drops the exit straight.
-            The work centreline is not moved. Current mode does not call this.
+            Measures the entry and exit straights on a run that was already sequenced.
+            The work centreline is not moved. Grade runs call this when the two lengths differ,
+            because reversing a fill would swap them.
             </summary>
             <param name="Source">Run whose poses are replaced.</param>
-            <param name="SampleSpacingM">Sample step used to measure the room ahead.</param>
-            <param name="Field">Field the straight must stay inside.</param>
-            <returns>The same work with the short join.</returns>
+            <param name="EntryPreferredM">Straight wanted before the blade drops.</param>
+            <param name="ExitPreferredM">Straight wanted after the blade lifts. Zero draws none.</param>
+            <param name="SampleSpacingM">Sample step used to measure the room.</param>
+            <param name="Field">Field the straights must stay inside.</param>
+            <returns>The same work with those straights.</returns>
         </member>
         <member name="M:HaulBuilder.RunSequencer.RetreatForTurnClearance(HaulBuilder.CoveragePlanner.Run,System.Double,System.Double,System.Double,System.Double,HaulBuilder.Grid)">
             <summary>
@@ -23221,6 +23553,102 @@
             Gets outline.
             </summary>
         </member>
+        <member name="T:HaulBuilder.SettingRank">
+            <summary>
+            Whether a setting is chosen for each job or kept with the rig and the shop.
+            </summary>
+        </member>
+        <member name="F:HaulBuilder.SettingRank.Primary">
+            <summary>Changed per job.</summary>
+        </member>
+        <member name="F:HaulBuilder.SettingRank.Secondary">
+            <summary>Set once and left alone on a normal job.</summary>
+        </member>
+        <member name="T:HaulBuilder.SettingGroup">
+            <summary>
+            The group a setting belongs to in the trace and in a future settings dialog.
+            </summary>
+        </member>
+        <member name="F:HaulBuilder.SettingGroup.Plan">
+            <summary>What this job is trying to finish.</summary>
+        </member>
+        <member name="F:HaulBuilder.SettingGroup.Field">
+            <summary>The field and the design surface.</summary>
+        </member>
+        <member name="F:HaulBuilder.SettingGroup.Machine">
+            <summary>The scraper and how it drives.</summary>
+        </member>
+        <member name="F:HaulBuilder.SettingGroup.Diesel">
+            <summary>Fuel rate, price, and the pull model.</summary>
+        </member>
+        <member name="F:HaulBuilder.SettingGroup.AdvancedOptimisation">
+            <summary>Search and route-order tuning that still changes the plan.</summary>
+        </member>
+        <member name="F:HaulBuilder.SettingGroup.RoadsAndPads">
+            <summary>Roads, pads, and the soil reserved for them.</summary>
+        </member>
+        <member name="F:HaulBuilder.SettingGroup.OutputAndImages">
+            <summary>Images, CSV, and animation switches.</summary>
+        </member>
+        <member name="F:HaulBuilder.SettingGroup.Debug">
+            <summary>Run switches and the debug trace.</summary>
+        </member>
+        <member name="F:HaulBuilder.SettingGroup.Pivot">
+            <summary>Center-pivot scheduling. Unchanged by the settings cut.</summary>
+        </member>
+        <member name="F:HaulBuilder.SettingGroup.Ponding">
+            <summary>Ponding audit and sequencing. Unchanged by the settings cut.</summary>
+        </member>
+        <member name="T:HaulBuilder.SettingCatalogueEntry">
+            <summary>
+            One public haul setting, for a dialog and for the grouped trace.
+            </summary>
+        </member>
+        <member name="M:HaulBuilder.SettingCatalogueEntry.#ctor(System.String,HaulBuilder.SettingGroup,HaulBuilder.SettingRank,System.String,System.String)">
+            <summary>
+            Initializes one catalogue row.
+            </summary>
+            <param name="Name">Property path. A nested setting is <c>Group.Name</c>.</param>
+            <param name="Group">Dialog and trace group.</param>
+            <param name="Rank">Primary on a job, or secondary.</param>
+            <param name="Units">Unit word, or empty when the value is a switch or a name.</param>
+            <param name="Description">One line a user can read.</param>
+        </member>
+        <member name="P:HaulBuilder.SettingCatalogueEntry.Name">
+            <summary>Gets the property path.</summary>
+        </member>
+        <member name="P:HaulBuilder.SettingCatalogueEntry.Group">
+            <summary>Gets the group.</summary>
+        </member>
+        <member name="P:HaulBuilder.SettingCatalogueEntry.Rank">
+            <summary>Gets whether this is a per-job choice.</summary>
+        </member>
+        <member name="P:HaulBuilder.SettingCatalogueEntry.Units">
+            <summary>Gets the unit word. Empty when there is no unit.</summary>
+        </member>
+        <member name="P:HaulBuilder.SettingCatalogueEntry.Description">
+            <summary>Gets the one-line description.</summary>
+        </member>
+        <member name="T:HaulBuilder.SettingCatalogue">
+            <summary>
+            Every public haul setting, once, in trace order.
+            Designer can read this later to build its dialog. Pivot and ponding stay as they are.
+            </summary>
+        </member>
+        <member name="F:HaulBuilder.SettingCatalogue.Entries">
+            <summary>The public settings, in the order the trace prints them.</summary>
+        </member>
+        <member name="M:HaulBuilder.SettingCatalogue.Row(System.String,HaulBuilder.SettingGroup,HaulBuilder.SettingRank,System.String,System.String)">
+            <summary>
+            Builds one row.
+            </summary>
+            <param name="Name">Property path.</param>
+            <param name="Group">Trace group.</param>
+            <param name="Rank">Primary or secondary.</param>
+            <param name="Units">Unit word.</param>
+            <param name="Description">One line.</param>
+            <returns>The row.</returns>
+        </member>
         <member name="T:HaulBuilder.SmallLoadRules">
             <summary>
             Ambient rules for short loads. The engine sets them for the whole run.
@@ -23247,9 +23675,6 @@
         </member>
         <member name="F:HaulBuilder.SmallLoadRules.DEFAULT_MAX_FRAGMENTS_PER_TRIP">
             <summary>Most fragments one packed trip may visit.</summary>
-        </member>
-        <member name="F:HaulBuilder.SmallLoadRules.JOIN_LINEUP_M">
-            <summary>Entry straight used by <see cref="F:HaulBuilder.LineupMode.Join1m"/>, in metres.</summary>
         </member>
         <member name="F:HaulBuilder.SmallLoadRules.DEFAULT_MAX_CLEANUP_SWEEPS">
             <summary>How many leftover headings may be swept before the rest is finished.</summary>
@@ -23317,10 +23742,16 @@
             Zero when no scope is set or the option is off, so a piece is added exactly as today.
             </summary>
         </member>
-        <member name="P:HaulBuilder.SmallLoadRules.Join1mLineup">
+        <member name="P:HaulBuilder.SmallLoadRules.EntryLineupM">
             <summary>
-            True when this run draws a 1 m entry and no exit straight.
-            False when no scope is set, which keeps the equipment-length lineup.
+            Entry straight for this run, in metres.
+            The equipment length when no scope is set.
+            </summary>
+        </member>
+        <member name="P:HaulBuilder.SmallLoadRules.ExitStraightM">
+            <summary>
+            Exit straight for this run, in metres.
+            The equipment length when no scope is set. Zero draws no exit straight.
             </summary>
         </member>
         <member name="P:HaulBuilder.SmallLoadRules.PiecesDeclined">
@@ -23429,6 +23860,12 @@
         <member name="P:HaulBuilder.SmallLoadRules.TurningRadiusM">
             <summary>Minimum turning radius in metres. Half the default turning diameter when no scope is set.</summary>
         </member>
+        <member name="P:HaulBuilder.SmallLoadRules.TurningDiameterFt">
+            <summary>Turning diameter in feet. 45 ft when no scope is set.</summary>
+        </member>
+        <member name="P:HaulBuilder.SmallLoadRules.TurningDiameterM">
+            <summary>Turning diameter in metres. The 45 ft circle when no scope is set.</summary>
+        </member>
         <member name="P:HaulBuilder.SmallLoadRules.MinimumWorkLengthM">
             <summary>Minimum blade-down run in metres. Zero when no scope is set, which keeps every run.</summary>
         </member>
@@ -23526,8 +23963,11 @@
         <member name="F:HaulBuilder.SmallLoadRules.Snapshot.MaxBladeUpTransitM">
             <summary>Blade-up cap in metres. Zero does not limit a growing bowl.</summary>
         </member>
-        <member name="F:HaulBuilder.SmallLoadRules.Snapshot.Join1m">
-            <summary>True when the 1 m join is drawn and exit straights are not.</summary>
+        <member name="F:HaulBuilder.SmallLoadRules.Snapshot.EntryLineupM">
+            <summary>Entry straight in metres. The equipment length when the option is unset.</summary>
+        </member>
+        <member name="F:HaulBuilder.SmallLoadRules.Snapshot.ExitStraightM">
+            <summary>Exit straight in metres. Zero draws no straight after the blade lifts.</summary>
         </member>
         <member name="F:HaulBuilder.SmallLoadRules.Snapshot.PiecesDeclined">
             <summary>Pieces the cap left for another haul.</summary>
@@ -23804,14 +24244,32 @@
         <member name="F:HaulBuilder.StripLanes.SURPLUS_MAX_MM">
             <summary>Most the ledger may finish a grade cell above target, in millimetres. Area placement does not use it.</summary>
         </member>
-        <member name="F:HaulBuilder.StripLanes.V_CUT_MPS">
-            <summary>Cut speed. Four miles an hour.</summary>
+        <member name="P:HaulBuilder.StripLanes.V_CUT_MPS">
+            <summary>Cut speed. The user's cut speed, or 4 mph when no scope is set.</summary>
         </member>
-        <member name="F:HaulBuilder.StripLanes.V_FILL_MPS">
-            <summary>Fill speed. Five miles an hour.</summary>
+        <member name="P:HaulBuilder.StripLanes.V_FILL_MPS">
+            <summary>Fill speed. The user's fill speed, or 5 mph when no scope is set.</summary>
         </member>
-        <member name="F:HaulBuilder.StripLanes.T_LOOP_S">
-            <summary>Seconds charged for each extra pass. The first pass has no loop.</summary>
+        <member name="P:HaulBuilder.StripLanes.T_LOOP_S">
+            <summary>
+            Seconds charged for each extra pass. 35 s on the default machine.
+            It scales with the turning diameter and the inverse of the turn speed.
+            </summary>
+        </member>
+        <member name="M:HaulBuilder.StripLanes.LaneSpeed(System.Double,System.String,System.String)">
+            <summary>
+            Records a strip speed the first time this run reads it.
+            </summary>
+            <param name="MetresPerSecond">Speed from the scope, or the built-in fallback.</param>
+            <param name="Key">Trace key.</param>
+            <param name="Label">Trace label.</param>
+            <returns>The same speed.</returns>
+        </member>
+        <member name="M:HaulBuilder.StripLanes.LoopSeconds">
+            <summary>
+            Extra-band seconds. 35 at the 45 ft circle and 4 mph, scaled by diameter and turn speed.
+            </summary>
+            <returns>Seconds per extra band.</returns>
         </member>
         <member name="F:HaulBuilder.StripLanes.EPS">
             <summary>Depths and yards below this are treated as nothing.</summary>
@@ -25038,19 +25496,20 @@
             <param name="TurnThresholdDeg">Caller turn threshold; noise floor is min(15°, this).</param>
             <returns>True when the apex must be softened.</returns>
         </member>
-        <member name="M:HaulBuilder.Swaths.EnforceEquipmentLineup(System.Collections.Generic.List{HaulBuilder.Swaths.RawPoint},System.Double,System.Double,System.Double,HaulBuilder.Grid)">
+        <member name="M:HaulBuilder.Swaths.EnforceEquipmentLineup(System.Collections.Generic.List{HaulBuilder.Swaths.RawPoint},System.Double,System.Double,System.Double,System.Double,HaulBuilder.Grid)">
             <summary>
-            Inserts a straight blade-up lineup of equipment length before and after each CUT/FILL run.
+            Inserts a straight blade-up lineup before and after each CUT/FILL run.
             </summary>
             <remarks>
-            The tractor+scraper train must be traveling straight along the run heading for
-            approximately <paramref name="EquipmentLengthM"/> before the blade engages and again
-            after it lifts, so cutting/filling starts and finishes aligned. Arrival tips
-            (START/RETURN/HAUL) near the run start are relocated to the entry lineup; exit
-            inserts a MOVE spur past the run tip before the next travel/turn.
+            The tractor and scraper must be traveling straight along the run heading for
+            approximately <paramref name="EntryLineupM"/> before the blade engages and
+            <paramref name="ExitStraightM"/> after it lifts, so cutting and filling start and finish aligned.
+            Arrival tips (START/RETURN/HAUL) near the run start are relocated to the entry lineup; the exit
+            inserts a MOVE spur past the run tip before the next travel or turn.
             </remarks>
             <param name="Raw">Track after turn-radius enforcement.</param>
-            <param name="EquipmentLengthM">Required straight approach/exit length in metres.</param>
+            <param name="EntryLineupM">Required straight approach length in metres. Zero skips the entry.</param>
+            <param name="ExitStraightM">Required straight exit length in metres. Zero skips the exit.</param>
             <param name="SampleM">Sample spacing in metres.</param>
             <param name="TurnRadiusM">Turn radius for reconnect headlands.</param>
             <param name="Field">Field mask for in-field reconnect turns.</param>
@@ -25158,7 +25617,7 @@
             <param name="HeadingDeg">Outbound compass heading of the run.</param>
             <returns>Along-track approach length in metres.</returns>
         </member>
-        <member name="M:HaulBuilder.Swaths.EnforceMinTurnRadius(System.Collections.Generic.List{HaulBuilder.Swaths.RawPoint},System.Double,System.Double,System.Double,HaulBuilder.Grid,System.Double)">
+        <member name="M:HaulBuilder.Swaths.EnforceMinTurnRadius(System.Collections.Generic.List{HaulBuilder.Swaths.RawPoint},System.Double,System.Double,System.Double,HaulBuilder.Grid,System.Double,System.Double)">
             <summary>
             Inserts R-radius MOVE headlands wherever a blade-down corner is too sharp.
             </summary>
@@ -25167,7 +25626,8 @@
             <param name="TurnThresholdDeg">Minimum heading change treated as a turn.</param>
             <param name="SampleM">Arc sample spacing in metres.</param>
             <param name="Field">Field mask used to flip out-of-field keyholes/CSC.</param>
-            <param name="EquipmentLengthM">Straight lineup before/after a coalesced U-turn (metres).</param>
+            <param name="EntryLineupM">Straight into the reverse run after a coalesced U-turn (metres).</param>
+            <param name="ExitStraightM">Straight out of the inbound tip before that U-turn (metres).</param>
             <returns>Track with MOVE arcs inserted; coverage raw coords preserved.</returns>
         </member>
         <member name="M:HaulBuilder.Swaths.EnforceBladeUpTransitTurns(System.Collections.Generic.List{HaulBuilder.Swaths.RawPoint},System.Double,System.Double,HaulBuilder.Grid)">
@@ -25690,7 +26150,7 @@
             Input parameters for job-time estimation.
             </summary>
         </member>
-        <member name="M:HaulBuilder.TimeParams.#ctor(System.Double,System.Double,System.Double,System.Double,System.Double,System.Double,System.Double)">
+        <member name="M:HaulBuilder.TimeParams.#ctor(System.Double,System.Double,System.Double,System.Double,System.Double,System.Double,System.Double,System.Double)">
             <summary>
             Initializes a new instance of the <see cref="T:HaulBuilder.TimeParams"/> class.
             </summary>
@@ -25701,6 +26161,7 @@
             <param name="AccelerationTimeS">Acceleration time.</param>
             <param name="DecelerationTimeS">Deceleration time.</param>
             <param name="FieldEfficiency">Field efficiency fraction.</param>
+            <param name="TurnSpeedMph">Dubins arc speed. The option default is 4 mph.</param>
         </member>
         <member name="P:HaulBuilder.TimeParams.CutSpeedMph">
             <summary>
@@ -25735,6 +26196,11 @@
         <member name="P:HaulBuilder.TimeParams.FieldEfficiency">
             <summary>
             Gets field efficiency fraction.
+            </summary>
+        </member>
+        <member name="P:HaulBuilder.TimeParams.TurnSpeedMph">
+            <summary>
+            Gets the Dubins arc speed in miles per hour.
             </summary>
         </member>
         <member name="T:HaulBuilder.TimeResult">
@@ -26044,6 +26510,14 @@
         <member name="P:HaulBuilder.TransitPlanner.Result.LeavesField">
             <summary>Gets whether this connector enters the permitted one-cell exterior strip.</summary>
         </member>
+        <member name="M:HaulBuilder.TransitPlanner.ManualAssistCapM(System.Double)">
+            <summary>
+            Manual-assist length. The omitted argument is 45 ft, which a live scope replaces
+            with the user's turning diameter. Any other requested length is kept.
+            </summary>
+            <param name="RequestedM">Length the caller asked for, in metres.</param>
+            <returns>The length to enforce, in metres.</returns>
+        </member>
         <member name="M:HaulBuilder.TransitPlanner.Connect(HaulBuilder.ConnectorPlanner.Pose,HaulBuilder.ConnectorPlanner.Pose,System.Double,System.Double,HaulBuilder.Grid,System.Boolean,System.Double,System.Double,System.Boolean,System.Boolean)">
             <summary>
             Uses an in-field automatic curve when possible, otherwise a safe positional transit.
@@ -26258,7 +26732,7 @@
             short-joint trims. Within two percent of the shortest, or half a radius
             when that is more, the path with the least length outside the field wins.
             When a path stays in the field it wins, unless
-            <see cref="P:HaulBuilder.GuidanceOptions.AllowLeaveField"/> is set. With that option,
+            <see cref="P:HaulBuilder.HaulBuilderOptions.AllowLeaveField"/> is set. With that option,
             a clearly shorter outside path is kept. Two connectors with no lane between them become
             one Dubins path. A short correcting trip may merge into a later
             correcting trip whose route passes within two radii. An end fragment
@@ -26274,8 +26748,8 @@
         </member>
         <member name="F:HaulBuilder.TripGuidance.TURN_SPEED_MPH">
             <summary>
-            Default speed on every arc, miles per hour. Straights keep the haul clock.
-            <see cref="P:HaulBuilder.GuidanceOptions.ArcSpeedMph"/> starts at this value.
+            Former fixed arc speed, miles per hour. Dubins arcs read
+            <see cref="P:HaulBuilder.TimeParams.TurnSpeedMph"/>.
             </summary>
         </member>
         <member name="F:HaulBuilder.TripGuidance.MAX_FLIP_LANES">
@@ -26355,21 +26829,22 @@
             are already inside this is dropped. Correcting does not grade.
             </summary>
         </member>
-        <member name="F:HaulBuilder.TripGuidance.ActiveRules">
+        <member name="F:HaulBuilder.TripGuidance.ActiveAllowLeave">
             <summary>
             Rules for the build running on this thread. A nested course keeps the
             outer rules when it does not pass its own.
             </summary>
+            <summary>Leave-field choice for the course being built on this thread.</summary>
         </member>
-        <member name="M:HaulBuilder.TripGuidance.InstallRules(HaulBuilder.GuidanceOptions)">
+        <member name="M:HaulBuilder.TripGuidance.InstallAllowLeave(System.Nullable{System.Boolean})">
             <summary>
-            Installs <paramref name="Requested"/> for this call.
+            Installs whether this call may leave the field.
             </summary>
-            <param name="Requested">Rules for this call. Null keeps the outer rules.</param>
-            <returns>The rules to restore when the call ends.</returns>
+            <param name="Requested">True when this call may leave. Null keeps the outer choice.</param>
+            <returns>The choice to restore when the call ends.</returns>
         </member>
-        <member name="P:HaulBuilder.TripGuidance.CurrentRules">
-            <summary>Gets the rules for this thread, or the production defaults.</summary>
+        <member name="P:HaulBuilder.TripGuidance.AllowLeave">
+            <summary>True when the course being built may leave the field.</summary>
         </member>
         <member name="F:HaulBuilder.TripGuidance.REVERSAL_DEG">
             <summary>A connector that turns more than this is a reversal.</summary>
@@ -26928,7 +27403,7 @@
             <param name="RadiusM">Turning radius, metres.</param>
             <returns>Metres along the departure heading. Zero when there is nothing to shift.</returns>
         </member>
-        <member name="M:HaulBuilder.TripGuidance.Build(HaulBuilder.Grid,System.Collections.Generic.IReadOnlyList{HaulBuilder.Pass},HaulBuilder.TimeParams,System.Double,System.Double,System.Double,System.Int32,HaulBuilder.GuidanceOptions)">
+        <member name="M:HaulBuilder.TripGuidance.Build(HaulBuilder.Grid,System.Collections.Generic.IReadOnlyList{HaulBuilder.Pass},HaulBuilder.TimeParams,System.Double,System.Double,System.Double,System.Int32,System.Nullable{System.Boolean})">
             <summary>
             Builds guidance for every trip. Cell choice is the pass list's.
             Lane direction is chosen by time. The grade pass is the only extra
@@ -26944,7 +27419,7 @@
             <param name="Rules">Dubins rules. Null uses the production defaults.</param>
             <returns>The job.</returns>
         </member>
-        <member name="M:HaulBuilder.TripGuidance.Build(HaulBuilder.Grid,System.Collections.Generic.IReadOnlyList{HaulBuilder.Pass},HaulBuilder.TimeParams,System.Double,System.Double,System.Double,System.Int32,System.Collections.Generic.IReadOnlyCollection{System.Int32},HaulBuilder.GuidanceOptions)">
+        <member name="M:HaulBuilder.TripGuidance.Build(HaulBuilder.Grid,System.Collections.Generic.IReadOnlyList{HaulBuilder.Pass},HaulBuilder.TimeParams,System.Double,System.Double,System.Double,System.Int32,System.Collections.Generic.IReadOnlyCollection{System.Int32},System.Nullable{System.Boolean})">
             <summary>
             Builds guidance for every trip and keeps the start ground of each listed trip.
             </summary>
@@ -26956,10 +27431,10 @@
             <param name="RadiusM">Turning radius, metres.</param>
             <param name="SnapshotTripIndex">0-based trip whose start ground is kept on <see cref="P:HaulBuilder.TripGuidance.JobGuidance.Snapshot"/>. Negative keeps none.</param>
             <param name="SnapshotIndexes">Other 0-based trips whose start ground is kept. Null keeps only the single snapshot.</param>
-            <param name="Rules">Dubins rules. Null uses the production defaults, or the rules of the build that called this.</param>
+            <param name="AllowLeaveField">True when a connector may leave the field. Null keeps the caller's choice.</param>
             <returns>The job.</returns>
         </member>
-        <member name="M:HaulBuilder.TripGuidance.ChooseDirections(System.Collections.Generic.IReadOnlyList{HaulBuilder.TripGuidance.WorkLane},System.Collections.Generic.IReadOnlyList{HaulBuilder.TripGuidance.WorkLane},System.Nullable{HaulBuilder.DubinsConnector.Pose},HaulBuilder.Grid,System.Func{System.Double,System.Double,System.Boolean},HaulBuilder.TimeParams,System.Double,System.Double,System.Double,System.Int32,HaulBuilder.HaulStage,System.Double,System.Double,System.Boolean,HaulBuilder.GuidanceOptions)">
+        <member name="M:HaulBuilder.TripGuidance.ChooseDirections(System.Collections.Generic.IReadOnlyList{HaulBuilder.TripGuidance.WorkLane},System.Collections.Generic.IReadOnlyList{HaulBuilder.TripGuidance.WorkLane},System.Nullable{HaulBuilder.DubinsConnector.Pose},HaulBuilder.Grid,System.Func{System.Double,System.Double,System.Boolean},HaulBuilder.TimeParams,System.Double,System.Double,System.Double,System.Int32,HaulBuilder.HaulStage,System.Double,System.Double,System.Boolean,System.Nullable{System.Boolean})">
             <summary>
             Picks lane directions and boundary bends for one trip. Every spread
             lane may face either way. A cut lane may face either way only when it
@@ -26992,7 +27467,7 @@
             <param name="CellAreaM2">Cell area. Zero skips the light-lane volume test.</param>
             <param name="BowlCapacityM3">Bowl capacity. Zero skips the light-lane volume test.</param>
             <param name="DeferEnds">True defers a short isolated end fragment. Sweep-up trips pass false.</param>
-            <param name="Rules">Dubins rules. Null uses the production defaults, or the rules of the build that called this.</param>
+            <param name="AllowLeaveField">True when a connector may leave the field. Null keeps the caller's choice.</param>
             <returns>The chosen lanes and the course they drive.</returns>
         </member>
         <member name="M:HaulBuilder.TripGuidance.ChooseRoadDirections(System.Collections.Generic.IReadOnlyList{HaulBuilder.TripGuidance.WorkLane},System.Collections.Generic.IReadOnlyList{HaulBuilder.TripGuidance.WorkLane},System.Nullable{HaulBuilder.DubinsConnector.Pose},HaulBuilder.Grid,System.Func{System.Double,System.Double,System.Boolean},HaulBuilder.TimeParams,System.Double,System.Double,System.Double,System.Int32,System.Double,System.Double)">
@@ -27388,7 +27863,7 @@
             <param name="Elevation">Elevation when the point is on the mask.</param>
             <returns>False when the point is outside the mask.</returns>
         </member>
-        <member name="M:HaulBuilder.TripGuidance.BuildCourse(System.Collections.Generic.IReadOnlyList{HaulBuilder.TripGuidance.WorkLane},System.Collections.Generic.IReadOnlyList{HaulBuilder.TripGuidance.WorkLane},System.Nullable{HaulBuilder.DubinsConnector.Pose},System.Func{System.Double,System.Double,System.Boolean},HaulBuilder.TimeParams,System.Double,System.Double,System.Int32,HaulBuilder.HaulStage,System.Collections.Generic.IReadOnlyList{System.Int32},System.Collections.Generic.IReadOnlyList{System.Int32},System.Double,System.Boolean,System.Double,System.Double,HaulBuilder.GuidanceOptions)">
+        <member name="M:HaulBuilder.TripGuidance.BuildCourse(System.Collections.Generic.IReadOnlyList{HaulBuilder.TripGuidance.WorkLane},System.Collections.Generic.IReadOnlyList{HaulBuilder.TripGuidance.WorkLane},System.Nullable{HaulBuilder.DubinsConnector.Pose},System.Func{System.Double,System.Double,System.Boolean},HaulBuilder.TimeParams,System.Double,System.Double,System.Int32,HaulBuilder.HaulStage,System.Collections.Generic.IReadOnlyList{System.Int32},System.Collections.Generic.IReadOnlyList{System.Int32},System.Double,System.Boolean,System.Double,System.Double,System.Nullable{System.Boolean})">
             <summary>
             Builds one trip from lanes that are already known. No earthwork.
             </summary>
@@ -27407,7 +27882,7 @@
             <param name="FitJoints">True trims a short joint. False draws the lanes as they already are.</param>
             <param name="CellAreaM2">Cell area. Zero skips the light-lane volume test.</param>
             <param name="BowlCapacityM3">Bowl capacity. Zero skips the light-lane volume test.</param>
-            <param name="Rules">Dubins rules. Null uses the production defaults, or the rules of the build that called this.</param>
+            <param name="AllowLeaveField">True when a connector may leave the field. Null keeps the caller's choice.</param>
             <returns>The trip path and clock.</returns>
         </member>
         <member name="M:HaulBuilder.TripGuidance.GradeCells(System.Double[0:,0:],HaulBuilder.Grid,System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.ValueTuple{System.Int32,System.Int32},System.Double}},System.Double,System.Collections.Generic.IReadOnlyList{HaulBuilder.DubinsConnector.Pose})">
@@ -27539,7 +28014,8 @@
         <member name="M:HaulBuilder.TripGuidance.AddLane(System.Collections.Generic.List{HaulBuilder.TripGuidance.CourseSegment},System.Collections.Generic.List{HaulBuilder.TripGuidance.GuidancePoint},System.Int32@,System.Double@,System.Double@,System.Double@,HaulBuilder.TripGuidance.WorkLane,HaulBuilder.TripGuidance.GuidanceAction,System.Double,HaulBuilder.TimeParams)">
             <summary>
             Adds a lane and its points. Lane time is length over the lane speed.
-            The grade pass uses <see cref="P:HaulBuilder.GuidanceOptions.GradeLaneSpeedMph"/>.
+            A grade lane uses <see cref="P:HaulBuilder.TimeParams.FillSpeedMph"/>. A quarter-circle
+            is limited by <see cref="P:HaulBuilder.TimeParams.TurnSpeedMph"/>.
             </summary>
         </member>
         <member name="M:HaulBuilder.TripGuidance.AddConnector(System.Collections.Generic.List{HaulBuilder.TripGuidance.CourseSegment},System.Collections.Generic.List{HaulBuilder.TripGuidance.GuidancePoint},System.Collections.Generic.List{HaulBuilder.TripGuidance.ConnectorNote},System.Int32@,System.Double@,System.Double@,System.Double@,System.Double@,HaulBuilder.DubinsConnector.Pose,HaulBuilder.DubinsConnector.Pose,HaulBuilder.TripGuidance.GuidanceAction,System.Func{System.Double,System.Double,System.Boolean},HaulBuilder.TimeParams,System.Double,System.Int32)">
@@ -27568,7 +28044,7 @@
             Picks the connector for one pair of poses. The six Dubins words are
             the candidates. Within the tie of the shortest, the least length
             outside the field wins, then the shortest. With
-            <see cref="P:HaulBuilder.GuidanceOptions.AllowLeaveField"/> off, a path that stays
+            <see cref="P:HaulBuilder.HaulBuilderOptions.AllowLeaveField"/> off, a path that stays
             in the field wins over any path that leaves. With it on, a clearly
             shorter path stays chosen, including one that leaves the field.
             </summary>
@@ -27758,6 +28234,14 @@
             <param name="BladeWidthM">Blade width. Zero does not steer a short joint straight.</param>
             <param name="RoadBank">True on the road stage. A lane change is an S-bend, not a straight steer.</param>
             <returns>The pose at the end of the last lane, or <paramref name="Cursor"/> when there are none.</returns>
+        </member>
+        <member name="M:HaulBuilder.TripGuidance.GradeGapSeconds(System.Double,HaulBuilder.TimeParams)">
+            <summary>
+            Seconds for a blade-up grade gap. The gap is a grade lane, so the speed is the user's fill speed.
+            </summary>
+            <param name="LengthM">Gap length in metres.</param>
+            <param name="Clock">Speeds. Fill speed is the grade-lane speed.</param>
+            <returns>Seconds. Zero when the fill speed is not positive.</returns>
         </member>
         <member name="M:HaulBuilder.TripGuidance.AddStraight(System.Collections.Generic.List{HaulBuilder.TripGuidance.CourseSegment},System.Collections.Generic.List{HaulBuilder.TripGuidance.GuidancePoint},System.Collections.Generic.List{HaulBuilder.TripGuidance.ConnectorNote},System.Int32@,System.Double@,System.Double@,System.Double@,System.Double@,HaulBuilder.DubinsConnector.Pose,HaulBuilder.DubinsConnector.Pose,HaulBuilder.TripGuidance.GuidanceAction,HaulBuilder.TimeParams,System.Int32)">
             <summary>

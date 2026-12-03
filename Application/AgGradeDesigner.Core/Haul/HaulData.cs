@@ -209,7 +209,7 @@ namespace AgGradeDesigner.Core.Haul
             Data.Payload.Messages.AddRange(Result.Messages);
             Data.Payload.PanTargetMiss = HaulPanTargetMissDto.FromEngine(Result.PanTargetMiss);
             Data.Payload.DieselCost = ReadDieselCost(Result.DieselEstimate);
-            Data.Payload.PixelsPerBin = Result.Options?.PixelsPerCell ?? HaulBuilder.Constants.DEFAULT_PIXELS_PER_BIN;
+            Data.Payload.PixelsPerBin = HaulBuilder.Constants.DEFAULT_PIXELS_PER_BIN;
             Data.Payload.GridSizeFt = Result.Options?.GridSizeFt ?? HaulBuilder.Constants.DEFAULT_GRID_SIZE_FT;
 
             IReadOnlyList<HaulBuilder.Pass> Passes = Result.Route?.OrderedPasses
@@ -241,9 +241,7 @@ namespace AgGradeDesigner.Core.Haul
             }
 
             Data.Payload.FlowField = HaulFlowFieldCodec.Encode(Result.Grid, Result.Flow);
-            Data.Payload.ArrowStride = Math.Max(
-                1,
-                Result.Options?.FlowArrowStrideCells ?? HaulFlowFieldResolver.DEFAULT_ARROW_STRIDE);
+            Data.Payload.ArrowStride = HaulFlowFieldResolver.DEFAULT_ARROW_STRIDE;
             Data.Payload.PivotOverlay = EncodePivotOverlay(Result);
             Data.Payload.GuidanceTime = HaulGuidanceTimeMapper.ToDto(Result);
 

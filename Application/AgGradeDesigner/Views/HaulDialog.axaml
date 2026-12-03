@@ -4,15 +4,38 @@
         x:Class="AgGradeDesigner.Views.HaulDialog"
         x:DataType="vm:HaulDialogViewModel"
         Title="Haul"
-        Width="860"
-        Height="978"
-        MinWidth="780"
+        Width="720"
+        Height="640"
+        MinWidth="640"
         MinHeight="480"
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource AgBackgroundBrush}"
         CanResize="True">
+    <Window.Resources>
+        <DataTemplate x:Key="HaulSettingRowTemplate" x:DataType="vm:HaulSettingRowViewModel">
+            <Grid ColumnDefinitions="*,200" ColumnSpacing="12" Margin="0,2" IsEnabled="{Binding IsEnabled}"
+                  ToolTip.Tip="{Binding Description}">
+                <TextBlock Text="{Binding Caption}" VerticalAlignment="Center" TextWrapping="Wrap"
+                           Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                <TextBox Grid.Column="1" Text="{Binding Text}" PlaceholderText="{Binding Placeholder}"
+                         IsVisible="{Binding IsNumber}" AcceptsReturn="False"/>
+                <ToggleSwitch Grid.Column="1" IsChecked="{Binding Toggle}" HorizontalAlignment="Left"
+                              IsVisible="{Binding IsToggle}"/>
+                <ComboBox Grid.Column="1" ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedChoice}"
+                          HorizontalAlignment="Stretch" IsVisible="{Binding IsChoice}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:HaulSettingOptionViewModel">
+                            <TextBlock Text="{Binding DisplayName}"/>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBox Grid.Column="1" Text="{Binding Text}" AcceptsReturn="True" Height="64" TextWrapping="Wrap"
+                         IsVisible="{Binding IsMultiline}"/>
+            </Grid>
+        </DataTemplate>
+    </Window.Resources>
     <Grid RowDefinitions="*,Auto">
-        <Grid Grid.Row="0" ColumnDefinitions="168,*">
+        <Grid Grid.Row="0" ColumnDefinitions="200,*">
             <Border Background="{StaticResource AgPanelBrush}"
                     BorderBrush="{StaticResource AgBorderBrush}"
                     BorderThickness="0,0,1,0"
@@ -20,13 +43,13 @@
                 <StackPanel Spacing="12">
                     <TextBlock Text="Haul" FontSize="18" FontWeight="SemiBold"
                                Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                    <ItemsControl ItemsSource="{Binding Sections}">
+                    <ItemsControl ItemsSource="{Binding Groups}">
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:HaulSectionItemViewModel">
+                            <DataTemplate x:DataType="vm:HaulSettingGroupViewModel">
                                 <Button Classes="settings-nav-item"
                                         Classes.active="{Binding IsSelected}"
                                         Command="{Binding SelectCommand}">
-                                    <TextBlock Text="{Binding Title}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding Title}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                                 </Button>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -35,351 +58,25 @@
             </Border>
 
             <Border Grid.Column="1" Padding="24,20">
-                <Grid RowDefinitions="*,Auto">
-                    <ScrollViewer x:Name="SectionScroll" Grid.Row="0" VerticalScrollBarVisibility="Auto">
-                        <Grid>
-                            <StackPanel Spacing="8" VerticalAlignment="Top" IsVisible="{Binding IsFieldOperationSectionSelected}">
-                                <TextBlock Text="Field operation" FontSize="16" FontWeight="SemiBold"
-                                           Foreground="{StaticResource AgAccentGreenBrush}" Margin="0,0,0,8"/>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Field efficiency (%)" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding FieldEfficiencyPercent}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Swell factor" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding SwellFactor}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="{Binding LengthUnitSuffix, StringFormat=Grid size ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding GridSizeDisplay}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Cut zones (0 disables)" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <NumericUpDown Grid.Column="1" Value="{Binding Zones}" Minimum="0" FormatString="F0"/>
-                                </Grid>
-                                <TextBlock Text="Zero turns the grade band, publish floor, and blade-up cap off."
-                                           TextWrapping="Wrap" Opacity="0.75" Foreground="{StaticResource AgTextPrimaryBrush}" Margin="0,4,0,4"/>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="{Binding DepthUnitSuffix, StringFormat=Grade band ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding GradeBandDisplay}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Publish floor (%)" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding PublishFloorPercent}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Residue sweep" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding ResidueSweep}" HorizontalAlignment="Left"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="{Binding LengthUnitSuffix, StringFormat=Blade-up cap ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding BladeUpCapDisplay}"/>
-                                </Grid>
-                            </StackPanel>
-
-                            <StackPanel Spacing="8" VerticalAlignment="Top" IsVisible="{Binding IsTravelSectionSelected}">
-                                <TextBlock Text="Travel speeds" FontSize="16" FontWeight="SemiBold"
-                                           Foreground="{StaticResource AgAccentGreenBrush}" Margin="0,0,0,8"/>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="{Binding SpeedUnitSuffix, StringFormat=Loading speed ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding LoadingSpeedDisplay}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="{Binding SpeedUnitSuffix, StringFormat=Haul speed ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding HaulSpeedDisplay}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="{Binding SpeedUnitSuffix, StringFormat=Dumping speed ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding DumpingSpeedDisplay}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="{Binding SpeedUnitSuffix, StringFormat=Return speed ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding ReturnSpeedDisplay}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="{Binding SpeedUnitSuffix, StringFormat=Turn speed ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding TurnSpeedDisplay}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="{Binding SpeedUnitSuffix, StringFormat=Grade speed ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding GradeSpeedDisplay}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Acceleration time (s)" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding AccelTimeS}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Deceleration time (s)" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding DecelTimeS}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Turn threshold (°)" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding TurnThresholdDeg}"/>
-                                </Grid>
-                            </StackPanel>
-
-                            <StackPanel Spacing="8" VerticalAlignment="Top" IsVisible="{Binding IsGuidanceSectionSelected}">
-                                <TextBlock Text="Dubins guidance" FontSize="16" FontWeight="SemiBold"
-                                           Foreground="{StaticResource AgAccentGreenBrush}" Margin="0,0,0,8"/>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Allow equipment to leave the field" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding AllowLeaveField}" HorizontalAlignment="Left"/>
-                                </Grid>
-                                <TextBlock Text="Zero on a radius or fraction limit turns that limit off."
-                                           TextWrapping="Wrap" Opacity="0.75" Foreground="{StaticResource AgTextPrimaryBrush}" Margin="0,0,0,4"/>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="{Binding SpeedUnitSuffix, StringFormat=Arc speed ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding ArcSpeedDisplay}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="{Binding SpeedUnitSuffix, StringFormat=Grade lane speed ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding GradeLaneSpeedDisplay}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Short joint (radii)" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding ShortJointRadii}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Connector tie fraction" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding ConnectorTieFraction}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Connector tie (radii)" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding ConnectorTieRadii}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Steer heading (°)" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding SteerHeadingDeg}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Max correcting lines" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <NumericUpDown Grid.Column="1" Value="{Binding MaxCorrectingLines}" Minimum="1" FormatString="F0"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Leftover ratio" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding LeftoverRatio}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Merge route (radii)" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding MergeRouteRadii}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="End fragment span (radii)" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding EndFragmentSpanRadii}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="End fragment gap (radii)" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding EndFragmentGapRadii}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Near-empty length (radii)" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding NearEmptyRadii}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Near-empty bowl fraction" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding NearEmptyBowlFraction}"/>
-                                </Grid>
-                            </StackPanel>
-
-                            <StackPanel Spacing="8" VerticalAlignment="Top" IsVisible="{Binding IsOptimizationSectionSelected}">
-                                <TextBlock Text="Optimization" FontSize="16" FontWeight="SemiBold"
-                                           Foreground="{StaticResource AgAccentGreenBrush}" Margin="0,0,0,8"/>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Route consolidation" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding EnableRouteConsolidation}" HorizontalAlignment="Left"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Consolidation group size" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <NumericUpDown Grid.Column="1" Value="{Binding RouteConsolidationGroupSize}" Minimum="1" FormatString="F0"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Consolidation max cycles" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <NumericUpDown Grid.Column="1" Value="{Binding RouteConsolidationMaximumCycles}" Minimum="0" FormatString="F0"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Pair refinement rounds" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <NumericUpDown Grid.Column="1" Value="{Binding PairRefinementRounds}" Minimum="0" FormatString="F0"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Multi-route exchange" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding EnableMultiRouteExchange}" HorizontalAlignment="Left"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Exchange rounds" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <NumericUpDown Grid.Column="1" Value="{Binding MultiRouteExchangeRounds}" Minimum="0" FormatString="F0"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Exchange group size" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <NumericUpDown Grid.Column="1" Value="{Binding MultiRouteExchangeGroupSize}" Minimum="1" FormatString="F0"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Exchange max groups" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <NumericUpDown Grid.Column="1" Value="{Binding MultiRouteExchangeMaximumGroups}" Minimum="0" FormatString="F0"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Exchange min improvement (m)" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding MultiRouteExchangeMinimumImprovementM}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Cycle-chain optimization" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding EnableCycleChainOptimization}" HorizontalAlignment="Left"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Cycle-chain rounds" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <NumericUpDown Grid.Column="1" Value="{Binding CycleChainRounds}" Minimum="0" FormatString="F0"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Candidates per route" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <NumericUpDown Grid.Column="1" Value="{Binding CycleChainCandidatesPerRoute}" Minimum="0" FormatString="F0"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Chain min improvement (s)" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding CycleChainMinimumImprovementSeconds}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Route reorder window" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <NumericUpDown Grid.Column="1" Value="{Binding RouteReorderWindow}" Minimum="0" FormatString="F0"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Early full-strip banding" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding EnableEarlyFullStripBanding}" HorizontalAlignment="Left"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Order routes by distance" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding OptimizeRouteOrderByDistance}" HorizontalAlignment="Left"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Cluster window (0 keeps ribbon)" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <NumericUpDown Grid.Column="1" Value="{Binding ClusterModeAverageWindow}" Minimum="0" FormatString="F0"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                                    <TextBlock Text="Cluster load fraction" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding ClusterModeLoadFraction}"/>
-                                </Grid>
-                            </StackPanel>
-
-                            <StackPanel Spacing="8" VerticalAlignment="Top" IsVisible="{Binding IsPondingSectionSelected}">
-                                <TextBlock Text="Ponding" FontSize="16" FontWeight="SemiBold"
-                                           Foreground="{StaticResource AgAccentGreenBrush}" Margin="0,0,0,8"/>
-                                <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
-                                    <TextBlock Text="Audit" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding PondingAudit}" HorizontalAlignment="Left"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
-                                    <TextBlock Text="Optimize order" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding PondingOptimize}" HorizontalAlignment="Left"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
-                                    <TextBlock Text="Objective" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <ComboBox Grid.Column="1" ItemsSource="{Binding PondingObjectiveOptions}"
-                                              SelectedItem="{Binding SelectedPondingObjectiveOption}" HorizontalAlignment="Stretch">
-                                        <ComboBox.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:HaulSettingOptionViewModel">
-                                                <TextBlock Text="{Binding DisplayName}"/>
-                                            </DataTemplate>
-                                        </ComboBox.ItemTemplate>
-                                    </ComboBox>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
-                                    <TextBlock Text="Skip implicit audit" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding PondingNoImplicitAudit}" HorizontalAlignment="Left"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
-                                    <TextBlock Text="Target-spill outlets" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding TargetSpillOutlets}" HorizontalAlignment="Left"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
-                                    <TextBlock Text="{Binding LengthUnitSuffix, StringFormat=Spill tolerance ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding SpillToleranceDisplay}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
-                                    <TextBlock Text="Penalty weight (s)" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding PondingWeight}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
-                                    <TextBlock Text="Checkpoint interval (0 = auto)" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <NumericUpDown Grid.Column="1" Value="{Binding CheckpointInterval}" Minimum="0" FormatString="F0"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
-                                    <TextBlock Text="{Binding LengthUnitSuffix, StringFormat=Warn depth ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding WarnDepthDisplay}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
-                                    <TextBlock Text="{Binding BankVolumeUnitSuffix, StringFormat=Warn volume ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding WarnVolumeDisplay}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
-                                    <TextBlock Text="{Binding DepthUnitSuffix, StringFormat=Design rainfall ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding DesignRainfallDisplay}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
-                                    <TextBlock Text="Fail on warning" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding FailOnWarn}" HorizontalAlignment="Left"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
-                                    <TextBlock Text="Include ponding map" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding IncludePondingMap}" HorizontalAlignment="Left"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
-                                    <TextBlock Text="Map pixels per cell" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <NumericUpDown Grid.Column="1" Value="{Binding MapPixelsPerCell}" Minimum="1" FormatString="F0"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
-                                    <TextBlock Text="WhiteBoxTools path" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding WhiteBoxToolsPath}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
-                                    <TextBlock Text="WhiteBoxTools work folder" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding WhiteBoxToolsWorkDirectory}"/>
-                                </Grid>
-                                <TextBlock Text="Outlet points (one lat,lon per line)" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                <TextBox Text="{Binding OutletSpecsText}" AcceptsReturn="True" Height="64" TextWrapping="Wrap"/>
-                                <TextBlock Text="Outlet polygons (one lat,lon;lat,lon;... per line)" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                <TextBox Text="{Binding OutletPolygonSpecsText}" AcceptsReturn="True" Height="64" TextWrapping="Wrap"/>
-                            </StackPanel>
-
-                            <StackPanel Spacing="8" VerticalAlignment="Top" IsVisible="{Binding IsPivotSectionSelected}">
-                                <TextBlock Text="Center pivot" FontSize="16" FontWeight="SemiBold"
-                                           Foreground="{StaticResource AgAccentGreenBrush}" Margin="0,0,0,8"/>
-                                <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
-                                    <TextBlock Text="Enable pivot analysis" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding Pivot}" HorizontalAlignment="Left"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
-                                    <TextBlock Text="Pivot latitude (°)" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}" IsEnabled="{Binding IsPivotSettingsEnabled}"/>
-                                    <NumericUpDown Grid.Column="1" Value="{Binding PivotLatitudeDeg}" Minimum="-90" Maximum="90" FormatString="F6" MinWidth="200" IsEnabled="{Binding IsPivotSettingsEnabled}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
-                                    <TextBlock Text="Pivot longitude (°)" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}" IsEnabled="{Binding IsPivotSettingsEnabled}"/>
-                                    <NumericUpDown Grid.Column="1" Value="{Binding PivotLongitudeDeg}" Minimum="-180" Maximum="180" FormatString="F6" MinWidth="200" IsEnabled="{Binding IsPivotSettingsEnabled}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
-                                    <TextBlock Text="{Binding LengthUnitSuffix, StringFormat=Pivot wheelbase ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}" IsEnabled="{Binding IsPivotSettingsEnabled}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding PivotWheelbaseDisplay}" IsEnabled="{Binding IsPivotSettingsEnabled}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
-                                    <TextBlock Text="{Binding LengthUnitSuffix, StringFormat=Pivot clearance ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}" IsEnabled="{Binding IsPivotSettingsEnabled}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding PivotClearanceDisplay}" IsEnabled="{Binding IsPivotSettingsEnabled}"/>
-                                </Grid>
-                                <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
-                                    <TextBlock Text="Pivot move cost" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}" IsEnabled="{Binding IsPivotSettingsEnabled}"/>
-                                    <TextBox Grid.Column="1" Text="{Binding PivotMoveCost}" IsEnabled="{Binding IsPivotSettingsEnabled}"/>
-                                </Grid>
-                            </StackPanel>
-                        </Grid>
-                    </ScrollViewer>
-
-                    <Grid Grid.Row="1"
-                          ColumnDefinitions="Auto,Auto,Auto"
-                          ColumnSpacing="8"
-                          HorizontalAlignment="Right"
-                          Margin="0,16,0,0">
-                        <Button Grid.Column="0" Content="Cancel" Classes="dialog-button" Command="{Binding CancelCommand}"/>
-                        <Button Grid.Column="1" Content="OK" Classes="dialog-button primary" Command="{Binding OkCommand}"/>
-                        <Button Grid.Column="2" Content="OK &amp; Run" Classes="dialog-button primary" Command="{Binding OkAndRunCommand}"/>
-                    </Grid>
-                </Grid>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="8" VerticalAlignment="Top">
+                        <TextBlock Text="{Binding SelectedGroup.Title}" FontSize="16" FontWeight="SemiBold"
+                                   Foreground="{StaticResource AgAccentGreenBrush}" Margin="0,0,0,8"/>
+                        <ItemsControl ItemsSource="{Binding SelectedGroup.Rows}"
+                                      ItemTemplate="{StaticResource HaulSettingRowTemplate}"/>
+                    </StackPanel>
+                </ScrollViewer>
             </Border>
         </Grid>
+
+        <Border Grid.Row="1" Padding="16,12"
+                BorderBrush="{StaticResource AgBorderBrush}"
+                BorderThickness="0,1,0,0">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Content="Cancel" Classes="dialog-button" Command="{Binding CancelCommand}"/>
+                <Button Content="OK" Classes="dialog-button primary" Command="{Binding OkCommand}"/>
+                <Button Content="OK &amp; Run" Classes="dialog-button primary" Command="{Binding OkAndRunCommand}"/>
+            </StackPanel>
+        </Border>
     </Grid>
 </Window>

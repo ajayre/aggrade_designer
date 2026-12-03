@@ -62,6 +62,9 @@ namespace AgGradeDesigner.Core.Haul
                     Options.FieldEfficiency);
 
                 // intent: this is the only place the drive permutation is known; the engine route stays in planner order
+                // Leave-field follows the stored choice, or the profile when the user left it unset.
+                bool LeaveField = Settings.AllowLeaveField
+                    ?? HaulProfileDefaults.AllowLeaveField(Settings.PlanProfile);
                 HaulBuilder.TripGuidance.JobGuidance Job = HaulBuilder.TripGuidance.Build(
                     Grid,
                     Passes,
@@ -70,7 +73,7 @@ namespace AgGradeDesigner.Core.Haul
                     BladeM,
                     RadiusM,
                     -1,
-                    Options.Guidance);
+                    LeaveField);
                 List<int> Indexes = HaulDriveOrder.PlannerIndexes(Job, Passes.Count);
                 if (Indexes.Count == 0)
                     return;

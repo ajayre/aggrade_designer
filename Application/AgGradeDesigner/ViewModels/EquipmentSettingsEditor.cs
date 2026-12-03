@@ -5,15 +5,16 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace AgGradeDesigner.ViewModels
 {
     /// <summary>
-    /// Editable equipment and pass-limit values for the settings dialog.
-    /// Canonical values stay in feet and millimetres. The text boxes follow the
-    /// display units selected in the same dialog.
-    /// Fuel rate and drawbar horsepower stay in gallons per hour and horsepower.
+    /// Editable machine values for the settings dialog. This is the Machine group.
+    /// Capacity, blade, depth, width, length, and turning diameter stay here.
+    /// Finish tolerance is a Field setting in the haul dialog. Minimum work length is
+    /// an Advanced optimisation setting in the haul dialog. Fuel and horsepower are Diesel.
+    /// Canonical values stay in feet and millimetres. The text boxes follow the display units.
     /// </summary>
     public sealed partial class EquipmentSettingsEditor : ViewModelBase
     {
         /// <summary>
-        /// Equipment values in canonical units, independent of the text boxes.
+        /// Machine values in canonical units, independent of the text boxes.
         /// </summary>
         private readonly HaulSettings _Canonical = new HaulSettings();
 
@@ -52,12 +53,6 @@ namespace AgGradeDesigner.ViewModels
         private double _MaxDepthDisplay;
 
         /// <summary>
-        /// Finishing tolerance in the active display units.
-        /// </summary>
-        [ObservableProperty]
-        private double _ToleranceDisplay;
-
-        /// <summary>
         /// Equipment width in the active display units.
         /// </summary>
         [ObservableProperty]
@@ -75,34 +70,23 @@ namespace AgGradeDesigner.ViewModels
         [ObservableProperty]
         private double _TurningCircleDisplay;
 
-        /// <summary>
-        /// True when a minimum blade-down length is required.
-        /// </summary>
-        [ObservableProperty]
-        private bool _EnableMinimumWorkLength;
+        /// <summary>Catalogue tooltip for scraper capacity.</summary>
+        public string ScraperCapacityDescription => HaulCatalogueText.Description("ScraperCapacityLcy");
 
-        /// <summary>
-        /// Minimum blade-down length in the active display units.
-        /// </summary>
-        [ObservableProperty]
-        private double _MinimumWorkLengthDisplay;
+        /// <summary>Catalogue tooltip for blade width.</summary>
+        public string BladeWidthDescription => HaulCatalogueText.Description("BladeWidthMm");
 
-        /// <summary>
-        /// Full-load fuel rate text, in gallons per hour. Empty means unset.
-        /// </summary>
-        [ObservableProperty]
-        private string _MaxFuelGalPerHourText = string.Empty;
+        /// <summary>Catalogue tooltip for maximum depth.</summary>
+        public string MaxDepthDescription => HaulCatalogueText.Description("MaxDepthMm");
 
-        /// <summary>
-        /// Maximum drawbar horsepower text. Empty means unset.
-        /// </summary>
-        [ObservableProperty]
-        private string _MaxDrawbarHpText = string.Empty;
+        /// <summary>Catalogue tooltip for equipment width.</summary>
+        public string EquipmentWidthDescription => HaulCatalogueText.Description("EquipmentWidthFt");
 
-        /// <summary>
-        /// True when the minimum-work-length box can be edited.
-        /// </summary>
-        public bool IsMinimumWorkLengthEnabled => EnableMinimumWorkLength;
+        /// <summary>Catalogue tooltip for equipment length.</summary>
+        public string EquipmentLengthDescription => HaulCatalogueText.Description("EquipmentLengthFt");
+
+        /// <summary>Catalogue tooltip for turning diameter.</summary>
+        public string TurningCircleDescription => HaulCatalogueText.Description("MinimumTurningDiameterFt");
 
         /// <summary>
         /// Scraper capacity unit shown beside the box.
@@ -117,7 +101,7 @@ namespace AgGradeDesigner.ViewModels
             _Units == DisplayUnitSystem.Metric ? "m" : "ft";
 
         /// <summary>
-        /// Depth and tolerance unit shown beside those boxes.
+        /// Depth unit shown beside the max-depth box.
         /// </summary>
         public string DepthUnitSuffix =>
             _Units == DisplayUnitSystem.Metric ? "mm" : "in";
@@ -129,9 +113,9 @@ namespace AgGradeDesigner.ViewModels
             _Units == DisplayUnitSystem.Metric ? "m" : "ft";
 
         /// <summary>
-        /// Loads equipment values and shows them in the given units.
+        /// Loads machine values and shows them in the given units.
         /// </summary>
-        /// <param name="Source">Project or user equipment values.</param>
+        /// <param name="Source">Project or user machine values.</param>
         /// <param name="Units">Units selected in the settings dialog.</param>
         public void Load
             (
@@ -168,7 +152,7 @@ namespace AgGradeDesigner.ViewModels
 
         /// <summary>
         /// Writes the text-box values onto a haul settings instance.
-        /// Only equipment and pass-limit fields are changed.
+        /// Only the machine fields in this editor are changed.
         /// </summary>
         /// <param name="Target">Project or user settings to update.</param>
         public void ApplyTo
@@ -180,19 +164,6 @@ namespace AgGradeDesigner.ViewModels
                 PullFromDisplay();
 
             Target.CopyEquipmentFrom(_Canonical);
-        }
-
-        /// <summary>
-        /// Enables or disables the minimum-work-length box when the toggle changes.
-        /// </summary>
-        /// <param name="Value">New toggle state.</param>
-        partial void OnEnableMinimumWorkLengthChanged
-            (
-            bool Value
-            )
-        {
-            MarkEdited();
-            OnPropertyChanged(nameof(IsMinimumWorkLengthEnabled));
         }
 
         /// <summary>
@@ -224,18 +195,6 @@ namespace AgGradeDesigner.ViewModels
         /// </summary>
         /// <param name="Value">New displayed depth.</param>
         partial void OnMaxDepthDisplayChanged
-            (
-            double Value
-            )
-        {
-            MarkEdited();
-        }
-
-        /// <summary>
-        /// Records a user edit of the tolerance box.
-        /// </summary>
-        /// <param name="Value">New displayed tolerance.</param>
-        partial void OnToleranceDisplayChanged
             (
             double Value
             )
@@ -280,42 +239,6 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
-        /// Records a user edit of the minimum-work-length box.
-        /// </summary>
-        /// <param name="Value">New displayed length.</param>
-        partial void OnMinimumWorkLengthDisplayChanged
-            (
-            double Value
-            )
-        {
-            MarkEdited();
-        }
-
-        /// <summary>
-        /// Records a user edit of the fuel-rate box.
-        /// </summary>
-        /// <param name="Value">New fuel-rate text.</param>
-        partial void OnMaxFuelGalPerHourTextChanged
-            (
-            string Value
-            )
-        {
-            MarkEdited();
-        }
-
-        /// <summary>
-        /// Records a user edit of the drawbar-horsepower box.
-        /// </summary>
-        /// <param name="Value">New horsepower text.</param>
-        partial void OnMaxDrawbarHpTextChanged
-            (
-            string Value
-            )
-        {
-            MarkEdited();
-        }
-
-        /// <summary>
         /// Marks the section edited unless the boxes are being filled from stored values.
         /// </summary>
         private void MarkEdited
@@ -327,7 +250,7 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
-        /// Copies the canonical equipment values into the text boxes.
+        /// Copies the canonical machine values into the text boxes.
         /// </summary>
         private void PushToDisplay
             (
@@ -337,20 +260,15 @@ namespace AgGradeDesigner.ViewModels
             ScraperCapacityDisplay = HaulDisplayUnits.ScraperCapacityToDisplay(_Canonical.ScraperCapacityLcy, _Units);
             BladeWidthDisplay = HaulDisplayUnits.BladeWidthToDisplay(_Canonical.BladeWidthMm, _Units);
             MaxDepthDisplay = HaulDisplayUnits.DepthToDisplay(_Canonical.MaxDepthMm, _Units);
-            ToleranceDisplay = HaulDisplayUnits.DepthToDisplay(_Canonical.ToleranceMm, _Units);
             EquipmentWidthDisplay = HaulDisplayUnits.LengthToDisplay(_Canonical.EquipmentWidthFt, _Units);
             EquipmentLengthDisplay = HaulDisplayUnits.LengthToDisplay(_Canonical.EquipmentLengthFt, _Units);
             TurningCircleDisplay = HaulDisplayUnits.LengthToDisplay(_Canonical.TurningCircleFt, _Units);
-            EnableMinimumWorkLength = _Canonical.EnableMinimumWorkLength;
-            MinimumWorkLengthDisplay = HaulDisplayUnits.LengthToDisplay(_Canonical.MinimumWorkLengthFt, _Units);
-            MaxFuelGalPerHourText = DieselInputFormat.Format(_Canonical.MaxFuelGalPerHour);
-            MaxDrawbarHpText = DieselInputFormat.Format(_Canonical.MaxDrawbarHp);
             _SuppressWrite = false;
             NotifyUnitSuffixes();
         }
 
         /// <summary>
-        /// Copies the text boxes into the canonical equipment values.
+        /// Copies the text boxes into the canonical machine values.
         /// </summary>
         private void PullFromDisplay
             (
@@ -362,14 +280,9 @@ namespace AgGradeDesigner.ViewModels
             _Canonical.ScraperCapacityLcy = HaulDisplayUnits.ScraperCapacityLcyFromDisplay(ScraperCapacityDisplay, _Units);
             _Canonical.BladeWidthMm = HaulDisplayUnits.BladeWidthMmFromDisplay(BladeWidthDisplay, _Units);
             _Canonical.MaxDepthMm = HaulDisplayUnits.DepthMmFromDisplay(MaxDepthDisplay, _Units);
-            _Canonical.ToleranceMm = HaulDisplayUnits.DepthMmFromDisplay(ToleranceDisplay, _Units);
             _Canonical.EquipmentWidthFt = HaulDisplayUnits.LengthFtFromDisplay(EquipmentWidthDisplay, _Units);
             _Canonical.EquipmentLengthFt = HaulDisplayUnits.LengthFtFromDisplay(EquipmentLengthDisplay, _Units);
             _Canonical.TurningCircleFt = HaulDisplayUnits.LengthFtFromDisplay(TurningCircleDisplay, _Units);
-            _Canonical.EnableMinimumWorkLength = EnableMinimumWorkLength;
-            _Canonical.MinimumWorkLengthFt = HaulDisplayUnits.LengthFtFromDisplay(MinimumWorkLengthDisplay, _Units);
-            _Canonical.MaxFuelGalPerHour = DieselInputFormat.Parse(MaxFuelGalPerHourText, _Canonical.MaxFuelGalPerHour);
-            _Canonical.MaxDrawbarHp = DieselInputFormat.Parse(MaxDrawbarHpText, _Canonical.MaxDrawbarHp);
         }
 
         /// <summary>

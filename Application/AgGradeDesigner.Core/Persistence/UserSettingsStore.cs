@@ -68,6 +68,8 @@ namespace AgGradeDesigner.Core.Persistence
             if (Document == null)
                 return new UserSettingsDocument();
 
+            // intent: old files name settings the library has since removed or renamed
+            HaulSettingsLegacy.Apply(Json, Document.Haul);
             Document.Ai.Provider = Document.Ai.ResolvePhase12Provider();
             return Document;
         }

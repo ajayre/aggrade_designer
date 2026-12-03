@@ -62,29 +62,19 @@ namespace AgGradeDesigner.Core.Haul
                 AccelerationTimeS = Settings.AccelTimeS,
                 DecelerationTimeS = Settings.DecelTimeS,
                 MinimumTurningDiameterFt = Settings.TurningCircleFt,
-                WaypointTurnThresholdDeg = Settings.TurnThresholdDeg,
                 EquipmentWidthFt = Settings.EquipmentWidthFt,
                 EquipmentLengthFt = Settings.EquipmentLengthFt,
                 MinimumWorkLengthFt = Settings.MinimumWorkLengthFt,
-                EnableMinimumWorkLength = Settings.EnableMinimumWorkLength,
                 EnablePivot = Settings.Pivot,
                 PivotWheelbaseFt = Settings.PivotWheelbaseFt,
                 PivotClearanceFt = Settings.PivotClearanceFt,
                 PivotMoveCost = Settings.PivotMoveCost,
-                ZoneCount = Settings.Zones,
-                // intent: assigning these, including zero and false, keeps the Finish profile from replacing the dialog values
-                GradeToleranceMm = Settings.GradeToleranceMm,
-                MinTripLoadPct = Settings.MinTripLoadPct,
-                ResidueSweep = Settings.ResidueSweep,
-                MaxBladeUpTransitM = Settings.MaxBladeUpTransitM,
-                PixelsPerCell = HaulBuilder.Constants.DEFAULT_PIXELS_PER_BIN,
-                FlowArrowStrideCells = HaulFlowFieldResolver.DEFAULT_ARROW_STRIDE,
-                RandomSeed = HaulBuilder.Constants.DEFAULT_SEED,
                 // intent: waypoints are persisted directly; the guidance CSV is hundreds of megabytes and unused
                 IncludeGuidanceCsv = false
             };
 
-            ApplyGuidance(Options.Guidance, Settings.Guidance);
+            // intent: only a field the user set is assigned, so the profile can still fill the rest
+            ApplyProfile(Options, Settings);
             ApplyOptimization(Options.Optimization, Settings.Optimization);
             ApplyPonding(Options.Ponding, Settings.Ponding);
             ApplyDiesel(Options.Diesel, Settings);
@@ -264,34 +254,36 @@ namespace AgGradeDesigner.Core.Haul
         }
 
         /// <summary>
-        /// Copies stored Dubins rules onto the engine guidance options object.
+        /// Copies profile fields the user set. An unset field is left alone so the library preset can fill it.
+        /// Assigning a length, including null, marks that length explicit in the library.
         /// </summary>
-        /// <param name="Target">Engine guidance options. The property is get-only, so fields are assigned in place.</param>
-        /// <param name="Source">Stored guidance settings.</param>
-        private static void ApplyGuidance
+        /// <param name="Options">Engine options still at library defaults.</param>
+        /// <param name="Settings">Stored haul settings.</param>
+        private static void ApplyProfile
             (
-            HaulBuilder.GuidanceOptions Target,
-            HaulGuidanceSettings Source
+            HaulBuilder.HaulBuilderOptions Options,
+            HaulSettings Settings
             )
         {
-            Target.ShortJointRadii = Source.ShortJointRadii;
-            Target.ConnectorTieFraction = Source.ConnectorTieFraction;
-            Target.ConnectorTieRadii = Source.ConnectorTieRadii;
-            Target.SteerHeadingDeg = Source.SteerHeadingDeg;
-            Target.MaxCorrectingLines = Source.MaxCorrectingLines;
-            Target.LeftoverRatio = Source.LeftoverRatio;
-            Target.MergeRouteRadii = Source.MergeRouteRadii;
-            Target.EndFragmentSpanRadii = Source.EndFragmentSpanRadii;
-            Target.EndFragmentGapRadii = Source.EndFragmentGapRadii;
-            Target.NearEmptyRadii = Source.NearEmptyRadii;
-            Target.NearEmptyBowlFraction = Source.NearEmptyBowlFraction;
-            Target.ArcSpeedMph = Source.ArcSpeedMph;
-            Target.GradeLaneSpeedMph = Source.GradeLaneSpeedMph;
-            Target.AllowLeaveField = Source.AllowLeaveField;
+            Options.PlanProfile = Settings.PlanProfile;
+            if (Settings.GradeToleranceMm is double GradeMm)
+                Options.GradeToleranceMm = GradeMm;
+            if (Settings.MinTripLoadPct is double Floor)
+                Options.MinTripLoadPct = Floor;
+            if (Settings.ResidueSweep is bool Sweep)
+                Options.ResidueSweep = Sweep;
+            if (Settings.MaxBladeUpTransitM is double BladeUpM)
+                Options.MaxBladeUpTransitM = BladeUpM;
+            if (Settings.EntryLineupWasSet)
+                Options.EntryLineupFt = Settings.EntryLineupFt;
+            if (Settings.ExitStraightWasSet)
+                Options.ExitStraightFt = Settings.ExitStraightFt;
+            if (Settings.AllowLeaveField is bool Leave)
+                Options.AllowLeaveField = Leave;
         }
 
         /// <summary>
-        /// Copies stored optimizer tuning onto the engine optimization options object.
+        /// Copies the optimizer fields that are still public options.
         /// </summary>
         /// <param name="Target">Engine optimization options. The property is get-only, so fields are assigned in place.</param>
         /// <param name="Source">Stored optimization settings.</param>
@@ -301,24 +293,11 @@ namespace AgGradeDesigner.Core.Haul
             HaulOptimizationSettings Source
             )
         {
-            Target.EnableRouteConsolidation = Source.EnableRouteConsolidation;
-            Target.RouteConsolidationGroupSize = Source.RouteConsolidationGroupSize;
-            Target.RouteConsolidationMaximumCycles = Source.RouteConsolidationMaximumCycles;
-            Target.PairRefinementRounds = Source.PairRefinementRounds;
-            Target.EnableMultiRouteExchange = Source.EnableMultiRouteExchange;
-            Target.MultiRouteExchangeRounds = Source.MultiRouteExchangeRounds;
-            Target.MultiRouteExchangeGroupSize = Source.MultiRouteExchangeGroupSize;
-            Target.MultiRouteExchangeMaximumGroups = Source.MultiRouteExchangeMaximumGroups;
-            Target.MultiRouteExchangeMinimumImprovementM = Source.MultiRouteExchangeMinimumImprovementM;
-            Target.EnableCycleChainOptimization = Source.EnableCycleChainOptimization;
-            Target.CycleChainRounds = Source.CycleChainRounds;
-            Target.CycleChainCandidatesPerRoute = Source.CycleChainCandidatesPerRoute;
-            Target.CycleChainMinimumImprovementSeconds = Source.CycleChainMinimumImprovementSeconds;
             Target.RouteReorderWindow = Source.RouteReorderWindow;
             Target.EnableEarlyFullStripBanding = Source.EnableEarlyFullStripBanding;
             Target.OptimizeRouteOrderByDistance = Source.OptimizeRouteOrderByDistance;
-            Target.ClusterModeAverageWindow = Source.ClusterModeAverageWindow;
             Target.ClusterModeLoadFraction = Source.ClusterModeLoadFraction;
+            Target.PackingMinLoadPct = Source.PackingMinLoadPct;
         }
 
         /// <summary>
@@ -343,12 +322,6 @@ namespace AgGradeDesigner.Core.Haul
             Target.CheckpointInterval = Source.CheckpointInterval is > 0
                 ? Source.CheckpointInterval
                 : null;
-            Target.WhiteBoxToolsPath = string.IsNullOrWhiteSpace(Source.WhiteBoxToolsPath)
-                ? null
-                : Source.WhiteBoxToolsPath;
-            Target.WhiteBoxToolsWorkDirectory = string.IsNullOrWhiteSpace(Source.WhiteBoxToolsWorkDirectory)
-                ? null
-                : Source.WhiteBoxToolsWorkDirectory;
             Target.WarnDepthFt = Source.WarnDepthFt;
             Target.WarnVolumeBcy = Source.WarnVolumeBcy;
             Target.DesignRainfallIn = Source.DesignRainfallIn;

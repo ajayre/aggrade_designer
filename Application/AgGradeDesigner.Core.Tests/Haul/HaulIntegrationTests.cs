@@ -36,17 +36,15 @@ namespace AgGradeDesigner.Core.Tests.Haul
                     BladeWidthMm = 3657.6,
                     GridSizeFt = 9.0,
                     EquipmentLengthFt = 72.0,
-                    EnableMinimumWorkLength = false,
-                    MinimumWorkLengthFt = 18.0
+                    MinimumWorkLengthFt = 18.0,
+                    AllowLeaveField = true,
+                    GradeToleranceMm = 25.0,
+                    MinTripLoadPct = 0.25,
+                    ResidueSweep = true,
+                    MaxBladeUpTransitM = 30.0
                 };
-                Original.Guidance.ArcSpeedMph = 6.5;
-                Original.Guidance.AllowLeaveField = true;
-                Original.Optimization.ClusterModeAverageWindow = 0;
+                Original.Optimization.PackingMinLoadPct = 0.2;
                 Original.Ponding.Audit = true;
-                Original.GradeToleranceMm = 25.0;
-                Original.MinTripLoadPct = 0.25;
-                Original.ResidueSweep = true;
-                Original.MaxBladeUpTransitM = 30.0;
                 Store.SaveHaulSettings(Original);
 
                 HaulSettings Reloaded = Store.LoadHaulSettings();
@@ -54,15 +52,13 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 Assert.Equal(Original.BladeWidthMm, Reloaded.BladeWidthMm);
                 Assert.Equal(Original.GridSizeFt, Reloaded.GridSizeFt);
                 Assert.Equal(Original.EquipmentLengthFt, Reloaded.EquipmentLengthFt);
-                Assert.False(Reloaded.EnableMinimumWorkLength);
                 Assert.Equal(18.0, Reloaded.MinimumWorkLengthFt);
-                Assert.Equal(6.5, Reloaded.Guidance.ArcSpeedMph);
-                Assert.True(Reloaded.Guidance.AllowLeaveField);
-                Assert.Equal(0, Reloaded.Optimization.ClusterModeAverageWindow);
+                Assert.Equal(true, Reloaded.AllowLeaveField);
+                Assert.Equal(0.2, Reloaded.Optimization.PackingMinLoadPct);
                 Assert.True(Reloaded.Ponding.Audit);
                 Assert.Equal(25.0, Reloaded.GradeToleranceMm);
                 Assert.Equal(0.25, Reloaded.MinTripLoadPct);
-                Assert.True(Reloaded.ResidueSweep);
+                Assert.Equal(true, Reloaded.ResidueSweep);
                 Assert.Equal(30.0, Reloaded.MaxBladeUpTransitM);
                 Assert.Equal(HaulSettings.DEFAULT_MAX_FUEL_GAL_PER_HOUR, Reloaded.MaxFuelGalPerHour);
                 Assert.Equal(HaulSettings.DEFAULT_MAX_DRAWBAR_HP, Reloaded.MaxDrawbarHp);
@@ -103,9 +99,9 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 Assert.Equal(Defaults.BladeWidthMm, Reloaded.HaulSettings.BladeWidthMm);
                 Assert.Equal(Defaults.GridSizeFt, Reloaded.HaulSettings.GridSizeFt);
                 Assert.Equal(Defaults.EquipmentLengthFt, Reloaded.HaulSettings.EquipmentLengthFt);
-                Assert.Equal(Defaults.EnableMinimumWorkLength, Reloaded.HaulSettings.EnableMinimumWorkLength);
-                Assert.Equal(Defaults.Guidance.ArcSpeedMph, Reloaded.HaulSettings.Guidance.ArcSpeedMph);
-                Assert.Equal(Defaults.Guidance.AllowLeaveField, Reloaded.HaulSettings.Guidance.AllowLeaveField);
+                Assert.Null(Reloaded.HaulSettings.MinimumWorkLengthFt);
+                Assert.Null(Reloaded.HaulSettings.AllowLeaveField);
+                Assert.Equal(Defaults.Optimization.PackingMinLoadPct, Reloaded.HaulSettings.Optimization.PackingMinLoadPct);
             }
             finally
             {
@@ -180,7 +176,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
 
         /// <summary>
         /// Verifies grade band, publish floor, residue sweep, and blade-up cap round-trip in a project file.
-        /// A haul element that predates the attributes keeps them off.
+        /// A haul element that omits the attributes leaves them unset, so the profile can still fill them.
         /// </summary>
         [Fact]
         public void ProjectSave_RoundTripsFinishProfileOptionsAndDefaultsMissingAttributesOff
@@ -204,10 +200,10 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 ProjectDocument Reloaded = AgDesignSerializer.Load(ProjectPath);
                 Assert.Equal(GRADE_BAND_MM, Reloaded.HaulSettings.GradeToleranceMm);
                 Assert.Equal(PUBLISH_FLOOR, Reloaded.HaulSettings.MinTripLoadPct);
-                Assert.True(Reloaded.HaulSettings.ResidueSweep);
+                Assert.Equal(true, Reloaded.HaulSettings.ResidueSweep);
                 Assert.Equal(BLADE_UP_CAP_M, Reloaded.HaulSettings.MaxBladeUpTransitM);
 
-                // intent: older projects omit these attributes and must stay on the Finish profile's off values
+                // intent: omitted attributes stay unset, which is how a new project lets the profile fill them
                 string Xml = AgProjectArchive.Read(ProjectPath);
                 Xml = Xml.Replace(" gradeToleranceMm=\"" + GRADE_BAND_MM.ToString("G17", System.Globalization.CultureInfo.InvariantCulture) + "\"", string.Empty, StringComparison.Ordinal);
                 Xml = Xml.Replace(" minTripLoadPct=\"" + PUBLISH_FLOOR.ToString("G17", System.Globalization.CultureInfo.InvariantCulture) + "\"", string.Empty, StringComparison.Ordinal);
@@ -364,10 +360,8 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 Project.HaulSettings.BladeWidthMm = 3657.6;
                 Project.HaulSettings.GridSizeFt = 9.0;
                 Project.HaulSettings.EquipmentLengthFt = 72.0;
-                Project.HaulSettings.EnableMinimumWorkLength = false;
                 Project.HaulSettings.MinimumWorkLengthFt = 45.0;
-                Project.HaulSettings.Guidance.SteerHeadingDeg = 22.0;
-                Project.HaulSettings.Guidance.AllowLeaveField = true;
+                Project.HaulSettings.AllowLeaveField = true;
                 Project.HaulSettings.Pivot = true;
                 Project.HaulSettings.PivotLatitudeDeg = 40.5;
 
@@ -378,10 +372,8 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 Assert.Equal(3657.6, Reloaded.HaulSettings.BladeWidthMm);
                 Assert.Equal(9.0, Reloaded.HaulSettings.GridSizeFt);
                 Assert.Equal(72.0, Reloaded.HaulSettings.EquipmentLengthFt);
-                Assert.False(Reloaded.HaulSettings.EnableMinimumWorkLength);
                 Assert.Equal(45.0, Reloaded.HaulSettings.MinimumWorkLengthFt);
-                Assert.Equal(22.0, Reloaded.HaulSettings.Guidance.SteerHeadingDeg);
-                Assert.True(Reloaded.HaulSettings.Guidance.AllowLeaveField);
+                Assert.Equal(true, Reloaded.HaulSettings.AllowLeaveField);
                 Assert.True(Reloaded.HaulSettings.Pivot);
                 Assert.Equal(40.5, Reloaded.HaulSettings.PivotLatitudeDeg);
             }
@@ -548,32 +540,34 @@ namespace AgGradeDesigner.Core.Tests.Haul
         {
             const double EnteredInches = 6.12345;
             const double EnteredFeet = 7.12345;
-            HaulDialogViewModel Dialog = new HaulDialogViewModel(new HaulSettings(), DisplayUnitSystem.Imperial);
-            Dialog.MaxDepthDisplay = EnteredInches;
-            Dialog.ToleranceDisplay = EnteredInches;
-            Dialog.GridSizeDisplay = EnteredFeet;
-            Dialog.BladeWidthDisplay = EnteredFeet;
-            Dialog.MinimumWorkLengthDisplay = EnteredFeet;
-            Dialog.EquipmentWidthDisplay = EnteredFeet;
-            Dialog.EquipmentLengthDisplay = EnteredFeet;
-            Dialog.GradeBandDisplay = EnteredInches;
-            Dialog.BladeUpCapDisplay = EnteredFeet;
-            Dialog.PublishFloorPercent = 25.0;
-            Dialog.ResidueSweep = true;
+            HaulSettings Seed = new HaulSettings();
+            double BladeMm = Seed.BladeWidthMm;
+            double WidthFt = Seed.EquipmentWidthFt;
+            double LengthFt = Seed.EquipmentLengthFt;
+            double DepthMm = Seed.MaxDepthMm;
+            HaulDialogViewModel Dialog = new HaulDialogViewModel(Seed, DisplayUnitSystem.Imperial);
+            Dialog.Row("ToleranceMm").Text = EnteredInches.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Dialog.Row("GridSizeFt").Text = EnteredFeet.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Dialog.Row("MinimumWorkLengthFt").Text = EnteredFeet.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Dialog.Row("GradeToleranceMm").Text = EnteredInches.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Dialog.Row("MaxBladeUpTransitM").Text = EnteredFeet.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Dialog.Row("MinTripLoadPct").Text = "0.25";
+            Dialog.Row("ResidueSweep").Toggle = true;
             Dialog.OkCommand.Execute(null);
 
             HaulSettings Accepted = Dialog.ToHaulSettings();
-            Assert.Equal(EnteredInches, HaulDisplayUnits.DepthToDisplay(Accepted.MaxDepthMm, DisplayUnitSystem.Imperial));
             Assert.Equal(EnteredInches, HaulDisplayUnits.DepthToDisplay(Accepted.ToleranceMm, DisplayUnitSystem.Imperial));
             Assert.Equal(EnteredFeet, Accepted.GridSizeFt);
-            Assert.Equal(EnteredFeet, HaulDisplayUnits.BladeWidthToDisplay(Accepted.BladeWidthMm, DisplayUnitSystem.Imperial));
             Assert.Equal(EnteredFeet, Accepted.MinimumWorkLengthFt);
-            Assert.Equal(EnteredFeet, Accepted.EquipmentWidthFt);
-            Assert.Equal(EnteredFeet, Accepted.EquipmentLengthFt);
-            Assert.Equal(EnteredInches, HaulDisplayUnits.DepthToDisplay(Accepted.GradeToleranceMm, DisplayUnitSystem.Imperial));
-            Assert.Equal(EnteredFeet, HaulDisplayUnits.LengthToDisplay(Accepted.MaxBladeUpTransitM / FieldConstants.METERS_PER_FOOT, DisplayUnitSystem.Imperial));
+            Assert.Equal(EnteredInches, HaulDisplayUnits.DepthToDisplay(Accepted.GradeToleranceMm!.Value, DisplayUnitSystem.Imperial));
+            Assert.Equal(EnteredFeet, HaulDisplayUnits.LengthToDisplay(Accepted.MaxBladeUpTransitM!.Value / FieldConstants.METERS_PER_FOOT, DisplayUnitSystem.Imperial));
             Assert.Equal(0.25, Accepted.MinTripLoadPct);
-            Assert.True(Accepted.ResidueSweep);
+            Assert.Equal(true, Accepted.ResidueSweep);
+            // intent: capacity, blade, depth, and size stay on the machine page, so OK must not wipe them
+            Assert.Equal(DepthMm, Accepted.MaxDepthMm);
+            Assert.Equal(BladeMm, Accepted.BladeWidthMm);
+            Assert.Equal(WidthFt, Accepted.EquipmentWidthFt);
+            Assert.Equal(LengthFt, Accepted.EquipmentLengthFt);
         }
 
         /// <summary>
@@ -601,32 +595,20 @@ namespace AgGradeDesigner.Core.Tests.Haul
             Assert.Equal(12.0, Settings.AccelTimeS);
             Assert.Equal(12.0, Settings.DecelTimeS);
             Assert.Equal(0.8, Settings.FieldEfficiency);
-            Assert.Equal(3, Settings.Optimization.ClusterModeAverageWindow);
             Assert.Equal(0.5, Settings.Optimization.ClusterModeLoadFraction);
-            Assert.True(Settings.Optimization.EnableRouteConsolidation);
-            Assert.Equal(8, Settings.Optimization.PairRefinementRounds);
             Assert.Equal(200, Settings.Optimization.RouteReorderWindow);
             Assert.True(Settings.Optimization.EnableEarlyFullStripBanding);
             Assert.True(Settings.Optimization.OptimizeRouteOrderByDistance);
-            Assert.Equal(4.0, Settings.Guidance.ShortJointRadii);
-            Assert.Equal(0.02, Settings.Guidance.ConnectorTieFraction);
-            Assert.Equal(0.5, Settings.Guidance.ConnectorTieRadii);
-            Assert.Equal(30.0, Settings.Guidance.SteerHeadingDeg);
-            Assert.Equal(3, Settings.Guidance.MaxCorrectingLines);
-            Assert.Equal(10.0, Settings.Guidance.LeftoverRatio);
-            Assert.Equal(2.0, Settings.Guidance.MergeRouteRadii);
-            Assert.Equal(1.0, Settings.Guidance.EndFragmentSpanRadii);
-            Assert.Equal(4.0, Settings.Guidance.EndFragmentGapRadii);
-            Assert.Equal(0.5, Settings.Guidance.NearEmptyRadii);
-            Assert.Equal(0.01, Settings.Guidance.NearEmptyBowlFraction);
-            Assert.Equal(5.0, Settings.Guidance.ArcSpeedMph);
-            Assert.Equal(5.0, Settings.Guidance.GradeLaneSpeedMph);
-            Assert.False(Settings.Guidance.AllowLeaveField);
-            HaulBuilder.HaulBuilderOptions Engine = new HaulBuilder.HaulBuilderOptions();
-            Assert.Equal(Engine.GradeToleranceMm, Settings.GradeToleranceMm);
-            Assert.Equal(Engine.MinTripLoadPct, Settings.MinTripLoadPct);
-            Assert.Equal(Engine.ResidueSweep, Settings.ResidueSweep);
-            Assert.Equal(Engine.MaxBladeUpTransitM, Settings.MaxBladeUpTransitM);
+            Assert.Equal(new HaulBuilder.HaulOptimizationOptions().PackingMinLoadPct, Settings.Optimization.PackingMinLoadPct);
+            Assert.Equal(HaulBuilder.PlanProfile.Finish, Settings.PlanProfile);
+            Assert.Null(Settings.GradeToleranceMm);
+            Assert.Null(Settings.MinTripLoadPct);
+            Assert.Null(Settings.ResidueSweep);
+            Assert.Null(Settings.MaxBladeUpTransitM);
+            Assert.Null(Settings.AllowLeaveField);
+            Assert.Null(Settings.MinimumWorkLengthFt);
+            Assert.False(Settings.EntryLineupWasSet);
+            Assert.False(Settings.ExitStraightWasSet);
         }
 
         /// <summary>
@@ -642,12 +624,10 @@ namespace AgGradeDesigner.Core.Tests.Haul
 
             HaulSettings Settings = new HaulSettings
             {
-                EnableMinimumWorkLength = true,
-                MinimumWorkLengthFt = 12.0
+                MinimumWorkLengthFt = 12.0,
+                AllowLeaveField = true
             };
-            Settings.Guidance.ArcSpeedMph = 7.0;
-            Settings.Guidance.AllowLeaveField = true;
-            Settings.Optimization.EnableCycleChainOptimization = true;
+            Settings.Optimization.PackingMinLoadPct = 0.2;
             Settings.Ponding.Optimize = true;
             Settings.Ponding.ObjectiveMode = HaulBuilder.PondingObjectiveMode.AverageDepth;
             Settings.Ponding.CheckpointInterval = 0;
@@ -661,11 +641,9 @@ namespace AgGradeDesigner.Core.Tests.Haul
             Assert.Equal(1.15, Options.CutFillRatio);
             Assert.False(Options.SkipGuidance);
             Assert.False(Options.IncludeGuidanceCsv);
-            Assert.True(Options.EnableMinimumWorkLength);
             Assert.Equal(12.0, Options.MinimumWorkLengthFt);
-            Assert.Equal(7.0, Options.Guidance.ArcSpeedMph);
-            Assert.True(Options.Guidance.AllowLeaveField);
-            Assert.True(Options.Optimization.EnableCycleChainOptimization);
+            Assert.True(Options.AllowLeaveField);
+            Assert.Equal(0.2, Options.Optimization.PackingMinLoadPct);
             Assert.True(Options.Ponding.Optimize);
             Assert.Equal(HaulBuilder.PondingObjectiveMode.AverageDepth, Options.Ponding.ObjectiveMode);
             Assert.Null(Options.Ponding.CheckpointInterval);
@@ -1006,12 +984,13 @@ namespace AgGradeDesigner.Core.Tests.Haul
         {
             HaulSettings ProjectSettings = new HaulSettings { ScraperCapacityLcy = 10.0 };
             HaulDialogViewModel Dialog = new HaulDialogViewModel(ProjectSettings, DisplayUnitSystem.Imperial);
-            Dialog.ScraperCapacityDisplay = 42.0;
+            Dialog.Row("GridSizeFt").Text = "9.5";
             Dialog.OkCommand.Execute(null);
 
             Assert.True(Dialog.Confirmed);
             Assert.False(Dialog.RunHaulAfterClose);
-            Assert.Equal(42.0, Dialog.ToHaulSettings().ScraperCapacityLcy);
+            Assert.Equal(9.5, Dialog.ToHaulSettings().GridSizeFt);
+            Assert.Equal(10.0, Dialog.ToHaulSettings().ScraperCapacityLcy);
         }
 
         /// <summary>

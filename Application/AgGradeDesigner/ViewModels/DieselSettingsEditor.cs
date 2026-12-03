@@ -5,35 +5,53 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace AgGradeDesigner.ViewModels
 {
     /// <summary>
-    /// Editable diesel price for the settings dialog.
-    /// The price stays in dollars per gallon. An empty box leaves it unset.
+    /// Diesel price, fuel rate, and drawbar horsepower for the settings dialog.
+    /// This is the Diesel group. An empty box leaves that input unset.
+    /// The price stays in dollars per gallon. Fuel stays in gallons per hour.
     /// </summary>
     public sealed partial class DieselSettingsEditor : ViewModelBase
     {
-        /// <summary>
-        /// Price in dollars per gallon, independent of the text box.
-        /// </summary>
+        /// <summary>Price in dollars per gallon, independent of the text box.</summary>
         private double? _PricePerGallon;
 
-        /// <summary>
-        /// True while the text box is being filled from <see cref="_PricePerGallon"/>.
-        /// </summary>
+        /// <summary>Full-load fuel rate in gallons per hour, independent of the text box.</summary>
+        private double? _MaxFuelGalPerHour;
+
+        /// <summary>Maximum drawbar horsepower, independent of the text box.</summary>
+        private double? _MaxDrawbarHp;
+
+        /// <summary>True while the text boxes are being filled from the stored values.</summary>
         private bool _SuppressWrite;
 
         /// <summary>
-        /// True after the user edits the box. OK then reads the box.
-        /// An untouched section keeps the stored value.
+        /// True after the user edits a box. OK then reads the boxes.
+        /// An untouched section keeps the stored values.
         /// </summary>
         private bool _Edited;
 
-        /// <summary>
-        /// Diesel price text. Empty means the price is unset.
-        /// </summary>
+        /// <summary>Diesel price text. Empty means the price is unset.</summary>
         [ObservableProperty]
         private string _PricePerGallonText = string.Empty;
 
+        /// <summary>Fuel-rate text, in gallons per hour. Empty means unset.</summary>
+        [ObservableProperty]
+        private string _MaxFuelGalPerHourText = string.Empty;
+
+        /// <summary>Drawbar-horsepower text. Empty means unset.</summary>
+        [ObservableProperty]
+        private string _MaxDrawbarHpText = string.Empty;
+
+        /// <summary>Catalogue tooltip for the fuel rate.</summary>
+        public string MaxFuelDescription => HaulCatalogueText.Description("Diesel.MaxFuelGalPerHour");
+
+        /// <summary>Catalogue tooltip for the diesel price.</summary>
+        public string PriceDescription => HaulCatalogueText.Description("Diesel.PricePerGallon");
+
+        /// <summary>Catalogue tooltip for drawbar horsepower.</summary>
+        public string DrawbarDescription => HaulCatalogueText.Description("Diesel.MaxDrawbarHp");
+
         /// <summary>
-        /// Loads the diesel price into the text box.
+        /// Loads the diesel inputs into the text boxes.
         /// </summary>
         /// <param name="Source">Project or user haul settings.</param>
         public void Load
@@ -42,13 +60,14 @@ namespace AgGradeDesigner.ViewModels
             )
         {
             _PricePerGallon = Source.PricePerGallon;
+            _MaxFuelGalPerHour = Source.MaxFuelGalPerHour;
+            _MaxDrawbarHp = Source.MaxDrawbarHp;
             _Edited = false;
             PushToDisplay();
         }
 
         /// <summary>
-        /// Writes the text box onto a haul settings instance.
-        /// Only the diesel price is changed.
+        /// Writes the text boxes onto a haul settings instance.
         /// </summary>
         /// <param name="Target">Project or user settings to update.</param>
         public void ApplyTo
@@ -60,6 +79,8 @@ namespace AgGradeDesigner.ViewModels
                 PullFromDisplay();
 
             Target.PricePerGallon = _PricePerGallon;
+            Target.MaxFuelGalPerHour = _MaxFuelGalPerHour;
+            Target.MaxDrawbarHp = _MaxDrawbarHp;
         }
 
         /// <summary>
@@ -71,12 +92,46 @@ namespace AgGradeDesigner.ViewModels
             string Value
             )
         {
+            MarkEdited();
+        }
+
+        /// <summary>
+        /// Records a user edit of the fuel-rate box.
+        /// </summary>
+        /// <param name="Value">New fuel-rate text.</param>
+        partial void OnMaxFuelGalPerHourTextChanged
+            (
+            string Value
+            )
+        {
+            MarkEdited();
+        }
+
+        /// <summary>
+        /// Records a user edit of the horsepower box.
+        /// </summary>
+        /// <param name="Value">New horsepower text.</param>
+        partial void OnMaxDrawbarHpTextChanged
+            (
+            string Value
+            )
+        {
+            MarkEdited();
+        }
+
+        /// <summary>
+        /// Marks the section edited unless the boxes are being filled from stored values.
+        /// </summary>
+        private void MarkEdited
+            (
+            )
+        {
             if (!_SuppressWrite)
                 _Edited = true;
         }
 
         /// <summary>
-        /// Copies the stored price into the text box.
+        /// Copies the stored inputs into the text boxes.
         /// </summary>
         private void PushToDisplay
             (
@@ -84,11 +139,13 @@ namespace AgGradeDesigner.ViewModels
         {
             _SuppressWrite = true;
             PricePerGallonText = DieselInputFormat.Format(_PricePerGallon);
+            MaxFuelGalPerHourText = DieselInputFormat.Format(_MaxFuelGalPerHour);
+            MaxDrawbarHpText = DieselInputFormat.Format(_MaxDrawbarHp);
             _SuppressWrite = false;
         }
 
         /// <summary>
-        /// Copies the text box into the stored price.
+        /// Copies the text boxes into the stored inputs.
         /// </summary>
         private void PullFromDisplay
             (
@@ -98,6 +155,8 @@ namespace AgGradeDesigner.ViewModels
                 return;
 
             _PricePerGallon = DieselInputFormat.Parse(PricePerGallonText, _PricePerGallon);
+            _MaxFuelGalPerHour = DieselInputFormat.Parse(MaxFuelGalPerHourText, _MaxFuelGalPerHour);
+            _MaxDrawbarHp = DieselInputFormat.Parse(MaxDrawbarHpText, _MaxDrawbarHp);
         }
     }
 }

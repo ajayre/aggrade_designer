@@ -141,10 +141,10 @@ namespace AgGradeDesigner.Core.Tests.Units
                 Assert.Contains(Dialog.Sections, Section => Section.Title == "Diesel");
                 Assert.Equal(
                     DieselInputFormat.Format(HaulSettings.DEFAULT_MAX_FUEL_GAL_PER_HOUR),
-                    Dialog.Equipment.MaxFuelGalPerHourText);
+                    Dialog.Diesel.MaxFuelGalPerHourText);
                 Assert.Equal(
                     DieselInputFormat.Format(HaulSettings.DEFAULT_MAX_DRAWBAR_HP),
-                    Dialog.Equipment.MaxDrawbarHpText);
+                    Dialog.Diesel.MaxDrawbarHpText);
                 Assert.Equal(
                     DieselInputFormat.Format(HaulSettings.DEFAULT_DIESEL_PRICE_PER_GALLON),
                     Dialog.Diesel.PricePerGallonText);
@@ -178,8 +178,8 @@ namespace AgGradeDesigner.Core.Tests.Units
                 UserSettingsService Service = new UserSettingsService(Store);
                 HaulSettings Project = new HaulSettings { HaulSpeedMph = 9.0 };
                 SettingsDialogViewModel Dialog = new SettingsDialogViewModel(Service, Project);
-                Dialog.Equipment.MaxFuelGalPerHourText = DieselInputFormat.Format(FUEL_GAL_PER_HOUR);
-                Dialog.Equipment.MaxDrawbarHpText = DieselInputFormat.Format(DRAWBAR_HP);
+                Dialog.Diesel.MaxFuelGalPerHourText = DieselInputFormat.Format(FUEL_GAL_PER_HOUR);
+                Dialog.Diesel.MaxDrawbarHpText = DieselInputFormat.Format(DRAWBAR_HP);
                 Dialog.Diesel.PricePerGallonText = DieselInputFormat.Format(PRICE_PER_GALLON);
                 Dialog.OkCommand.Execute(null);
 

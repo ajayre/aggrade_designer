@@ -34,12 +34,6 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>Maximum pass gap between optimisation checkpoints. Null lets the engine choose.</summary>
         public int? CheckpointInterval { get; set; } = EngineDefaults.CheckpointInterval;
 
-        /// <summary>WhiteBoxTools executable or install directory. Empty uses the in-process analyser.</summary>
-        public string WhiteBoxToolsPath { get; set; } = EngineDefaults.WhiteBoxToolsPath ?? string.Empty;
-
-        /// <summary>Scratch directory for external ponding rasters.</summary>
-        public string WhiteBoxToolsWorkDirectory { get; set; } = EngineDefaults.WhiteBoxToolsWorkDirectory ?? string.Empty;
-
         /// <summary>Warning threshold for maximum pond depth in feet.</summary>
         public double WarnDepthFt { get; set; } = EngineDefaults.WarnDepthFt;
 
@@ -82,8 +76,6 @@ namespace AgGradeDesigner.Core.Haul
                 SpillToleranceFt = SpillToleranceFt,
                 Weight = Weight,
                 CheckpointInterval = CheckpointInterval,
-                WhiteBoxToolsPath = WhiteBoxToolsPath,
-                WhiteBoxToolsWorkDirectory = WhiteBoxToolsWorkDirectory,
                 WarnDepthFt = WarnDepthFt,
                 WarnVolumeBcy = WarnVolumeBcy,
                 DesignRainfallIn = DesignRainfallIn,
@@ -112,8 +104,6 @@ namespace AgGradeDesigner.Core.Haul
             SpillToleranceFt = Source.SpillToleranceFt;
             Weight = Source.Weight;
             CheckpointInterval = Source.CheckpointInterval;
-            WhiteBoxToolsPath = Source.WhiteBoxToolsPath;
-            WhiteBoxToolsWorkDirectory = Source.WhiteBoxToolsWorkDirectory;
             WarnDepthFt = Source.WarnDepthFt;
             WarnVolumeBcy = Source.WarnVolumeBcy;
             DesignRainfallIn = Source.DesignRainfallIn;

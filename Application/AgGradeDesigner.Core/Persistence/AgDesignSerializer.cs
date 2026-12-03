@@ -387,6 +387,7 @@ namespace AgGradeDesigner.Core.Persistence
             )
         {
             HaulEl.Add(
+                new XAttribute("planProfile", Settings.PlanProfile.ToString()),
                 new XAttribute("scraperCapacityLcy", Settings.ScraperCapacityLcy.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("swellFactor", Settings.SwellFactor.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("bladeWidthMm", Settings.BladeWidthMm.ToString("G17", CultureInfo.InvariantCulture)),
@@ -395,14 +396,8 @@ namespace AgGradeDesigner.Core.Persistence
                 new XAttribute("toleranceMm", Settings.ToleranceMm.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("equipmentWidthFt", Settings.EquipmentWidthFt.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("equipmentLengthFt", Settings.EquipmentLengthFt.ToString("G17", CultureInfo.InvariantCulture)),
-                new XAttribute("minimumWorkLengthFt", Settings.MinimumWorkLengthFt.ToString("G17", CultureInfo.InvariantCulture)),
-                new XAttribute("enableMinimumWorkLength", Settings.EnableMinimumWorkLength ? "true" : "false"),
+                NullableAttr("minimumWorkLengthFt", Settings.MinimumWorkLengthFt),
                 new XAttribute("fieldEfficiency", Settings.FieldEfficiency.ToString("G17", CultureInfo.InvariantCulture)),
-                new XAttribute("zones", Settings.Zones.ToString(CultureInfo.InvariantCulture)),
-                Attr("gradeToleranceMm", Settings.GradeToleranceMm),
-                Attr("minTripLoadPct", Settings.MinTripLoadPct),
-                BoolAttr("residueSweep", Settings.ResidueSweep),
-                Attr("maxBladeUpTransitM", Settings.MaxBladeUpTransitM),
                 new XAttribute("loadingSpeedMph", Settings.LoadingSpeedMph.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("haulSpeedMph", Settings.HaulSpeedMph.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("dumpingSpeedMph", Settings.DumpingSpeedMph.ToString("G17", CultureInfo.InvariantCulture)),
@@ -412,7 +407,6 @@ namespace AgGradeDesigner.Core.Persistence
                 new XAttribute("accelTimeS", Settings.AccelTimeS.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("decelTimeS", Settings.DecelTimeS.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("turningCircleFt", Settings.TurningCircleFt.ToString("G17", CultureInfo.InvariantCulture)),
-                new XAttribute("turnThresholdDeg", Settings.TurnThresholdDeg.ToString("G17", CultureInfo.InvariantCulture)),
                 NullableAttr("maxFuelGalPerHour", Settings.MaxFuelGalPerHour),
                 NullableAttr("maxDrawbarHp", Settings.MaxDrawbarHp),
                 NullableAttr("pricePerGallon", Settings.PricePerGallon),
@@ -422,36 +416,37 @@ namespace AgGradeDesigner.Core.Persistence
                 new XAttribute("pivotWheelbaseFt", Settings.PivotWheelbaseFt.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("pivotClearanceFt", Settings.PivotClearanceFt.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("pivotMoveCost", Settings.PivotMoveCost.ToString("G17", CultureInfo.InvariantCulture)));
-            HaulEl.Add(WriteHaulGuidance(Settings.Guidance));
+            // intent: an omitted profile field stays unset so the profile can fill it on the next run
+            AddIfSet(HaulEl, "gradeToleranceMm", Settings.GradeToleranceMm);
+            AddIfSet(HaulEl, "minTripLoadPct", Settings.MinTripLoadPct);
+            if (Settings.ResidueSweep is bool Sweep)
+                HaulEl.Add(BoolAttr("residueSweep", Sweep));
+            AddIfSet(HaulEl, "maxBladeUpTransitM", Settings.MaxBladeUpTransitM);
+            if (Settings.AllowLeaveField is bool Leave)
+                HaulEl.Add(BoolAttr("allowLeaveField", Leave));
+            if (Settings.EntryLineupWasSet)
+                HaulEl.Add(NullableAttr("entryLineupFt", Settings.EntryLineupFt));
+            if (Settings.ExitStraightWasSet)
+                HaulEl.Add(NullableAttr("exitStraightFt", Settings.ExitStraightFt));
             HaulEl.Add(WriteHaulOptimization(Settings.Optimization));
             HaulEl.Add(WriteHaulPonding(Settings.Ponding));
         }
 
         /// <summary>
-        /// Writes Dubins guidance settings as a child element.
+        /// Writes a profile number only when the user set it.
         /// </summary>
-        /// <param name="Guidance">Guidance settings to serialize.</param>
-        /// <returns>Guidance XML element.</returns>
-        static private XElement WriteHaulGuidance
+        /// <param name="HaulEl">Haul element receiving the attribute.</param>
+        /// <param name="Name">Attribute name.</param>
+        /// <param name="Value">Set value, or null when the profile still owns the field.</param>
+        static private void AddIfSet
             (
-            HaulGuidanceSettings Guidance
+            XElement HaulEl,
+            string Name,
+            double? Value
             )
         {
-            return new XElement(Ns + "Guidance",
-                Attr("shortJointRadii", Guidance.ShortJointRadii),
-                Attr("connectorTieFraction", Guidance.ConnectorTieFraction),
-                Attr("connectorTieRadii", Guidance.ConnectorTieRadii),
-                Attr("steerHeadingDeg", Guidance.SteerHeadingDeg),
-                new XAttribute("maxCorrectingLines", Guidance.MaxCorrectingLines.ToString(CultureInfo.InvariantCulture)),
-                Attr("leftoverRatio", Guidance.LeftoverRatio),
-                Attr("mergeRouteRadii", Guidance.MergeRouteRadii),
-                Attr("endFragmentSpanRadii", Guidance.EndFragmentSpanRadii),
-                Attr("endFragmentGapRadii", Guidance.EndFragmentGapRadii),
-                Attr("nearEmptyRadii", Guidance.NearEmptyRadii),
-                Attr("nearEmptyBowlFraction", Guidance.NearEmptyBowlFraction),
-                Attr("arcSpeedMph", Guidance.ArcSpeedMph),
-                Attr("gradeLaneSpeedMph", Guidance.GradeLaneSpeedMph),
-                BoolAttr("allowLeaveField", Guidance.AllowLeaveField));
+            if (Value is double Number)
+                HaulEl.Add(Attr(Name, Number));
         }
 
         /// <summary>
@@ -465,24 +460,11 @@ namespace AgGradeDesigner.Core.Persistence
             )
         {
             return new XElement(Ns + "Optimization",
-                BoolAttr("enableRouteConsolidation", Optimization.EnableRouteConsolidation),
-                IntAttr("routeConsolidationGroupSize", Optimization.RouteConsolidationGroupSize),
-                IntAttr("routeConsolidationMaximumCycles", Optimization.RouteConsolidationMaximumCycles),
-                IntAttr("pairRefinementRounds", Optimization.PairRefinementRounds),
-                BoolAttr("enableMultiRouteExchange", Optimization.EnableMultiRouteExchange),
-                IntAttr("multiRouteExchangeRounds", Optimization.MultiRouteExchangeRounds),
-                IntAttr("multiRouteExchangeGroupSize", Optimization.MultiRouteExchangeGroupSize),
-                IntAttr("multiRouteExchangeMaximumGroups", Optimization.MultiRouteExchangeMaximumGroups),
-                Attr("multiRouteExchangeMinimumImprovementM", Optimization.MultiRouteExchangeMinimumImprovementM),
-                BoolAttr("enableCycleChainOptimization", Optimization.EnableCycleChainOptimization),
-                IntAttr("cycleChainRounds", Optimization.CycleChainRounds),
-                IntAttr("cycleChainCandidatesPerRoute", Optimization.CycleChainCandidatesPerRoute),
-                Attr("cycleChainMinimumImprovementSeconds", Optimization.CycleChainMinimumImprovementSeconds),
                 IntAttr("routeReorderWindow", Optimization.RouteReorderWindow),
                 BoolAttr("enableEarlyFullStripBanding", Optimization.EnableEarlyFullStripBanding),
                 BoolAttr("optimizeRouteOrderByDistance", Optimization.OptimizeRouteOrderByDistance),
-                IntAttr("clusterModeAverageWindow", Optimization.ClusterModeAverageWindow),
-                Attr("clusterModeLoadFraction", Optimization.ClusterModeLoadFraction));
+                Attr("clusterModeLoadFraction", Optimization.ClusterModeLoadFraction),
+                Attr("packingMinLoadPct", Optimization.PackingMinLoadPct));
         }
 
         /// <summary>
@@ -503,8 +485,6 @@ namespace AgGradeDesigner.Core.Persistence
                 BoolAttr("targetSpillOutlets", Ponding.TargetSpillOutlets),
                 Attr("spillToleranceFt", Ponding.SpillToleranceFt),
                 Attr("weight", Ponding.Weight),
-                new XAttribute("whiteBoxToolsPath", Ponding.WhiteBoxToolsPath),
-                new XAttribute("whiteBoxToolsWorkDirectory", Ponding.WhiteBoxToolsWorkDirectory),
                 Attr("warnDepthFt", Ponding.WarnDepthFt),
                 Attr("warnVolumeBcy", Ponding.WarnVolumeBcy),
                 Attr("designRainfallIn", Ponding.DesignRainfallIn),
@@ -643,14 +623,7 @@ namespace AgGradeDesigner.Core.Persistence
             Settings.ToleranceMm = ParseAttrDouble(El, "toleranceMm", Defaults.ToleranceMm);
             Settings.EquipmentWidthFt = ParseAttrDouble(El, "equipmentWidthFt", Defaults.EquipmentWidthFt);
             Settings.EquipmentLengthFt = ParseAttrDouble(El, "equipmentLengthFt", Defaults.EquipmentLengthFt);
-            Settings.MinimumWorkLengthFt = ParseAttrDouble(El, "minimumWorkLengthFt", Defaults.MinimumWorkLengthFt);
-            Settings.EnableMinimumWorkLength = ParseBoolAttr(El, "enableMinimumWorkLength", Defaults.EnableMinimumWorkLength);
             Settings.FieldEfficiency = ParseAttrDouble(El, "fieldEfficiency", Defaults.FieldEfficiency);
-            Settings.Zones = ParseAttrInt(El, "zones", Defaults.Zones);
-            Settings.GradeToleranceMm = ParseAttrDouble(El, "gradeToleranceMm", Defaults.GradeToleranceMm);
-            Settings.MinTripLoadPct = ParseAttrDouble(El, "minTripLoadPct", Defaults.MinTripLoadPct);
-            Settings.ResidueSweep = ParseBoolAttr(El, "residueSweep", Defaults.ResidueSweep);
-            Settings.MaxBladeUpTransitM = ParseAttrDouble(El, "maxBladeUpTransitM", Defaults.MaxBladeUpTransitM);
             Settings.LoadingSpeedMph = ParseAttrDouble(El, "loadingSpeedMph", Defaults.LoadingSpeedMph);
             Settings.HaulSpeedMph = ParseAttrDouble(El, "haulSpeedMph", Defaults.HaulSpeedMph);
             Settings.DumpingSpeedMph = ParseAttrDouble(El, "dumpingSpeedMph", Defaults.DumpingSpeedMph);
@@ -660,7 +633,6 @@ namespace AgGradeDesigner.Core.Persistence
             Settings.AccelTimeS = ParseAttrDouble(El, "accelTimeS", Defaults.AccelTimeS);
             Settings.DecelTimeS = ParseAttrDouble(El, "decelTimeS", Defaults.DecelTimeS);
             Settings.TurningCircleFt = ParseAttrDouble(El, "turningCircleFt", Defaults.TurningCircleFt);
-            Settings.TurnThresholdDeg = ParseAttrDouble(El, "turnThresholdDeg", Defaults.TurnThresholdDeg);
             Settings.MaxFuelGalPerHour = ParseAttrNullableDouble(El, "maxFuelGalPerHour", Defaults.MaxFuelGalPerHour);
             Settings.MaxDrawbarHp = ParseAttrNullableDouble(El, "maxDrawbarHp", Defaults.MaxDrawbarHp);
             Settings.PricePerGallon = ParseAttrNullableDouble(El, "pricePerGallon", Defaults.PricePerGallon);
@@ -670,40 +642,129 @@ namespace AgGradeDesigner.Core.Persistence
             Settings.PivotWheelbaseFt = ParseAttrDouble(El, "pivotWheelbaseFt", Defaults.PivotWheelbaseFt);
             Settings.PivotClearanceFt = ParseAttrDouble(El, "pivotClearanceFt", Defaults.PivotClearanceFt);
             Settings.PivotMoveCost = ParseAttrDouble(El, "pivotMoveCost", Defaults.PivotMoveCost);
-            ReadHaulGuidance(El.Element(Ns + "Guidance"), Settings.Guidance);
+            if (Enum.TryParse(El.Attribute("planProfile")?.Value, true, out HaulBuilder.PlanProfile Profile))
+                Settings.PlanProfile = Profile;
+            // intent: a missing profile attribute stays unset; a present one is the user's value, including zero
+            ReadOptionalDouble(El, "gradeToleranceMm", Value => Settings.GradeToleranceMm = Value);
+            ReadOptionalDouble(El, "minTripLoadPct", Value => Settings.MinTripLoadPct = Value);
+            if (El.Attribute("residueSweep") != null)
+                Settings.ResidueSweep = ParseBoolAttr(El, "residueSweep", false);
+            ReadOptionalDouble(El, "maxBladeUpTransitM", Value => Settings.MaxBladeUpTransitM = Value);
+            if (El.Attribute("allowLeaveField") != null)
+                Settings.AllowLeaveField = ParseBoolAttr(El, "allowLeaveField", false);
+            ReadLineup(El, Settings);
+            ReadMinimumWorkLength(El, Settings);
+            ReadHaulGuidanceLegacy(El.Element(Ns + "Guidance"), Settings);
             ReadHaulOptimization(El.Element(Ns + "Optimization"), Settings.Optimization);
             ReadHaulPonding(El.Element(Ns + "Ponding"), Settings.Ponding);
         }
 
         /// <summary>
-        /// Reads Dubins guidance settings when the child element is present.
+        /// Reads a profile number when the attribute is present. A missing attribute leaves the field unset.
         /// </summary>
-        /// <param name="El">Guidance element, or null on older projects.</param>
-        /// <param name="Guidance">Settings to populate. Unchanged when the element is missing.</param>
-        static private void ReadHaulGuidance
+        /// <param name="El">Haul element.</param>
+        /// <param name="Name">Attribute name.</param>
+        /// <param name="Assign">Stores the parsed number.</param>
+        static private void ReadOptionalDouble
+            (
+            XElement El,
+            string Name,
+            Action<double> Assign
+            )
+        {
+            if (El.Attribute(Name) == null)
+                return;
+
+            Assign(ParseAttrDouble(El, Name, 0.0));
+        }
+
+        /// <summary>
+        /// Reads the entry and exit lengths, including a legacy lineup mode.
+        /// Join1m is a 1 m entry and a zero exit. Current leaves both blank.
+        /// An entry or exit attribute written after that replaces the mode.
+        /// </summary>
+        /// <param name="El">Haul element.</param>
+        /// <param name="Settings">Settings that receive the lengths.</param>
+        static private void ReadLineup
+            (
+            XElement El,
+            HaulSettings Settings
+            )
+        {
+            string? Mode = El.Attribute("lineupMode")?.Value;
+            if (string.Equals(Mode, "Join1m", StringComparison.OrdinalIgnoreCase))
+            {
+                Settings.EntryLineupFt = HaulProfileDefaults.JoinEntryFt;
+                Settings.EntryLineupWasSet = true;
+                Settings.ExitStraightFt = 0.0;
+                Settings.ExitStraightWasSet = true;
+            }
+
+            if (El.Attribute("entryLineupFt") != null)
+            {
+                Settings.EntryLineupFt = ParseAttrNullableDouble(El, "entryLineupFt", null);
+                Settings.EntryLineupWasSet = true;
+            }
+
+            if (El.Attribute("exitStraightFt") != null)
+            {
+                Settings.ExitStraightFt = ParseAttrNullableDouble(El, "exitStraightFt", null);
+                Settings.ExitStraightWasSet = true;
+            }
+        }
+
+        /// <summary>
+        /// Reads the minimum blade-down length.
+        /// An old file with the enable switch off stores zero, which keeps every run.
+        /// An old file with the switch on and a zero length stores null, which is half the equipment length.
+        /// A new file has no switch: empty is null, and zero is off.
+        /// </summary>
+        /// <param name="El">Haul element.</param>
+        /// <param name="Settings">Settings that receive the length.</param>
+        static private void ReadMinimumWorkLength
+            (
+            XElement El,
+            HaulSettings Settings
+            )
+        {
+            if (El.Attribute("enableMinimumWorkLength") != null)
+            {
+                bool Enabled = ParseBoolAttr(El, "enableMinimumWorkLength", true);
+                double Stored = ParseAttrDouble(El, "minimumWorkLengthFt", 0.0);
+                // intent: the old switch-off value is the new zero, and the old zero-length default is half the equipment
+                Settings.MinimumWorkLengthFt = !Enabled ? 0.0 : (Stored > 0.0 ? Stored : null);
+                return;
+            }
+
+            if (El.Attribute("minimumWorkLengthFt") == null)
+            {
+                Settings.MinimumWorkLengthFt = null;
+                return;
+            }
+
+            Settings.MinimumWorkLengthFt = ParseAttrNullableDouble(El, "minimumWorkLengthFt", null);
+        }
+
+        /// <summary>
+        /// Reads leave-field permission from an old Guidance element. Other guidance attributes are ignored.
+        /// A top-level allowLeaveField already read on the haul element wins, because that is the current setting.
+        /// </summary>
+        /// <param name="El">Guidance element, or null.</param>
+        /// <param name="Settings">Settings that receive leave-field permission when the top level did not set it.</param>
+        static private void ReadHaulGuidanceLegacy
             (
             XElement? El,
-            HaulGuidanceSettings Guidance
+            HaulSettings Settings
             )
         {
             if (El == null)
                 return;
+            if (Settings.AllowLeaveField.HasValue)
+                return;
+            if (El.Attribute("allowLeaveField") == null)
+                return;
 
-            HaulGuidanceSettings Defaults = new HaulGuidanceSettings();
-            Guidance.ShortJointRadii = ParseAttrDouble(El, "shortJointRadii", Defaults.ShortJointRadii);
-            Guidance.ConnectorTieFraction = ParseAttrDouble(El, "connectorTieFraction", Defaults.ConnectorTieFraction);
-            Guidance.ConnectorTieRadii = ParseAttrDouble(El, "connectorTieRadii", Defaults.ConnectorTieRadii);
-            Guidance.SteerHeadingDeg = ParseAttrDouble(El, "steerHeadingDeg", Defaults.SteerHeadingDeg);
-            Guidance.MaxCorrectingLines = ParseAttrInt(El, "maxCorrectingLines", Defaults.MaxCorrectingLines);
-            Guidance.LeftoverRatio = ParseAttrDouble(El, "leftoverRatio", Defaults.LeftoverRatio);
-            Guidance.MergeRouteRadii = ParseAttrDouble(El, "mergeRouteRadii", Defaults.MergeRouteRadii);
-            Guidance.EndFragmentSpanRadii = ParseAttrDouble(El, "endFragmentSpanRadii", Defaults.EndFragmentSpanRadii);
-            Guidance.EndFragmentGapRadii = ParseAttrDouble(El, "endFragmentGapRadii", Defaults.EndFragmentGapRadii);
-            Guidance.NearEmptyRadii = ParseAttrDouble(El, "nearEmptyRadii", Defaults.NearEmptyRadii);
-            Guidance.NearEmptyBowlFraction = ParseAttrDouble(El, "nearEmptyBowlFraction", Defaults.NearEmptyBowlFraction);
-            Guidance.ArcSpeedMph = ParseAttrDouble(El, "arcSpeedMph", Defaults.ArcSpeedMph);
-            Guidance.GradeLaneSpeedMph = ParseAttrDouble(El, "gradeLaneSpeedMph", Defaults.GradeLaneSpeedMph);
-            Guidance.AllowLeaveField = ParseBoolAttr(El, "allowLeaveField", Defaults.AllowLeaveField);
+            Settings.AllowLeaveField = ParseBoolAttr(El, "allowLeaveField", false);
         }
 
         /// <summary>
@@ -721,24 +782,15 @@ namespace AgGradeDesigner.Core.Persistence
                 return;
 
             HaulOptimizationSettings Defaults = new HaulOptimizationSettings();
-            Optimization.EnableRouteConsolidation = ParseBoolAttr(El, "enableRouteConsolidation", Defaults.EnableRouteConsolidation);
-            Optimization.RouteConsolidationGroupSize = ParseAttrInt(El, "routeConsolidationGroupSize", Defaults.RouteConsolidationGroupSize);
-            Optimization.RouteConsolidationMaximumCycles = ParseAttrInt(El, "routeConsolidationMaximumCycles", Defaults.RouteConsolidationMaximumCycles);
-            Optimization.PairRefinementRounds = ParseAttrInt(El, "pairRefinementRounds", Defaults.PairRefinementRounds);
-            Optimization.EnableMultiRouteExchange = ParseBoolAttr(El, "enableMultiRouteExchange", Defaults.EnableMultiRouteExchange);
-            Optimization.MultiRouteExchangeRounds = ParseAttrInt(El, "multiRouteExchangeRounds", Defaults.MultiRouteExchangeRounds);
-            Optimization.MultiRouteExchangeGroupSize = ParseAttrInt(El, "multiRouteExchangeGroupSize", Defaults.MultiRouteExchangeGroupSize);
-            Optimization.MultiRouteExchangeMaximumGroups = ParseAttrInt(El, "multiRouteExchangeMaximumGroups", Defaults.MultiRouteExchangeMaximumGroups);
-            Optimization.MultiRouteExchangeMinimumImprovementM = ParseAttrDouble(El, "multiRouteExchangeMinimumImprovementM", Defaults.MultiRouteExchangeMinimumImprovementM);
-            Optimization.EnableCycleChainOptimization = ParseBoolAttr(El, "enableCycleChainOptimization", Defaults.EnableCycleChainOptimization);
-            Optimization.CycleChainRounds = ParseAttrInt(El, "cycleChainRounds", Defaults.CycleChainRounds);
-            Optimization.CycleChainCandidatesPerRoute = ParseAttrInt(El, "cycleChainCandidatesPerRoute", Defaults.CycleChainCandidatesPerRoute);
-            Optimization.CycleChainMinimumImprovementSeconds = ParseAttrDouble(El, "cycleChainMinimumImprovementSeconds", Defaults.CycleChainMinimumImprovementSeconds);
             Optimization.RouteReorderWindow = ParseAttrInt(El, "routeReorderWindow", Defaults.RouteReorderWindow);
             Optimization.EnableEarlyFullStripBanding = ParseBoolAttr(El, "enableEarlyFullStripBanding", Defaults.EnableEarlyFullStripBanding);
             Optimization.OptimizeRouteOrderByDistance = ParseBoolAttr(El, "optimizeRouteOrderByDistance", Defaults.OptimizeRouteOrderByDistance);
-            Optimization.ClusterModeAverageWindow = ParseAttrInt(El, "clusterModeAverageWindow", Defaults.ClusterModeAverageWindow);
             Optimization.ClusterModeLoadFraction = ParseAttrDouble(El, "clusterModeLoadFraction", Defaults.ClusterModeLoadFraction);
+            // intent: the old optimisation floor was the packing top-up, not the publish floor
+            if (El.Attribute("packingMinLoadPct") != null)
+                Optimization.PackingMinLoadPct = ParseAttrDouble(El, "packingMinLoadPct", Defaults.PackingMinLoadPct);
+            else if (El.Attribute("minTripLoadPct") != null)
+                Optimization.PackingMinLoadPct = ParseAttrDouble(El, "minTripLoadPct", Defaults.PackingMinLoadPct);
         }
 
         /// <summary>
@@ -768,8 +820,6 @@ namespace AgGradeDesigner.Core.Persistence
             Ponding.CheckpointInterval = El.Attribute("checkpointInterval") == null
                 ? null
                 : ParseAttrInt(El, "checkpointInterval", 0);
-            Ponding.WhiteBoxToolsPath = ParseAttrString(El, "whiteBoxToolsPath", Defaults.WhiteBoxToolsPath);
-            Ponding.WhiteBoxToolsWorkDirectory = ParseAttrString(El, "whiteBoxToolsWorkDirectory", Defaults.WhiteBoxToolsWorkDirectory);
             Ponding.WarnDepthFt = ParseAttrDouble(El, "warnDepthFt", Defaults.WarnDepthFt);
             Ponding.WarnVolumeBcy = ParseAttrDouble(El, "warnVolumeBcy", Defaults.WarnVolumeBcy);
             Ponding.DesignRainfallIn = ParseAttrDouble(El, "designRainfallIn", Defaults.DesignRainfallIn);

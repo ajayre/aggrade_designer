@@ -1,10 +1,11 @@
+using System.Text.Json.Serialization;
+
 namespace AgGradeDesigner.Core.Haul
 {
     /// <summary>
     /// Haul-planning parameters stored per project and seeded from user defaults for new projects.
-    /// Values follow the current <see cref="HaulBuilder.HaulBuilderOptions"/> surface.
-    /// Retired matcher switches (hop distance, load-fill percent, lane overlap, transport mode,
-    /// balance mode, flow-aligned strips, lane-axis heading, and optional grade return) are not stored.
+    /// A profile field left unset is filled from <see cref="PlanProfile"/> when the haul runs.
+    /// A value the user set, including zero, is explicit and the profile does not replace it.
     /// </summary>
     public sealed class HaulSettings
     {
@@ -29,6 +30,75 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>Millimetres per inch for blade-width default conversion.</summary>
         private const double MM_PER_INCH = 25.4;
 
+        /// <summary>
+        /// Preset that fills profile fields the user did not set.
+        /// Finish is the default and leaves those fields off.
+        /// </summary>
+        public HaulBuilder.PlanProfile PlanProfile { get; set; } = HaulBuilder.PlanProfile.Finish;
+
+        /// <summary>
+        /// Grade band in millimetres. Null means <see cref="PlanProfile"/> supplies it.
+        /// Zero, when set, uses the finish tolerance on field cells.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public double? GradeToleranceMm { get; set; }
+
+        /// <summary>
+        /// Publish floor as a fraction of the bowl. Null means the profile supplies it.
+        /// Zero, when set, publishes every haul.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public double? MinTripLoadPct { get; set; }
+
+        /// <summary>
+        /// Whether leftover scraper-depth cells are packed into hauls after the publish floor.
+        /// Null means the profile supplies it.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? ResidueSweep { get; set; }
+
+        /// <summary>
+        /// Most blade-up driving, in metres, between detached cut pieces on one haul.
+        /// Null means the profile supplies it. Zero, when set, is unlimited.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public double? MaxBladeUpTransitM { get; set; }
+
+        /// <summary>
+        /// Whether a shorter path may leave the field.
+        /// Null means the profile supplies it. Finish leaves this false unless the user sets it.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? AllowLeaveField { get; set; }
+
+        /// <summary>
+        /// Straight before the blade drops, in feet.
+        /// Null with <see cref="EntryLineupWasSet"/> false means the profile, or the equipment length on Finish.
+        /// Null with the flag true is an explicit blank, which is the equipment length and blocks the profile.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public double? EntryLineupFt { get; set; }
+
+        /// <summary>
+        /// True when the user set <see cref="EntryLineupFt"/>, including clearing it.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool EntryLineupWasSet { get; set; }
+
+        /// <summary>
+        /// Straight after the blade lifts, in feet.
+        /// Null with <see cref="ExitStraightWasSet"/> false means the profile, or the equipment length on Finish.
+        /// Zero draws no exit straight.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public double? ExitStraightFt { get; set; }
+
+        /// <summary>
+        /// True when the user set <see cref="ExitStraightFt"/>, including clearing it.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool ExitStraightWasSet { get; set; }
+
         /// <summary>Scraper capacity in loose cubic yards (<see cref="HaulBuilder.HaulBuilderOptions.ScraperCapacityLcy"/>).</summary>
         public double ScraperCapacityLcy { get; set; } = EngineDefaults.ScraperCapacityLcy;
 
@@ -44,54 +114,24 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>Maximum cut/fill depth per pass in millimetres.</summary>
         public double MaxDepthMm { get; set; } = EngineDefaults.MaxDepthMm;
 
-        /// <summary>Finishing tolerance in millimetres.</summary>
+        /// <summary>Finishing tolerance in millimetres. Road cells always use this.</summary>
         public double ToleranceMm { get; set; } = EngineDefaults.ToleranceMm;
 
         /// <summary>Equipment width in feet for obstacle buffering.</summary>
         public double EquipmentWidthFt { get; set; } = EngineDefaults.EquipmentWidthFt;
 
-        /// <summary>Tractor and scraper overall length in feet for straight lineup before and after cut and fill.</summary>
+        /// <summary>Tractor and scraper overall length in feet. An unset lineup uses this.</summary>
         public double EquipmentLengthFt { get; set; } = EngineDefaults.EquipmentLengthFt;
 
         /// <summary>
-        /// Minimum blade-down cut or fill run length in feet.
-        /// Zero means half of <see cref="EquipmentLengthFt"/>. Ignored when <see cref="EnableMinimumWorkLength"/> is false.
+        /// Shortest blade-down run, in feet.
+        /// Null is half of <see cref="EquipmentLengthFt"/>. Zero keeps every run.
         /// </summary>
-        public double MinimumWorkLengthFt { get; set; } = EngineDefaults.MinimumWorkLengthFt;
-
-        /// <summary>Whether a minimum blade-down run length is applied.</summary>
-        public bool EnableMinimumWorkLength { get; set; } = EngineDefaults.EnableMinimumWorkLength;
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public double? MinimumWorkLengthFt { get; set; }
 
         /// <summary>Field efficiency fraction in [0, 1].</summary>
         public double FieldEfficiency { get; set; } = EngineDefaults.FieldEfficiency;
-
-        /// <summary>Cut zone count for sequencing (<see cref="HaulBuilder.HaulBuilderOptions.ZoneCount"/>).</summary>
-        public int Zones { get; set; } = EngineDefaults.ZoneCount;
-
-        /// <summary>
-        /// Grade band in millimetres (<see cref="HaulBuilder.HaulBuilderOptions.GradeToleranceMm"/>).
-        /// Zero is off: a cell is scraper work under <see cref="ToleranceMm"/>.
-        /// </summary>
-        public double GradeToleranceMm { get; set; } = EngineDefaults.GradeToleranceMm;
-
-        /// <summary>
-        /// Publish floor as a fraction of the bowl (<see cref="HaulBuilder.HaulBuilderOptions.MinTripLoadPct"/>).
-        /// Zero is off: every haul is published.
-        /// </summary>
-        public double MinTripLoadPct { get; set; } = EngineDefaults.MinTripLoadPct;
-
-        /// <summary>
-        /// Whether leftover scraper-depth cells are packed into hauls after the publish floor.
-        /// Off leaves that soil as residue.
-        /// </summary>
-        public bool ResidueSweep { get; set; } = EngineDefaults.ResidueSweep;
-
-        /// <summary>
-        /// Most blade-up driving, in metres, between detached cut pieces on one haul
-        /// (<see cref="HaulBuilder.HaulBuilderOptions.MaxBladeUpTransitM"/>).
-        /// Zero is off.
-        /// </summary>
-        public double MaxBladeUpTransitM { get; set; } = EngineDefaults.MaxBladeUpTransitM;
 
         /// <summary>Loading/cut speed in miles per hour.</summary>
         public double LoadingSpeedMph { get; set; } = EngineDefaults.CutSpeedMph;
@@ -99,16 +139,16 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>Loaded travel speed in miles per hour.</summary>
         public double HaulSpeedMph { get; set; } = EngineDefaults.LoadedTravelSpeedMph;
 
-        /// <summary>Fill/dump speed in miles per hour.</summary>
+        /// <summary>Fill/dump speed in miles per hour. Also the grade-lane speed.</summary>
         public double DumpingSpeedMph { get; set; } = EngineDefaults.FillSpeedMph;
 
         /// <summary>Unloaded return speed in miles per hour.</summary>
         public double ReturnSpeedMph { get; set; } = EngineDefaults.UnloadedTravelSpeedMph;
 
-        /// <summary>Turn speed in miles per hour for route order and the production guidance planner.</summary>
+        /// <summary>Turn speed in miles per hour. Also the Dubins arc speed.</summary>
         public double TurnSpeedMph { get; set; } = EngineDefaults.TurnSpeedMph;
 
-        /// <summary>Grade-return speed in miles per hour for the production guidance planner.</summary>
+        /// <summary>Grade-return speed in miles per hour.</summary>
         public double GradeSpeedMph { get; set; } = EngineDefaults.GradeSpeedMph;
 
         /// <summary>Acceleration phase duration in seconds.</summary>
@@ -119,9 +159,6 @@ namespace AgGradeDesigner.Core.Haul
 
         /// <summary>Minimum tractor turning diameter in feet.</summary>
         public double TurningCircleFt { get; set; } = EngineDefaults.MinimumTurningDiameterFt;
-
-        /// <summary>Heading-change threshold treated as a turn, in degrees.</summary>
-        public double TurnThresholdDeg { get; set; } = EngineDefaults.WaypointTurnThresholdDeg;
 
         /// <summary>
         /// Full-load fuel rate in gallons per hour.
@@ -141,10 +178,7 @@ namespace AgGradeDesigner.Core.Haul
         /// </summary>
         public double? PricePerGallon { get; set; } = DEFAULT_DIESEL_PRICE_PER_GALLON;
 
-        /// <summary>Dubins trip-guidance rules.</summary>
-        public HaulGuidanceSettings Guidance { get; set; } = new HaulGuidanceSettings();
-
-        /// <summary>Expert optimizer tuning.</summary>
+        /// <summary>Expert optimizer tuning that is still a public option.</summary>
         public HaulOptimizationSettings Optimization { get; set; } = new HaulOptimizationSettings();
 
         /// <summary>Optional ponding audit and reorder settings.</summary>
@@ -169,6 +203,89 @@ namespace AgGradeDesigner.Core.Haul
         public double PivotMoveCost { get; set; } = EngineDefaults.PivotMoveCost;
 
         /// <summary>
+        /// Grade band the dialog shows. A set value wins. Otherwise the profile default is shown.
+        /// </summary>
+        /// <returns>Millimetres.</returns>
+        public double ShownGradeToleranceMm
+            (
+            )
+        {
+            return GradeToleranceMm ?? HaulProfileDefaults.GradeMm(PlanProfile);
+        }
+
+        /// <summary>
+        /// Publish floor the dialog shows.
+        /// </summary>
+        /// <returns>Fraction of the bowl.</returns>
+        public double ShownMinTripLoadPct
+            (
+            )
+        {
+            return MinTripLoadPct ?? HaulProfileDefaults.PublishFloor(PlanProfile);
+        }
+
+        /// <summary>
+        /// Residue sweep the dialog shows.
+        /// </summary>
+        /// <returns>True when leftover cells are packed.</returns>
+        public bool ShownResidueSweep
+            (
+            )
+        {
+            return ResidueSweep ?? HaulProfileDefaults.ResidueSweep(PlanProfile);
+        }
+
+        /// <summary>
+        /// Blade-up cap the dialog shows.
+        /// </summary>
+        /// <returns>Metres. Zero is unlimited.</returns>
+        public double ShownMaxBladeUpTransitM
+            (
+            )
+        {
+            return MaxBladeUpTransitM ?? HaulProfileDefaults.BLADE_UP_M;
+        }
+
+        /// <summary>
+        /// Leave-field choice the dialog shows.
+        /// </summary>
+        /// <returns>True when a shorter path may leave the field.</returns>
+        public bool ShownAllowLeaveField
+            (
+            )
+        {
+            return AllowLeaveField ?? HaulProfileDefaults.AllowLeaveField(PlanProfile);
+        }
+
+        /// <summary>
+        /// Entry straight the dialog shows. Null is a blank box, which means the equipment length.
+        /// </summary>
+        /// <returns>Feet, or null when the box is blank.</returns>
+        public double? ShownEntryLineupFt
+            (
+            )
+        {
+            if (EntryLineupWasSet)
+                return EntryLineupFt;
+
+            return HaulProfileDefaults.EntryFt(PlanProfile);
+        }
+
+        /// <summary>
+        /// Exit straight the dialog shows. Null is a blank box, which means the equipment length.
+        /// </summary>
+        /// <returns>Feet, or null when the box is blank.</returns>
+        public double? ShownExitStraightFt
+            (
+            )
+        {
+            if (ExitStraightWasSet)
+                return ExitStraightFt;
+
+            return HaulProfileDefaults.ExitFt(PlanProfile);
+        }
+
+        /// <summary>
         /// Creates a deep copy suitable for dialog session editing.
         /// </summary>
         /// <returns>Independent settings snapshot.</returns>
@@ -176,47 +293,9 @@ namespace AgGradeDesigner.Core.Haul
             (
             )
         {
-            return new HaulSettings
-            {
-                ScraperCapacityLcy = ScraperCapacityLcy,
-                SwellFactor = SwellFactor,
-                BladeWidthMm = BladeWidthMm,
-                GridSizeFt = GridSizeFt,
-                MaxDepthMm = MaxDepthMm,
-                ToleranceMm = ToleranceMm,
-                EquipmentWidthFt = EquipmentWidthFt,
-                EquipmentLengthFt = EquipmentLengthFt,
-                MinimumWorkLengthFt = MinimumWorkLengthFt,
-                EnableMinimumWorkLength = EnableMinimumWorkLength,
-                FieldEfficiency = FieldEfficiency,
-                Zones = Zones,
-                GradeToleranceMm = GradeToleranceMm,
-                MinTripLoadPct = MinTripLoadPct,
-                ResidueSweep = ResidueSweep,
-                MaxBladeUpTransitM = MaxBladeUpTransitM,
-                LoadingSpeedMph = LoadingSpeedMph,
-                HaulSpeedMph = HaulSpeedMph,
-                DumpingSpeedMph = DumpingSpeedMph,
-                ReturnSpeedMph = ReturnSpeedMph,
-                TurnSpeedMph = TurnSpeedMph,
-                GradeSpeedMph = GradeSpeedMph,
-                AccelTimeS = AccelTimeS,
-                DecelTimeS = DecelTimeS,
-                TurningCircleFt = TurningCircleFt,
-                TurnThresholdDeg = TurnThresholdDeg,
-                MaxFuelGalPerHour = MaxFuelGalPerHour,
-                MaxDrawbarHp = MaxDrawbarHp,
-                PricePerGallon = PricePerGallon,
-                Guidance = Guidance.Clone(),
-                Optimization = Optimization.Clone(),
-                Ponding = Ponding.Clone(),
-                Pivot = Pivot,
-                PivotLatitudeDeg = PivotLatitudeDeg,
-                PivotLongitudeDeg = PivotLongitudeDeg,
-                PivotWheelbaseFt = PivotWheelbaseFt,
-                PivotClearanceFt = PivotClearanceFt,
-                PivotMoveCost = PivotMoveCost
-            };
+            HaulSettings Copy = new HaulSettings();
+            Copy.CopyFrom(this);
+            return Copy;
         }
 
         /// <summary>
@@ -228,6 +307,16 @@ namespace AgGradeDesigner.Core.Haul
             HaulSettings Source
             )
         {
+            PlanProfile = Source.PlanProfile;
+            GradeToleranceMm = Source.GradeToleranceMm;
+            MinTripLoadPct = Source.MinTripLoadPct;
+            ResidueSweep = Source.ResidueSweep;
+            MaxBladeUpTransitM = Source.MaxBladeUpTransitM;
+            AllowLeaveField = Source.AllowLeaveField;
+            EntryLineupFt = Source.EntryLineupFt;
+            EntryLineupWasSet = Source.EntryLineupWasSet;
+            ExitStraightFt = Source.ExitStraightFt;
+            ExitStraightWasSet = Source.ExitStraightWasSet;
             ScraperCapacityLcy = Source.ScraperCapacityLcy;
             SwellFactor = Source.SwellFactor;
             BladeWidthMm = Source.BladeWidthMm;
@@ -237,13 +326,7 @@ namespace AgGradeDesigner.Core.Haul
             EquipmentWidthFt = Source.EquipmentWidthFt;
             EquipmentLengthFt = Source.EquipmentLengthFt;
             MinimumWorkLengthFt = Source.MinimumWorkLengthFt;
-            EnableMinimumWorkLength = Source.EnableMinimumWorkLength;
             FieldEfficiency = Source.FieldEfficiency;
-            Zones = Source.Zones;
-            GradeToleranceMm = Source.GradeToleranceMm;
-            MinTripLoadPct = Source.MinTripLoadPct;
-            ResidueSweep = Source.ResidueSweep;
-            MaxBladeUpTransitM = Source.MaxBladeUpTransitM;
             LoadingSpeedMph = Source.LoadingSpeedMph;
             HaulSpeedMph = Source.HaulSpeedMph;
             DumpingSpeedMph = Source.DumpingSpeedMph;
@@ -253,11 +336,9 @@ namespace AgGradeDesigner.Core.Haul
             AccelTimeS = Source.AccelTimeS;
             DecelTimeS = Source.DecelTimeS;
             TurningCircleFt = Source.TurningCircleFt;
-            TurnThresholdDeg = Source.TurnThresholdDeg;
             MaxFuelGalPerHour = Source.MaxFuelGalPerHour;
             MaxDrawbarHp = Source.MaxDrawbarHp;
             PricePerGallon = Source.PricePerGallon;
-            Guidance.CopyFrom(Source.Guidance);
             Optimization.CopyFrom(Source.Optimization);
             Ponding.CopyFrom(Source.Ponding);
             Pivot = Source.Pivot;
@@ -269,10 +350,11 @@ namespace AgGradeDesigner.Core.Haul
         }
 
         /// <summary>
-        /// Copies the equipment and pass-limit fields from another settings instance.
-        /// Travel, diesel price, guidance, and pivot values are left unchanged.
+        /// Copies the machine fields that live in the equipment settings editor.
+        /// Travel, profile, diesel price, and minimum work length are left unchanged.
+        /// Fuel rate and drawbar horsepower stay here because a change still marks the project modified.
         /// </summary>
-        /// <param name="Source">Settings whose equipment values are copied.</param>
+        /// <param name="Source">Settings whose machine values are copied.</param>
         public void CopyEquipmentFrom
             (
             HaulSettings Source
@@ -281,21 +363,18 @@ namespace AgGradeDesigner.Core.Haul
             ScraperCapacityLcy = Source.ScraperCapacityLcy;
             BladeWidthMm = Source.BladeWidthMm;
             MaxDepthMm = Source.MaxDepthMm;
-            ToleranceMm = Source.ToleranceMm;
             EquipmentWidthFt = Source.EquipmentWidthFt;
             EquipmentLengthFt = Source.EquipmentLengthFt;
-            MinimumWorkLengthFt = Source.MinimumWorkLengthFt;
-            EnableMinimumWorkLength = Source.EnableMinimumWorkLength;
             TurningCircleFt = Source.TurningCircleFt;
             MaxFuelGalPerHour = Source.MaxFuelGalPerHour;
             MaxDrawbarHp = Source.MaxDrawbarHp;
         }
 
         /// <summary>
-        /// True when the equipment and pass-limit fields match another settings instance.
+        /// True when the machine fields and the tractor fuel inputs match another settings instance.
         /// </summary>
         /// <param name="Other">Settings to compare.</param>
-        /// <returns>True when scraper, blade, depth, size, turning diameter, tractor fuel, and minimum work length match.</returns>
+        /// <returns>True when scraper, blade, depth, size, turning diameter, and tractor fuel match.</returns>
         public bool HasSameEquipment
             (
             HaulSettings Other
@@ -304,11 +383,8 @@ namespace AgGradeDesigner.Core.Haul
             return (ScraperCapacityLcy == Other.ScraperCapacityLcy) &&
                 (BladeWidthMm == Other.BladeWidthMm) &&
                 (MaxDepthMm == Other.MaxDepthMm) &&
-                (ToleranceMm == Other.ToleranceMm) &&
                 (EquipmentWidthFt == Other.EquipmentWidthFt) &&
                 (EquipmentLengthFt == Other.EquipmentLengthFt) &&
-                (MinimumWorkLengthFt == Other.MinimumWorkLengthFt) &&
-                (EnableMinimumWorkLength == Other.EnableMinimumWorkLength) &&
                 (TurningCircleFt == Other.TurningCircleFt) &&
                 (MaxFuelGalPerHour == Other.MaxFuelGalPerHour) &&
                 (MaxDrawbarHp == Other.MaxDrawbarHp);

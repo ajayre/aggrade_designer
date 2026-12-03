@@ -1,4 +1,5 @@
-using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Text;
 
 using AgGradeDesigner.Core;
 using AgGradeDesigner.Core.Haul;
@@ -13,51 +14,95 @@ using CommunityToolkit.Mvvm.Input;
 namespace AgGradeDesigner.ViewModels
 {
     /// <summary>
-    /// View model for the haul configuration dialog. Sections follow the current HaulBuilder option groups.
+    /// View model for the haul dialog. Groups, order, tooltips, and units come from the haul library catalogue.
+    /// Plan, Field, Machine, Optimization, Pivot, and Ponding are sidebar groups. One group is shown at a time.
+    /// A profile field shows the profile value until the user types one. The typed value wins.
     /// </summary>
     public sealed partial class HaulDialogViewModel : ViewModelBase
     {
-        /// <summary>Multiplier applied when converting a fraction in [0, 1] to a percent display.</summary>
-        private const double FRACTION_TO_PERCENT = 100.0;
+        /// <summary>Shortest entry the library accepts, in feet. One metre.</summary>
+        private const double MIN_ENTRY_FT = 3.28;
 
-        /// <summary>Millimetres per inch for design-rainfall display conversion.</summary>
+        /// <summary>Millimetres per inch. Design rainfall is stored in inches and shown as a depth.</summary>
         private const double MM_PER_INCH = 25.4;
 
         /// <summary>
-        /// Identifies a haul configuration dialog content section.
+        /// Catalogue names edited in this dialog. Anything else has another home or is not a Designer setting.
         /// </summary>
-        public enum HaulSectionKind
+        private static readonly HashSet<string> DialogNames = new HashSet<string>(StringComparer.Ordinal)
         {
-            /// <summary>Equipment values still round-trip with haul settings. The section itself is edited in Settings.</summary>
-            Equipment,
+            "PlanProfile",
+            "GradeToleranceMm",
+            "MinTripLoadPct",
+            "ResidueSweep",
+            "MaxBladeUpTransitM",
+            "AllowLeaveField",
+            "GridSizeFt",
+            "ToleranceMm",
+            "SwellFactor",
+            "CutSpeedMph",
+            "LoadedTravelSpeedMph",
+            "FillSpeedMph",
+            "UnloadedTravelSpeedMph",
+            "TurnSpeedMph",
+            "GradeSpeedMph",
+            "AccelerationTimeS",
+            "DecelerationTimeS",
+            "EntryLineupFt",
+            "ExitStraightFt",
+            "FieldEfficiency",
+            "MinimumWorkLengthFt",
+            "Optimization.RouteReorderWindow",
+            "Optimization.EnableEarlyFullStripBanding",
+            "Optimization.OptimizeRouteOrderByDistance",
+            "Optimization.ClusterModeLoadFraction",
+            "Optimization.PackingMinLoadPct",
+            "EnablePivot",
+            "PivotCenter",
+            "PivotWheelbaseFt",
+            "PivotClearanceFt",
+            "PivotMoveCost",
+            "Ponding.Optimize",
+            "Ponding.ObjectiveMode",
+            "Ponding.Audit",
+            "Ponding.NoImplicitAudit",
+            "Ponding.TargetSpillOutlets",
+            "Ponding.SpillToleranceFt",
+            "Ponding.Weight",
+            "Ponding.CheckpointInterval",
+            "Ponding.WarnDepthFt",
+            "Ponding.WarnVolumeBcy",
+            "Ponding.DesignRainfallIn",
+            "Ponding.FailOnWarn",
+            "Ponding.IncludeMap",
+            "Ponding.MapPixelsPerCell",
+            "Ponding.OutletSpecs",
+            "Ponding.OutletPolygonSpecs"
+        };
 
-            /// <summary>Field efficiency, swell, grid size, zone count, and finish-profile limits.</summary>
-            FieldOperation,
-
-            /// <summary>Loading, haul, and other travel speed parameters.</summary>
-            Travel,
-
-            /// <summary>Dubins trip-guidance rules.</summary>
-            Guidance,
-
-            /// <summary>Expert haul-selection and route-order tuning.</summary>
-            Optimization,
-
-            /// <summary>Optional ponding audit and reorder settings.</summary>
-            Ponding,
-
-            /// <summary>Center-pivot analysis parameters.</summary>
-            Pivot
-        }
+        /// <summary>Profile fields whose box follows the preset until the user sets them.</summary>
+        private static readonly HashSet<string> ProfileNames = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "GradeToleranceMm",
+            "MinTripLoadPct",
+            "ResidueSweep",
+            "MaxBladeUpTransitM",
+            "AllowLeaveField",
+            "EntryLineupFt",
+            "ExitStraightFt"
+        };
 
         /// <summary>Working copy of haul settings edited in the dialog session.</summary>
-        private HaulSettings _SessionHaulSettings = new HaulSettings();
+        private readonly HaulSettings _SessionHaulSettings;
 
-        /// <summary>Display unit system used for haul field labels and conversions.</summary>
-        private DisplayUnitSystem _DisplayUnitSystem;
+        /// <summary>Display unit system used for length, depth, and speed.</summary>
+        private readonly DisplayUnitSystem _DisplayUnitSystem;
 
         /// <summary>Active project used to validate pivot centre against the field boundary.</summary>
         private readonly ProjectDocument? _Project;
+
+        /// <summary>Rows keyed by catalogue name.</summary>
+        private readonly Dictionary<string, HaulSettingRowViewModel> _Rows = new Dictionary<string, HaulSettingRowViewModel>(StringComparer.Ordinal);
 
         /// <summary>
         /// Initializes haul bindings from the active project.
@@ -75,454 +120,21 @@ namespace AgGradeDesigner.ViewModels
             _DisplayUnitSystem = DisplayUnitSystem;
             _SessionHaulSettings = ProjectSettings.Clone();
             _Project = Project;
-
-            PondingObjectiveOptions = new ReadOnlyCollection<HaulSettingOptionViewModel>(
-            [
-                new HaulSettingOptionViewModel(
-                    HaulBuilder.PondingObjectiveMode.PeakVolume.ToString(),
-                    "Peak volume"),
-                new HaulSettingOptionViewModel(
-                    HaulBuilder.PondingObjectiveMode.AverageDepth.ToString(),
-                    "Average depth")
-            ]);
-
-            HaulSectionItemViewModel FieldOperationSection = new HaulSectionItemViewModel(this, HaulSectionKind.FieldOperation, "Field operation");
-            HaulSectionItemViewModel TravelSection = new HaulSectionItemViewModel(this, HaulSectionKind.Travel, "Travel");
-            HaulSectionItemViewModel GuidanceSection = new HaulSectionItemViewModel(this, HaulSectionKind.Guidance, "Guidance");
-            HaulSectionItemViewModel OptimizationSection = new HaulSectionItemViewModel(this, HaulSectionKind.Optimization, "Optimization");
-            HaulSectionItemViewModel PondingSection = new HaulSectionItemViewModel(this, HaulSectionKind.Ponding, "Ponding");
-            HaulSectionItemViewModel PivotSection = new HaulSectionItemViewModel(this, HaulSectionKind.Pivot, "Pivot");
-            Sections = new ReadOnlyCollection<HaulSectionItemViewModel>(
-            [
-                FieldOperationSection,
-                TravelSection,
-                GuidanceSection,
-                OptimizationSection,
-                PondingSection,
-                PivotSection
-            ]);
-            // Equipment is edited in the settings dialog. This dialog still keeps those values so OK does not wipe them.
-            SelectedSection = HaulSectionKind.FieldOperation;
-            FieldOperationSection.IsSelected = true;
-
-            ApplySessionToBindings();
+            Groups = BuildGroups();
+            if (Groups.Count > 0)
+                SelectGroup(Groups[0]);
+            FillAllRows();
+            foreach (HaulSettingRowViewModel Row in _Rows.Values)
+                Row.ClearEdited();
+            UpdatePivotRowEnabled();
         }
 
-        /// <summary>
-        /// Sidebar entries for choosing a haul settings section.
-        /// </summary>
-        public ReadOnlyCollection<HaulSectionItemViewModel> Sections { get; }
+        /// <summary>Sidebar groups, in catalogue order.</summary>
+        public IReadOnlyList<HaulSettingGroupViewModel> Groups { get; }
 
-        /// <summary>
-        /// Ponding objective choices shown in the ponding section combo box.
-        /// </summary>
-        public ReadOnlyCollection<HaulSettingOptionViewModel> PondingObjectiveOptions { get; }
-
-        /// <summary>
-        /// Currently displayed haul settings section.
-        /// </summary>
-        [ObservableProperty]
-        private HaulSectionKind _SelectedSection;
-
-        /// <summary>Whether the equipment section is currently displayed.</summary>
-        public bool IsEquipmentSectionSelected => SelectedSection == HaulSectionKind.Equipment;
-
-        /// <summary>Whether the field operation section is currently displayed.</summary>
-        public bool IsFieldOperationSectionSelected => SelectedSection == HaulSectionKind.FieldOperation;
-
-        /// <summary>Whether the travel section is currently displayed.</summary>
-        public bool IsTravelSectionSelected => SelectedSection == HaulSectionKind.Travel;
-
-        /// <summary>Whether the guidance section is currently displayed.</summary>
-        public bool IsGuidanceSectionSelected => SelectedSection == HaulSectionKind.Guidance;
-
-        /// <summary>Whether the optimization section is currently displayed.</summary>
-        public bool IsOptimizationSectionSelected => SelectedSection == HaulSectionKind.Optimization;
-
-        /// <summary>Whether the ponding section is currently displayed.</summary>
-        public bool IsPondingSectionSelected => SelectedSection == HaulSectionKind.Ponding;
-
-        /// <summary>Whether the pivot section is currently displayed.</summary>
-        public bool IsPivotSectionSelected => SelectedSection == HaulSectionKind.Pivot;
-
-        /// <summary>
-        /// Switches the visible haul settings section and updates sidebar selection.
-        /// </summary>
-        /// <param name="Kind">Section to display.</param>
-        internal void SelectSection
-            (
-            HaulSectionKind Kind
-            )
-        {
-            SelectedSection = Kind;
-            foreach (HaulSectionItemViewModel Section in Sections)
-                Section.IsSelected = Section.Kind == Kind;
-            OnPropertyChanged(nameof(IsEquipmentSectionSelected));
-            OnPropertyChanged(nameof(IsFieldOperationSectionSelected));
-            OnPropertyChanged(nameof(IsTravelSectionSelected));
-            OnPropertyChanged(nameof(IsGuidanceSectionSelected));
-            OnPropertyChanged(nameof(IsOptimizationSectionSelected));
-            OnPropertyChanged(nameof(IsPondingSectionSelected));
-            OnPropertyChanged(nameof(IsPivotSectionSelected));
-        }
-
-        /// <summary>Scraper capacity in display units.</summary>
-        [ObservableProperty]
-        private double _ScraperCapacityDisplay;
-
-        /// <summary>Blade width in display units.</summary>
-        [ObservableProperty]
-        private double _BladeWidthDisplay;
-
-        /// <summary>Haul grid cell size in display units.</summary>
-        [ObservableProperty]
-        private double _GridSizeDisplay;
-
-        /// <summary>Grade band in display depth units. Zero turns the band off.</summary>
-        [ObservableProperty]
-        private double _GradeBandDisplay;
-
-        /// <summary>Publish floor as a percent of the bowl. Zero publishes every haul.</summary>
-        [ObservableProperty]
-        private double _PublishFloorPercent;
-
-        /// <summary>Whether leftover scraper-depth cells are packed into hauls after the publish floor.</summary>
-        [ObservableProperty]
-        private bool _ResidueSweep;
-
-        /// <summary>Blade-up cap in display length units. Zero turns the cap off.</summary>
-        [ObservableProperty]
-        private double _BladeUpCapDisplay;
-
-        /// <summary>Max depth per pass in display units.</summary>
-        [ObservableProperty]
-        private double _MaxDepthDisplay;
-
-        /// <summary>Finishing tolerance in display units.</summary>
-        [ObservableProperty]
-        private double _ToleranceDisplay;
-
-        /// <summary>Equipment width in display units.</summary>
-        [ObservableProperty]
-        private double _EquipmentWidthDisplay;
-
-        /// <summary>Equipment length in display units.</summary>
-        [ObservableProperty]
-        private double _EquipmentLengthDisplay;
-
-        /// <summary>Whether a minimum blade-down run length is applied.</summary>
-        [ObservableProperty]
-        private bool _EnableMinimumWorkLength = true;
-
-        /// <summary>Minimum blade-down run length in display units. Zero means half the equipment length.</summary>
-        [ObservableProperty]
-        private double _MinimumWorkLengthDisplay;
-
-        /// <summary>Loading speed in display units.</summary>
-        [ObservableProperty]
-        private double _LoadingSpeedDisplay;
-
-        /// <summary>Haul speed in display units.</summary>
-        [ObservableProperty]
-        private double _HaulSpeedDisplay;
-
-        /// <summary>Dumping speed in display units.</summary>
-        [ObservableProperty]
-        private double _DumpingSpeedDisplay;
-
-        /// <summary>Return speed in display units.</summary>
-        [ObservableProperty]
-        private double _ReturnSpeedDisplay;
-
-        /// <summary>Turn speed in display units.</summary>
-        [ObservableProperty]
-        private double _TurnSpeedDisplay;
-
-        /// <summary>Grade/compact speed in display units.</summary>
-        [ObservableProperty]
-        private double _GradeSpeedDisplay;
-
-        /// <summary>Turning diameter in display units.</summary>
-        [ObservableProperty]
-        private double _TurningCircleDisplay;
-
-        /// <summary>Acceleration phase duration in seconds.</summary>
-        [ObservableProperty]
-        private double _AccelTimeS;
-
-        /// <summary>Deceleration phase duration in seconds.</summary>
-        [ObservableProperty]
-        private double _DecelTimeS;
-
-        /// <summary>Heading-change threshold treated as a turn, in degrees.</summary>
-        [ObservableProperty]
-        private double _TurnThresholdDeg;
-
-        /// <summary>Swell factor (unitless).</summary>
-        [ObservableProperty]
-        private double _SwellFactor;
-
-        /// <summary>Field efficiency in percent (0–100).</summary>
-        [ObservableProperty]
-        private double _FieldEfficiencyPercent;
-
-        /// <summary>Cut zone count for sequencing.</summary>
-        [ObservableProperty]
-        private int _Zones;
-
-        /// <summary>Gap, in turning radii, that is still a short joint.</summary>
-        [ObservableProperty]
-        private double _ShortJointRadii;
-
-        /// <summary>Connector tie band as a fraction of the shortest connector.</summary>
-        [ObservableProperty]
-        private double _ConnectorTieFraction;
-
-        /// <summary>Connector tie band in turning radii.</summary>
-        [ObservableProperty]
-        private double _ConnectorTieRadii;
-
-        /// <summary>Heading change, in degrees, below which a short joint may steer straight across.</summary>
-        [ObservableProperty]
-        private double _SteerHeadingDeg;
-
-        /// <summary>Cut lines, and spread lines, kept on one correcting trip.</summary>
-        [ObservableProperty]
-        private int _MaxCorrectingLines;
-
-        /// <summary>Connector length over productive length above which a correcting trip may merge.</summary>
-        [ObservableProperty]
-        private double _LeftoverRatio;
-
-        /// <summary>How close, in turning radii, a later route must pass to take a leftover.</summary>
-        [ObservableProperty]
-        private double _MergeRouteRadii;
-
-        /// <summary>End-fragment length, in turning radii, that is short enough to defer.</summary>
-        [ObservableProperty]
-        private double _EndFragmentSpanRadii;
-
-        /// <summary>Gap, in turning radii, past the next fragment that defers a short end.</summary>
-        [ObservableProperty]
-        private double _EndFragmentGapRadii;
-
-        /// <summary>Lane length, in turning radii, below which a cut or spread does not separate connectors.</summary>
-        [ObservableProperty]
-        private double _NearEmptyRadii;
-
-        /// <summary>Lane volume, as a fraction of the bowl, below which a cut or spread does not separate connectors.</summary>
-        [ObservableProperty]
-        private double _NearEmptyBowlFraction;
-
-        /// <summary>Dubins arc speed in display units.</summary>
-        [ObservableProperty]
-        private double _ArcSpeedDisplay;
-
-        /// <summary>Dubins grade-lane speed in display units.</summary>
-        [ObservableProperty]
-        private double _GradeLaneSpeedDisplay;
-
-        /// <summary>Whether a shorter connector may leave the field.</summary>
-        [ObservableProperty]
-        private bool _AllowLeaveField;
-
-        /// <summary>Whether capacity-flexible route consolidation runs.</summary>
-        [ObservableProperty]
-        private bool _EnableRouteConsolidation;
-
-        /// <summary>Maximum routes pooled in one consolidation transaction.</summary>
-        [ObservableProperty]
-        private int _RouteConsolidationGroupSize;
-
-        /// <summary>Maximum cycles removed by consolidation.</summary>
-        [ObservableProperty]
-        private int _RouteConsolidationMaximumCycles;
-
-        /// <summary>Equal-load fill-pair refinement rounds.</summary>
-        [ObservableProperty]
-        private int _PairRefinementRounds;
-
-        /// <summary>Whether the closed multi-route exchange runs.</summary>
-        [ObservableProperty]
-        private bool _EnableMultiRouteExchange;
-
-        /// <summary>Multi-route exchange rounds.</summary>
-        [ObservableProperty]
-        private int _MultiRouteExchangeRounds;
-
-        /// <summary>Maximum routes in one multi-route exchange.</summary>
-        [ObservableProperty]
-        private int _MultiRouteExchangeGroupSize;
-
-        /// <summary>Maximum committed multi-route exchanges.</summary>
-        [ObservableProperty]
-        private int _MultiRouteExchangeMaximumGroups;
-
-        /// <summary>Minimum compact-guidance improvement per exchange, in metres.</summary>
-        [ObservableProperty]
-        private double _MultiRouteExchangeMinimumImprovementM;
-
-        /// <summary>Whether field-wide fill-chain refinement runs.</summary>
-        [ObservableProperty]
-        private bool _EnableCycleChainOptimization;
-
-        /// <summary>Field-wide fill-chain rounds.</summary>
-        [ObservableProperty]
-        private int _CycleChainRounds;
-
-        /// <summary>Exact candidates checked per route.</summary>
-        [ObservableProperty]
-        private int _CycleChainCandidatesPerRoute;
-
-        /// <summary>Minimum production-objective saving per chain exchange, in seconds.</summary>
-        [ObservableProperty]
-        private double _CycleChainMinimumImprovementSeconds;
-
-        /// <summary>Route relocation search window. Zero disables relocation.</summary>
-        [ObservableProperty]
-        private int _RouteReorderWindow;
-
-        /// <summary>Whether routes are driven as strip bands before the field edge.</summary>
-        [ObservableProperty]
-        private bool _EnableEarlyFullStripBanding;
-
-        /// <summary>Whether the next load is chosen by metres rather than seconds.</summary>
-        [ObservableProperty]
-        private bool _OptimizeRouteOrderByDistance;
-
-        /// <summary>Upcoming trips priced against cluster and thin-cut plans. Zero keeps the flow ribbon.</summary>
-        [ObservableProperty]
-        private int _ClusterModeAverageWindow;
-
-        /// <summary>Share of a bowl that may leave the flow ribbon.</summary>
-        [ObservableProperty]
-        private double _ClusterModeLoadFraction;
-
-        /// <summary>Whether drainage-aware pass reordering runs.</summary>
-        [ObservableProperty]
-        private bool _PondingOptimize;
-
-        /// <summary>Selected ponding objective combo box entry.</summary>
-        [ObservableProperty]
-        private HaulSettingOptionViewModel? _SelectedPondingObjectiveOption;
-
-        /// <summary>Whether ponding metrics are collected without reordering.</summary>
-        [ObservableProperty]
-        private bool _PondingAudit;
-
-        /// <summary>Whether optimisation skips the implicit pre-audit pass.</summary>
-        [ObservableProperty]
-        private bool _PondingNoImplicitAudit;
-
-        /// <summary>Whether target-spill cells are marked as outlets.</summary>
+        /// <summary>Group whose settings are shown beside the sidebar.</summary>
         [ObservableProperty]
-        private bool _TargetSpillOutlets = true;
-
-        /// <summary>Target-spill outlet tolerance in display length units.</summary>
-        [ObservableProperty]
-        private double _SpillToleranceDisplay;
-
-        /// <summary>Seconds applied per unit of the selected ponding penalty.</summary>
-        [ObservableProperty]
-        private double _PondingWeight;
-
-        /// <summary>Maximum pass gap between checkpoints. Zero lets the engine choose.</summary>
-        [ObservableProperty]
-        private int _CheckpointInterval;
-
-        /// <summary>WhiteBoxTools executable or install directory.</summary>
-        [ObservableProperty]
-        private string _WhiteBoxToolsPath = string.Empty;
-
-        /// <summary>Scratch directory for external ponding rasters.</summary>
-        [ObservableProperty]
-        private string _WhiteBoxToolsWorkDirectory = string.Empty;
-
-        /// <summary>Warning threshold for maximum pond depth in display length units.</summary>
-        [ObservableProperty]
-        private double _WarnDepthDisplay;
-
-        /// <summary>Warning threshold for trapped volume in display volume units.</summary>
-        [ObservableProperty]
-        private double _WarnVolumeDisplay;
-
-        /// <summary>Design rainfall depth in inches or millimetres.</summary>
-        [ObservableProperty]
-        private double _DesignRainfallDisplay;
-
-        /// <summary>Whether a ponding warning fails the run.</summary>
-        [ObservableProperty]
-        private bool _FailOnWarn;
-
-        /// <summary>Whether a worst-checkpoint ponding map is requested.</summary>
-        [ObservableProperty]
-        private bool _IncludePondingMap = true;
-
-        /// <summary>Raster scale for the ponding map.</summary>
-        [ObservableProperty]
-        private int _MapPixelsPerCell;
-
-        /// <summary>Culvert outlet points, one <c>lat,lon</c> per line.</summary>
-        [ObservableProperty]
-        private string _OutletSpecsText = string.Empty;
-
-        /// <summary>Culvert outlet polygons, one <c>lat,lon;lat,lon;...</c> per line.</summary>
-        [ObservableProperty]
-        private string _OutletPolygonSpecsText = string.Empty;
-
-        /// <summary>Whether center-pivot analysis is enabled.</summary>
-        [ObservableProperty]
-        private bool _Pivot;
-
-        /// <summary>Pivot centre latitude in decimal degrees (WGS-84).</summary>
-        [ObservableProperty]
-        private double _PivotLatitudeDeg;
-
-        /// <summary>Pivot centre longitude in decimal degrees (WGS-84).</summary>
-        [ObservableProperty]
-        private double _PivotLongitudeDeg;
-
-        /// <summary>Pivot arm wheelbase in display units.</summary>
-        [ObservableProperty]
-        private double _PivotWheelbaseDisplay;
-
-        /// <summary>Extra pivot arm clearance per side in display units.</summary>
-        [ObservableProperty]
-        private double _PivotClearanceDisplay;
-
-        /// <summary>Pivot move cost after guidance conflicts have been minimized.</summary>
-        [ObservableProperty]
-        private double _PivotMoveCost;
-
-        /// <summary>Whether the minimum-work-length field can be edited.</summary>
-        public bool IsMinimumWorkLengthEnabled => EnableMinimumWorkLength;
-
-        /// <summary>Whether pivot location and arm fields can be edited.</summary>
-        public bool IsPivotSettingsEnabled => Pivot;
-
-        /// <summary>Unit suffix for scraper capacity labels.</summary>
-        public string CapacityUnitSuffix =>
-            _DisplayUnitSystem == DisplayUnitSystem.Metric ? "m³" : "LCY";
-
-        /// <summary>Unit suffix for bank-volume labels.</summary>
-        public string BankVolumeUnitSuffix =>
-            _DisplayUnitSystem == DisplayUnitSystem.Metric ? "m³" : "BCY";
-
-        /// <summary>Unit suffix for blade width labels.</summary>
-        public string BladeWidthUnitSuffix =>
-            _DisplayUnitSystem == DisplayUnitSystem.Metric ? "m" : "ft";
-
-        /// <summary>Unit suffix for depth labels.</summary>
-        public string DepthUnitSuffix =>
-            _DisplayUnitSystem == DisplayUnitSystem.Metric ? "mm" : "in";
-
-        /// <summary>Unit suffix for length labels.</summary>
-        public string LengthUnitSuffix =>
-            _DisplayUnitSystem == DisplayUnitSystem.Metric ? "m" : "ft";
-
-        /// <summary>Unit suffix for speed labels.</summary>
-        public string SpeedUnitSuffix =>
-            _DisplayUnitSystem == DisplayUnitSystem.Metric ? "km/h" : "mph";
+        private HaulSettingGroupViewModel? _SelectedGroup;
 
         /// <summary>Whether the user accepted the edited haul settings.</summary>
         [ObservableProperty]
@@ -535,6 +147,52 @@ namespace AgGradeDesigner.ViewModels
         /// <summary>Incremented to signal the view to close the dialog.</summary>
         [ObservableProperty]
         private int _CloseToken;
+
+        /// <summary>
+        /// Finds a row by its catalogue name.
+        /// </summary>
+        /// <param name="CatalogueName">Property path.</param>
+        /// <returns>The row.</returns>
+        public HaulSettingRowViewModel Row
+            (
+            string CatalogueName
+            )
+        {
+            return _Rows[CatalogueName];
+        }
+
+        /// <summary>
+        /// Shows one sidebar group and clears the highlight on the others.
+        /// </summary>
+        /// <param name="Group">Group to show.</param>
+        internal void SelectGroup
+            (
+            HaulSettingGroupViewModel Group
+            )
+        {
+            SelectedGroup = Group;
+            foreach (HaulSettingGroupViewModel Item in Groups)
+                Item.IsSelected = ReferenceEquals(Item, Group);
+        }
+
+        /// <summary>
+        /// Text dump of the group structure: heading and each row's catalogue name and tooltip.
+        /// </summary>
+        /// <returns>One group per block.</returns>
+        public string DescribeLayout
+            (
+            )
+        {
+            StringBuilder Text = new StringBuilder();
+            foreach (HaulSettingGroupViewModel Group in Groups)
+            {
+                Text.AppendLine(Group.Title);
+                foreach (HaulSettingRowViewModel Row in Group.Rows)
+                    Text.AppendLine("  " + Row.CatalogueName + " — " + Row.Description);
+            }
+
+            return Text.ToString();
+        }
 
         /// <summary>
         /// Returns accepted haul settings after successful validation.
@@ -555,7 +213,9 @@ namespace AgGradeDesigner.ViewModels
             (
             )
         {
-            CopyBindingsToSession();
+            if (!TryCommit())
+                return;
+
             Confirmed = true;
             RunHaulAfterClose = false;
             CloseToken++;
@@ -569,7 +229,9 @@ namespace AgGradeDesigner.ViewModels
             (
             )
         {
-            CopyBindingsToSession();
+            if (!TryCommit())
+                return;
+
             if (!HaulPivotOverlay.TryValidatePivotCenterForRun(
                     _SessionHaulSettings,
                     _Project,
@@ -597,288 +259,836 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
-        /// Updates minimum-work-length field availability when the rule is toggled.
+        /// Copies edited rows onto the session. An entry under 1 m or a negative exit stays in the dialog.
         /// </summary>
-        /// <param name="Value">New toggle value.</param>
-        partial void OnEnableMinimumWorkLengthChanged
+        /// <returns>True when the session is safe to keep.</returns>
+        private bool TryCommit
             (
-            bool Value
             )
         {
-            OnPropertyChanged(nameof(IsMinimumWorkLengthEnabled));
+            foreach (HaulSettingRowViewModel Row in _Rows.Values)
+            {
+                if (Row.Edited)
+                    ApplyRow(Row);
+            }
+
+            if (_SessionHaulSettings.EntryLineupWasSet
+                && _SessionHaulSettings.EntryLineupFt is double Entry
+                && Entry < MIN_ENTRY_FT)
+            {
+                _ = DialogService.ShowMessageAsync(
+                    "Haul settings",
+                    "Entry lineup must be at least 3.28 ft (1 m). Leave it blank to use the equipment length.");
+                return false;
+            }
+
+            if (_SessionHaulSettings.ExitStraightWasSet
+                && _SessionHaulSettings.ExitStraightFt is double Exit
+                && Exit < 0.0)
+            {
+                _ = DialogService.ShowMessageAsync(
+                    "Haul settings",
+                    "Exit straight must be zero or greater. Leave it blank to use the equipment length.");
+                return false;
+            }
+
+            return true;
         }
 
         /// <summary>
-        /// Updates pivot field availability when pivot analysis is toggled.
+        /// Builds the groups from the catalogue, skipping settings that are not edited here.
         /// </summary>
-        /// <param name="Value">New toggle value.</param>
-        partial void OnPivotChanged
+        /// <returns>Groups in catalogue order.</returns>
+        private IReadOnlyList<HaulSettingGroupViewModel> BuildGroups
             (
-            bool Value
             )
         {
-            OnPropertyChanged(nameof(IsPivotSettingsEnabled));
+            List<HaulSettingGroupViewModel> Groups = new List<HaulSettingGroupViewModel>();
+            HaulBuilder.SettingGroup? Current = null;
+            List<HaulSettingRowViewModel> Rows = new List<HaulSettingRowViewModel>();
+            foreach (HaulBuilder.SettingCatalogueEntry Entry in HaulBuilder.SettingCatalogue.Entries)
+            {
+                if (!DialogNames.Contains(Entry.Name))
+                    continue;
+
+                if (Current != Entry.Group)
+                {
+                    FlushGroup(Groups, Current, Rows);
+                    Current = Entry.Group;
+                    Rows = new List<HaulSettingRowViewModel>();
+                }
+
+                HaulSettingRowViewModel Row = CreateRow(Entry);
+                Row.UserEdited += OnRowEdited;
+                Rows.Add(Row);
+                _Rows.Add(Entry.Name, Row);
+            }
+
+            FlushGroup(Groups, Current, Rows);
+            return Groups;
         }
 
         /// <summary>
-        /// Copies persisted haul settings into dialog bindings.
+        /// Adds a finished group to the list.
         /// </summary>
-        private void ApplySessionToBindings
+        /// <param name="Groups">Groups built so far.</param>
+        /// <param name="Group">Group that just finished, or null before the first row.</param>
+        /// <param name="Rows">Rows in that group.</param>
+        private void FlushGroup
+            (
+            List<HaulSettingGroupViewModel> Groups,
+            HaulBuilder.SettingGroup? Group,
+            List<HaulSettingRowViewModel> Rows
+            )
+        {
+            if (Group is not HaulBuilder.SettingGroup Named || Rows.Count == 0)
+                return;
+
+            Groups.Add(new HaulSettingGroupViewModel(
+                this,
+                HaulCatalogueText.GroupTitle(Named),
+                Rows));
+        }
+
+        /// <summary>
+        /// Creates the control for one catalogue row.
+        /// </summary>
+        /// <param name="Entry">Catalogue row.</param>
+        /// <returns>The dialog row.</returns>
+        private HaulSettingRowViewModel CreateRow
+            (
+            HaulBuilder.SettingCatalogueEntry Entry
+            )
+        {
+            HaulSettingEditorKind Kind = KindFor(Entry.Name);
+            string Placeholder = Entry.Name switch
+            {
+                "EntryLineupFt" or "ExitStraightFt" => "Equipment length",
+                "MinimumWorkLengthFt" => "Half the equipment length",
+                _ => string.Empty
+            };
+            IReadOnlyList<HaulSettingOptionViewModel> Choices = ChoicesFor(Entry.Name);
+            return new HaulSettingRowViewModel(
+                Entry.Name,
+                HaulCatalogueText.Label(Entry),
+                DisplayUnit(Entry.Units),
+                Entry.Description,
+                Kind,
+                Placeholder,
+                Choices);
+        }
+
+        /// <summary>
+        /// Chooses the control from the catalogue name.
+        /// </summary>
+        /// <param name="Name">Catalogue property path.</param>
+        /// <returns>The editor kind.</returns>
+        private static HaulSettingEditorKind KindFor
+            (
+            string Name
+            )
+        {
+            return Name switch
+            {
+                "PlanProfile" or "Ponding.ObjectiveMode" => HaulSettingEditorKind.Choice,
+                "ResidueSweep" or "AllowLeaveField" or "EnablePivot"
+                    or "Optimization.EnableEarlyFullStripBanding"
+                    or "Optimization.OptimizeRouteOrderByDistance"
+                    or "Ponding.Optimize" or "Ponding.Audit" or "Ponding.NoImplicitAudit"
+                    or "Ponding.TargetSpillOutlets" or "Ponding.FailOnWarn" or "Ponding.IncludeMap"
+                    => HaulSettingEditorKind.Toggle,
+                "EntryLineupFt" or "ExitStraightFt" or "MinimumWorkLengthFt"
+                    => HaulSettingEditorKind.BlankNumber,
+                "Ponding.OutletSpecs" or "Ponding.OutletPolygonSpecs"
+                    => HaulSettingEditorKind.Multiline,
+                _ => HaulSettingEditorKind.Number
+            };
+        }
+
+        /// <summary>
+        /// Combo entries for a choice row.
+        /// </summary>
+        /// <param name="Name">Catalogue property path.</param>
+        /// <returns>Entries, or an empty list.</returns>
+        private static IReadOnlyList<HaulSettingOptionViewModel> ChoicesFor
+            (
+            string Name
+            )
+        {
+            if (Name == "PlanProfile")
+            {
+                return
+                [
+                    new HaulSettingOptionViewModel(HaulBuilder.PlanProfile.Finish.ToString(), "Finish"),
+                    new HaulSettingOptionViewModel(HaulBuilder.PlanProfile.Intermediate.ToString(), "Intermediate")
+                ];
+            }
+
+            if (Name == "Ponding.ObjectiveMode")
+            {
+                return
+                [
+                    new HaulSettingOptionViewModel(HaulBuilder.PondingObjectiveMode.PeakVolume.ToString(), "Peak volume"),
+                    new HaulSettingOptionViewModel(HaulBuilder.PondingObjectiveMode.AverageDepth.ToString(), "Average depth")
+                ];
+            }
+
+            return Array.Empty<HaulSettingOptionViewModel>();
+        }
+
+        /// <summary>
+        /// Unit word for the caption. Length, depth, and speed follow the user's display units.
+        /// </summary>
+        /// <param name="CatalogueUnits">Unit word from the catalogue.</param>
+        /// <returns>The unit to show. Empty when the catalogue has none.</returns>
+        private string DisplayUnit
+            (
+            string CatalogueUnits
+            )
+        {
+            bool Metric = _DisplayUnitSystem == DisplayUnitSystem.Metric;
+            if (CatalogueUnits is "ft" or "m")
+                return Metric ? "m" : "ft";
+            if (CatalogueUnits is "mm" or "in")
+                return Metric ? "mm" : "in";
+            if (CatalogueUnits == "mph")
+                return Metric ? "km/h" : "mph";
+            if (CatalogueUnits == "BCY")
+                return Metric ? "m³" : "BCY";
+            return CatalogueUnits;
+        }
+
+        /// <summary>
+        /// Fills every row from the session, including profile defaults for fields the user has not set.
+        /// </summary>
+        private void FillAllRows
             (
             )
         {
+            foreach (HaulSettingRowViewModel Row in _Rows.Values)
+                FillRow(Row);
+        }
+
+        /// <summary>
+        /// Reacts to a user edit. A new plan profile refreshes the fields the user has not set.
+        /// The pivot switch enables the rest of that group.
+        /// </summary>
+        /// <param name="Row">Row the user changed.</param>
+        private void OnRowEdited
+            (
+            HaulSettingRowViewModel Row
+            )
+        {
+            if (Row.CatalogueName == "PlanProfile" && Row.SelectedChoice != null
+                && Enum.TryParse(Row.SelectedChoice.Value, out HaulBuilder.PlanProfile Profile))
+            {
+                _SessionHaulSettings.PlanProfile = Profile;
+                RefreshUnsetProfileRows();
+            }
+
+            if (Row.CatalogueName == "EnablePivot")
+                UpdatePivotRowEnabled();
+        }
+
+        /// <summary>
+        /// Shows the new profile value in each profile field the user has not set.
+        /// </summary>
+        private void RefreshUnsetProfileRows
+            (
+            )
+        {
+            foreach (string Name in ProfileNames)
+            {
+                HaulSettingRowViewModel Row = _Rows[Name];
+                if (Row.Edited || IsExplicit(Name))
+                    continue;
+
+                FillRow(Row);
+                Row.ClearEdited();
+            }
+        }
+
+        /// <summary>
+        /// Enables the pivot detail rows only while pivot analysis is on.
+        /// </summary>
+        private void UpdatePivotRowEnabled
+            (
+            )
+        {
+            bool On = _Rows["EnablePivot"].Toggle;
+            foreach (string Name in new[] { "PivotCenter", "PivotWheelbaseFt", "PivotClearanceFt", "PivotMoveCost" })
+                _Rows[Name].IsEnabled = On;
+        }
+
+        /// <summary>
+        /// True when the user, or a loaded file, has set this profile field.
+        /// </summary>
+        /// <param name="Name">Catalogue property path.</param>
+        /// <returns>True when the profile must not replace the stored value.</returns>
+        private bool IsExplicit
+            (
+            string Name
+            )
+        {
+            HaulSettings Settings = _SessionHaulSettings;
+            return Name switch
+            {
+                "GradeToleranceMm" => Settings.GradeToleranceMm.HasValue,
+                "MinTripLoadPct" => Settings.MinTripLoadPct.HasValue,
+                "ResidueSweep" => Settings.ResidueSweep.HasValue,
+                "MaxBladeUpTransitM" => Settings.MaxBladeUpTransitM.HasValue,
+                "AllowLeaveField" => Settings.AllowLeaveField.HasValue,
+                "EntryLineupFt" => Settings.EntryLineupWasSet,
+                "ExitStraightFt" => Settings.ExitStraightWasSet,
+                _ => false
+            };
+        }
+
+        /// <summary>
+        /// Writes one row's display from the session.
+        /// </summary>
+        /// <param name="Row">Row to fill.</param>
+        private void FillRow
+            (
+            HaulSettingRowViewModel Row
+            )
+        {
+            HaulSettings Settings = _SessionHaulSettings;
+            HaulOptimizationSettings Optimization = Settings.Optimization;
+            HaulPondingSettings Ponding = Settings.Ponding;
             DisplayUnitSystem Units = _DisplayUnitSystem;
-            HaulSettings Session = _SessionHaulSettings;
-            HaulGuidanceSettings Guidance = Session.Guidance;
-            HaulOptimizationSettings Optimization = Session.Optimization;
-            HaulPondingSettings Ponding = Session.Ponding;
-
-            ScraperCapacityDisplay = HaulDisplayUnits.RoundForDisplay(
-                HaulDisplayUnits.ScraperCapacityToDisplay(Session.ScraperCapacityLcy, Units));
-            // intent: distance fields keep full allowed precision (5 dp imperial / metres, 0 dp mm)
-            BladeWidthDisplay = HaulDisplayUnits.BladeWidthToDisplay(Session.BladeWidthMm, Units);
-            GridSizeDisplay = HaulDisplayUnits.LengthToDisplay(Session.GridSizeFt, Units);
-            MaxDepthDisplay = HaulDisplayUnits.DepthToDisplay(Session.MaxDepthMm, Units);
-            ToleranceDisplay = HaulDisplayUnits.DepthToDisplay(Session.ToleranceMm, Units);
-            EquipmentWidthDisplay = HaulDisplayUnits.LengthToDisplay(Session.EquipmentWidthFt, Units);
-            EquipmentLengthDisplay = HaulDisplayUnits.LengthToDisplay(Session.EquipmentLengthFt, Units);
-            EnableMinimumWorkLength = Session.EnableMinimumWorkLength;
-            MinimumWorkLengthDisplay = HaulDisplayUnits.LengthToDisplay(Session.MinimumWorkLengthFt, Units);
-            LoadingSpeedDisplay = HaulDisplayUnits.RoundForDisplay(
-                HaulDisplayUnits.SpeedToDisplay(Session.LoadingSpeedMph, Units));
-            HaulSpeedDisplay = HaulDisplayUnits.RoundForDisplay(
-                HaulDisplayUnits.SpeedToDisplay(Session.HaulSpeedMph, Units));
-            DumpingSpeedDisplay = HaulDisplayUnits.RoundForDisplay(
-                HaulDisplayUnits.SpeedToDisplay(Session.DumpingSpeedMph, Units));
-            ReturnSpeedDisplay = HaulDisplayUnits.RoundForDisplay(
-                HaulDisplayUnits.SpeedToDisplay(Session.ReturnSpeedMph, Units));
-            TurnSpeedDisplay = HaulDisplayUnits.RoundForDisplay(
-                HaulDisplayUnits.SpeedToDisplay(Session.TurnSpeedMph, Units));
-            GradeSpeedDisplay = HaulDisplayUnits.RoundForDisplay(
-                HaulDisplayUnits.SpeedToDisplay(Session.GradeSpeedMph, Units));
-            TurningCircleDisplay = HaulDisplayUnits.LengthToDisplay(Session.TurningCircleFt, Units);
-            AccelTimeS = HaulDisplayUnits.RoundForDisplay(Session.AccelTimeS);
-            DecelTimeS = HaulDisplayUnits.RoundForDisplay(Session.DecelTimeS);
-            TurnThresholdDeg = HaulDisplayUnits.RoundForDisplay(Session.TurnThresholdDeg);
-            SwellFactor = HaulDisplayUnits.RoundForDisplay(Session.SwellFactor);
-            FieldEfficiencyPercent = HaulDisplayUnits.RoundForDisplay(Session.FieldEfficiency * FRACTION_TO_PERCENT);
-            Zones = Session.Zones;
-            GradeBandDisplay = HaulDisplayUnits.DepthToDisplay(Session.GradeToleranceMm, Units);
-            PublishFloorPercent = HaulDisplayUnits.RoundForDisplay(Session.MinTripLoadPct * FRACTION_TO_PERCENT);
-            ResidueSweep = Session.ResidueSweep;
-            BladeUpCapDisplay = HaulDisplayUnits.LengthToDisplay(MetresToFeet(Session.MaxBladeUpTransitM), Units);
-
-            ShortJointRadii = Guidance.ShortJointRadii;
-            ConnectorTieFraction = Guidance.ConnectorTieFraction;
-            ConnectorTieRadii = Guidance.ConnectorTieRadii;
-            SteerHeadingDeg = Guidance.SteerHeadingDeg;
-            MaxCorrectingLines = Guidance.MaxCorrectingLines;
-            LeftoverRatio = Guidance.LeftoverRatio;
-            MergeRouteRadii = Guidance.MergeRouteRadii;
-            EndFragmentSpanRadii = Guidance.EndFragmentSpanRadii;
-            EndFragmentGapRadii = Guidance.EndFragmentGapRadii;
-            NearEmptyRadii = Guidance.NearEmptyRadii;
-            NearEmptyBowlFraction = Guidance.NearEmptyBowlFraction;
-            ArcSpeedDisplay = HaulDisplayUnits.RoundForDisplay(
-                HaulDisplayUnits.SpeedToDisplay(Guidance.ArcSpeedMph, Units));
-            GradeLaneSpeedDisplay = HaulDisplayUnits.RoundForDisplay(
-                HaulDisplayUnits.SpeedToDisplay(Guidance.GradeLaneSpeedMph, Units));
-            AllowLeaveField = Guidance.AllowLeaveField;
-
-            EnableRouteConsolidation = Optimization.EnableRouteConsolidation;
-            RouteConsolidationGroupSize = Optimization.RouteConsolidationGroupSize;
-            RouteConsolidationMaximumCycles = Optimization.RouteConsolidationMaximumCycles;
-            PairRefinementRounds = Optimization.PairRefinementRounds;
-            EnableMultiRouteExchange = Optimization.EnableMultiRouteExchange;
-            MultiRouteExchangeRounds = Optimization.MultiRouteExchangeRounds;
-            MultiRouteExchangeGroupSize = Optimization.MultiRouteExchangeGroupSize;
-            MultiRouteExchangeMaximumGroups = Optimization.MultiRouteExchangeMaximumGroups;
-            MultiRouteExchangeMinimumImprovementM = Optimization.MultiRouteExchangeMinimumImprovementM;
-            EnableCycleChainOptimization = Optimization.EnableCycleChainOptimization;
-            CycleChainRounds = Optimization.CycleChainRounds;
-            CycleChainCandidatesPerRoute = Optimization.CycleChainCandidatesPerRoute;
-            CycleChainMinimumImprovementSeconds = Optimization.CycleChainMinimumImprovementSeconds;
-            RouteReorderWindow = Optimization.RouteReorderWindow;
-            EnableEarlyFullStripBanding = Optimization.EnableEarlyFullStripBanding;
-            OptimizeRouteOrderByDistance = Optimization.OptimizeRouteOrderByDistance;
-            ClusterModeAverageWindow = Optimization.ClusterModeAverageWindow;
-            ClusterModeLoadFraction = Optimization.ClusterModeLoadFraction;
-
-            PondingOptimize = Ponding.Optimize;
-            SelectedPondingObjectiveOption = FindOption(PondingObjectiveOptions, Ponding.ObjectiveMode.ToString())
-                ?? PondingObjectiveOptions[0];
-            PondingAudit = Ponding.Audit;
-            PondingNoImplicitAudit = Ponding.NoImplicitAudit;
-            TargetSpillOutlets = Ponding.TargetSpillOutlets;
-            SpillToleranceDisplay = HaulDisplayUnits.LengthToDisplay(Ponding.SpillToleranceFt, Units);
-            PondingWeight = Ponding.Weight;
-            CheckpointInterval = Ponding.CheckpointInterval ?? 0;
-            WhiteBoxToolsPath = Ponding.WhiteBoxToolsPath;
-            WhiteBoxToolsWorkDirectory = Ponding.WhiteBoxToolsWorkDirectory;
-            WarnDepthDisplay = HaulDisplayUnits.LengthToDisplay(Ponding.WarnDepthFt, Units);
-            WarnVolumeDisplay = HaulDisplayUnits.RoundForDisplay(
-                HaulDisplayUnits.ScraperCapacityToDisplay(Ponding.WarnVolumeBcy, Units));
-            DesignRainfallDisplay = HaulDisplayUnits.DepthToDisplay(Ponding.DesignRainfallIn * MM_PER_INCH, Units);
-            FailOnWarn = Ponding.FailOnWarn;
-            IncludePondingMap = Ponding.IncludeMap;
-            MapPixelsPerCell = Ponding.MapPixelsPerCell;
-            OutletSpecsText = string.Join(Environment.NewLine, Ponding.OutletSpecs);
-            OutletPolygonSpecsText = string.Join(Environment.NewLine, Ponding.OutletPolygonSpecs);
-
-            Pivot = Session.Pivot;
-            PivotLatitudeDeg = CoordinateFormat.RoundCoordinate(Session.PivotLatitudeDeg);
-            PivotLongitudeDeg = CoordinateFormat.RoundCoordinate(Session.PivotLongitudeDeg);
-            PivotWheelbaseDisplay = HaulDisplayUnits.LengthToDisplay(Session.PivotWheelbaseFt, Units);
-            PivotClearanceDisplay = HaulDisplayUnits.LengthToDisplay(Session.PivotClearanceFt, Units);
-            PivotMoveCost = HaulDisplayUnits.RoundForDisplay(Session.PivotMoveCost);
+            switch (Row.CatalogueName)
+            {
+                case "PlanProfile":
+                    Row.SetChoiceQuiet(FindChoice(Row, Settings.PlanProfile.ToString()));
+                    break;
+                case "GradeToleranceMm":
+                    Row.SetTextQuiet(FormatDepth(Settings.ShownGradeToleranceMm()));
+                    break;
+                case "MinTripLoadPct":
+                    Row.SetTextQuiet(FormatPlain(Settings.ShownMinTripLoadPct()));
+                    break;
+                case "ResidueSweep":
+                    Row.SetToggleQuiet(Settings.ShownResidueSweep());
+                    break;
+                case "MaxBladeUpTransitM":
+                    Row.SetTextQuiet(FormatLength(MetresToFeet(Settings.ShownMaxBladeUpTransitM())));
+                    break;
+                case "AllowLeaveField":
+                    Row.SetToggleQuiet(Settings.ShownAllowLeaveField());
+                    break;
+                case "GridSizeFt":
+                    Row.SetTextQuiet(FormatLength(Settings.GridSizeFt));
+                    break;
+                case "ToleranceMm":
+                    Row.SetTextQuiet(FormatDepth(Settings.ToleranceMm));
+                    break;
+                case "SwellFactor":
+                    Row.SetTextQuiet(FormatPlain(Settings.SwellFactor));
+                    break;
+                case "CutSpeedMph":
+                    Row.SetTextQuiet(FormatSpeed(Settings.LoadingSpeedMph));
+                    break;
+                case "LoadedTravelSpeedMph":
+                    Row.SetTextQuiet(FormatSpeed(Settings.HaulSpeedMph));
+                    break;
+                case "FillSpeedMph":
+                    Row.SetTextQuiet(FormatSpeed(Settings.DumpingSpeedMph));
+                    break;
+                case "UnloadedTravelSpeedMph":
+                    Row.SetTextQuiet(FormatSpeed(Settings.ReturnSpeedMph));
+                    break;
+                case "TurnSpeedMph":
+                    Row.SetTextQuiet(FormatSpeed(Settings.TurnSpeedMph));
+                    break;
+                case "GradeSpeedMph":
+                    Row.SetTextQuiet(FormatSpeed(Settings.GradeSpeedMph));
+                    break;
+                case "AccelerationTimeS":
+                    Row.SetTextQuiet(FormatPlain(Settings.AccelTimeS));
+                    break;
+                case "DecelerationTimeS":
+                    Row.SetTextQuiet(FormatPlain(Settings.DecelTimeS));
+                    break;
+                case "EntryLineupFt":
+                    Row.SetTextQuiet(FormatOptionalLength(Settings.ShownEntryLineupFt()));
+                    break;
+                case "ExitStraightFt":
+                    Row.SetTextQuiet(FormatOptionalLength(Settings.ShownExitStraightFt()));
+                    break;
+                case "FieldEfficiency":
+                    Row.SetTextQuiet(FormatPlain(Settings.FieldEfficiency));
+                    break;
+                case "MinimumWorkLengthFt":
+                    Row.SetTextQuiet(FormatOptionalLength(Settings.MinimumWorkLengthFt));
+                    break;
+                case "Optimization.RouteReorderWindow":
+                    Row.SetTextQuiet(Optimization.RouteReorderWindow.ToString(CultureInfo.InvariantCulture));
+                    break;
+                case "Optimization.EnableEarlyFullStripBanding":
+                    Row.SetToggleQuiet(Optimization.EnableEarlyFullStripBanding);
+                    break;
+                case "Optimization.OptimizeRouteOrderByDistance":
+                    Row.SetToggleQuiet(Optimization.OptimizeRouteOrderByDistance);
+                    break;
+                case "Optimization.ClusterModeLoadFraction":
+                    Row.SetTextQuiet(FormatPlain(Optimization.ClusterModeLoadFraction));
+                    break;
+                case "Optimization.PackingMinLoadPct":
+                    Row.SetTextQuiet(FormatPlain(Optimization.PackingMinLoadPct));
+                    break;
+                case "EnablePivot":
+                    Row.SetToggleQuiet(Settings.Pivot);
+                    break;
+                case "PivotCenter":
+                    Row.SetTextQuiet(FormatLatLon(Settings.PivotLatitudeDeg, Settings.PivotLongitudeDeg));
+                    break;
+                case "PivotWheelbaseFt":
+                    Row.SetTextQuiet(FormatLength(Settings.PivotWheelbaseFt));
+                    break;
+                case "PivotClearanceFt":
+                    Row.SetTextQuiet(FormatLength(Settings.PivotClearanceFt));
+                    break;
+                case "PivotMoveCost":
+                    Row.SetTextQuiet(FormatPlain(Settings.PivotMoveCost));
+                    break;
+                case "Ponding.Optimize":
+                    Row.SetToggleQuiet(Ponding.Optimize);
+                    break;
+                case "Ponding.ObjectiveMode":
+                    Row.SetChoiceQuiet(FindChoice(Row, Ponding.ObjectiveMode.ToString()));
+                    break;
+                case "Ponding.Audit":
+                    Row.SetToggleQuiet(Ponding.Audit);
+                    break;
+                case "Ponding.NoImplicitAudit":
+                    Row.SetToggleQuiet(Ponding.NoImplicitAudit);
+                    break;
+                case "Ponding.TargetSpillOutlets":
+                    Row.SetToggleQuiet(Ponding.TargetSpillOutlets);
+                    break;
+                case "Ponding.SpillToleranceFt":
+                    Row.SetTextQuiet(FormatLength(Ponding.SpillToleranceFt));
+                    break;
+                case "Ponding.Weight":
+                    Row.SetTextQuiet(FormatPlain(Ponding.Weight));
+                    break;
+                case "Ponding.CheckpointInterval":
+                    Row.SetTextQuiet((Ponding.CheckpointInterval ?? 0).ToString(CultureInfo.InvariantCulture));
+                    break;
+                case "Ponding.WarnDepthFt":
+                    Row.SetTextQuiet(FormatLength(Ponding.WarnDepthFt));
+                    break;
+                case "Ponding.WarnVolumeBcy":
+                    Row.SetTextQuiet(FormatPlain(HaulDisplayUnits.ScraperCapacityToDisplay(Ponding.WarnVolumeBcy, Units)));
+                    break;
+                case "Ponding.DesignRainfallIn":
+                    Row.SetTextQuiet(FormatDepth(Ponding.DesignRainfallIn * MM_PER_INCH));
+                    break;
+                case "Ponding.FailOnWarn":
+                    Row.SetToggleQuiet(Ponding.FailOnWarn);
+                    break;
+                case "Ponding.IncludeMap":
+                    Row.SetToggleQuiet(Ponding.IncludeMap);
+                    break;
+                case "Ponding.MapPixelsPerCell":
+                    Row.SetTextQuiet(Ponding.MapPixelsPerCell.ToString(CultureInfo.InvariantCulture));
+                    break;
+                case "Ponding.OutletSpecs":
+                    Row.SetTextQuiet(string.Join(Environment.NewLine, Ponding.OutletSpecs));
+                    break;
+                case "Ponding.OutletPolygonSpecs":
+                    Row.SetTextQuiet(string.Join(Environment.NewLine, Ponding.OutletPolygonSpecs));
+                    break;
+            }
         }
 
         /// <summary>
-        /// Copies dialog bindings into the session haul settings snapshot.
+        /// Copies one edited row onto the session. A blank lineup or minimum-work box stores null.
+        /// A number that does not parse leaves the stored value alone.
         /// </summary>
-        private void CopyBindingsToSession
+        /// <param name="Row">Row the user changed.</param>
+        private void ApplyRow
             (
+            HaulSettingRowViewModel Row
             )
         {
+            HaulSettings Settings = _SessionHaulSettings;
+            HaulOptimizationSettings Optimization = Settings.Optimization;
+            HaulPondingSettings Ponding = Settings.Ponding;
             DisplayUnitSystem Units = _DisplayUnitSystem;
-            HaulSettings Session = _SessionHaulSettings;
-            HaulGuidanceSettings Guidance = Session.Guidance;
-            HaulOptimizationSettings Optimization = Session.Optimization;
-            HaulPondingSettings Ponding = Session.Ponding;
-
-            Session.ScraperCapacityLcy = HaulDisplayUnits.ScraperCapacityLcyFromDisplay(ScraperCapacityDisplay, Units);
-            Session.BladeWidthMm = HaulDisplayUnits.BladeWidthMmFromDisplay(BladeWidthDisplay, Units);
-            Session.GridSizeFt = HaulDisplayUnits.LengthFtFromDisplay(GridSizeDisplay, Units);
-            Session.MaxDepthMm = HaulDisplayUnits.DepthMmFromDisplay(MaxDepthDisplay, Units);
-            Session.ToleranceMm = HaulDisplayUnits.DepthMmFromDisplay(ToleranceDisplay, Units);
-            Session.EquipmentWidthFt = HaulDisplayUnits.LengthFtFromDisplay(EquipmentWidthDisplay, Units);
-            Session.EquipmentLengthFt = HaulDisplayUnits.LengthFtFromDisplay(EquipmentLengthDisplay, Units);
-            Session.EnableMinimumWorkLength = EnableMinimumWorkLength;
-            Session.MinimumWorkLengthFt = HaulDisplayUnits.LengthFtFromDisplay(MinimumWorkLengthDisplay, Units);
-            Session.LoadingSpeedMph = HaulDisplayUnits.SpeedMphFromDisplay(LoadingSpeedDisplay, Units);
-            Session.HaulSpeedMph = HaulDisplayUnits.SpeedMphFromDisplay(HaulSpeedDisplay, Units);
-            Session.DumpingSpeedMph = HaulDisplayUnits.SpeedMphFromDisplay(DumpingSpeedDisplay, Units);
-            Session.ReturnSpeedMph = HaulDisplayUnits.SpeedMphFromDisplay(ReturnSpeedDisplay, Units);
-            Session.TurnSpeedMph = HaulDisplayUnits.SpeedMphFromDisplay(TurnSpeedDisplay, Units);
-            Session.GradeSpeedMph = HaulDisplayUnits.SpeedMphFromDisplay(GradeSpeedDisplay, Units);
-            Session.TurningCircleFt = HaulDisplayUnits.LengthFtFromDisplay(TurningCircleDisplay, Units);
-            Session.AccelTimeS = AccelTimeS;
-            Session.DecelTimeS = DecelTimeS;
-            Session.TurnThresholdDeg = TurnThresholdDeg;
-            Session.SwellFactor = SwellFactor;
-            Session.FieldEfficiency = FieldEfficiencyPercent / FRACTION_TO_PERCENT;
-            Session.Zones = Math.Max(0, Zones);
-            // intent: zero is off, and a negative entry would not mean off
-            Session.GradeToleranceMm = Math.Max(0.0, HaulDisplayUnits.DepthMmFromDisplay(GradeBandDisplay, Units));
-            Session.MinTripLoadPct = Math.Max(0.0, PublishFloorPercent / FRACTION_TO_PERCENT);
-            Session.ResidueSweep = ResidueSweep;
-            Session.MaxBladeUpTransitM = Math.Max(0.0, FeetToMetres(HaulDisplayUnits.LengthFtFromDisplay(BladeUpCapDisplay, Units)));
-
-            Guidance.ShortJointRadii = ShortJointRadii;
-            Guidance.ConnectorTieFraction = ConnectorTieFraction;
-            Guidance.ConnectorTieRadii = ConnectorTieRadii;
-            Guidance.SteerHeadingDeg = SteerHeadingDeg;
-            Guidance.MaxCorrectingLines = Math.Max(1, MaxCorrectingLines);
-            Guidance.LeftoverRatio = LeftoverRatio;
-            Guidance.MergeRouteRadii = MergeRouteRadii;
-            Guidance.EndFragmentSpanRadii = EndFragmentSpanRadii;
-            Guidance.EndFragmentGapRadii = EndFragmentGapRadii;
-            Guidance.NearEmptyRadii = NearEmptyRadii;
-            Guidance.NearEmptyBowlFraction = NearEmptyBowlFraction;
-            Guidance.ArcSpeedMph = HaulDisplayUnits.SpeedMphFromDisplay(ArcSpeedDisplay, Units);
-            Guidance.GradeLaneSpeedMph = HaulDisplayUnits.SpeedMphFromDisplay(GradeLaneSpeedDisplay, Units);
-            Guidance.AllowLeaveField = AllowLeaveField;
-
-            Optimization.EnableRouteConsolidation = EnableRouteConsolidation;
-            Optimization.RouteConsolidationGroupSize = Math.Max(1, RouteConsolidationGroupSize);
-            Optimization.RouteConsolidationMaximumCycles = Math.Max(0, RouteConsolidationMaximumCycles);
-            Optimization.PairRefinementRounds = Math.Max(0, PairRefinementRounds);
-            Optimization.EnableMultiRouteExchange = EnableMultiRouteExchange;
-            Optimization.MultiRouteExchangeRounds = Math.Max(0, MultiRouteExchangeRounds);
-            Optimization.MultiRouteExchangeGroupSize = Math.Max(1, MultiRouteExchangeGroupSize);
-            Optimization.MultiRouteExchangeMaximumGroups = Math.Max(0, MultiRouteExchangeMaximumGroups);
-            Optimization.MultiRouteExchangeMinimumImprovementM = MultiRouteExchangeMinimumImprovementM;
-            Optimization.EnableCycleChainOptimization = EnableCycleChainOptimization;
-            Optimization.CycleChainRounds = Math.Max(0, CycleChainRounds);
-            Optimization.CycleChainCandidatesPerRoute = Math.Max(0, CycleChainCandidatesPerRoute);
-            Optimization.CycleChainMinimumImprovementSeconds = CycleChainMinimumImprovementSeconds;
-            Optimization.RouteReorderWindow = Math.Max(0, RouteReorderWindow);
-            Optimization.EnableEarlyFullStripBanding = EnableEarlyFullStripBanding;
-            Optimization.OptimizeRouteOrderByDistance = OptimizeRouteOrderByDistance;
-            Optimization.ClusterModeAverageWindow = Math.Max(0, ClusterModeAverageWindow);
-            Optimization.ClusterModeLoadFraction = ClusterModeLoadFraction;
-
-            Ponding.Optimize = PondingOptimize;
-            Ponding.ObjectiveMode = ParsePondingObjective(SelectedPondingObjectiveOption);
-            Ponding.Audit = PondingAudit;
-            Ponding.NoImplicitAudit = PondingNoImplicitAudit;
-            Ponding.TargetSpillOutlets = TargetSpillOutlets;
-            Ponding.SpillToleranceFt = HaulDisplayUnits.LengthFtFromDisplay(SpillToleranceDisplay, Units);
-            Ponding.Weight = PondingWeight;
-            // intent: zero is the dialog's "let the engine choose" sentinel
-            Ponding.CheckpointInterval = CheckpointInterval > 0 ? CheckpointInterval : null;
-            Ponding.WhiteBoxToolsPath = WhiteBoxToolsPath?.Trim() ?? string.Empty;
-            Ponding.WhiteBoxToolsWorkDirectory = WhiteBoxToolsWorkDirectory?.Trim() ?? string.Empty;
-            Ponding.WarnDepthFt = HaulDisplayUnits.LengthFtFromDisplay(WarnDepthDisplay, Units);
-            Ponding.WarnVolumeBcy = HaulDisplayUnits.ScraperCapacityLcyFromDisplay(WarnVolumeDisplay, Units);
-            Ponding.DesignRainfallIn = HaulDisplayUnits.DepthMmFromDisplay(DesignRainfallDisplay, Units) / MM_PER_INCH;
-            Ponding.FailOnWarn = FailOnWarn;
-            Ponding.IncludeMap = IncludePondingMap;
-            Ponding.MapPixelsPerCell = Math.Max(1, MapPixelsPerCell);
-            Ponding.OutletSpecs = SplitSpecLines(OutletSpecsText);
-            Ponding.OutletPolygonSpecs = SplitSpecLines(OutletPolygonSpecsText);
-
-            Session.Pivot = Pivot;
-            Session.PivotLatitudeDeg = CoordinateFormat.RoundCoordinate(PivotLatitudeDeg);
-            Session.PivotLongitudeDeg = CoordinateFormat.RoundCoordinate(PivotLongitudeDeg);
-            Session.PivotWheelbaseFt = HaulDisplayUnits.LengthFtFromDisplay(PivotWheelbaseDisplay, Units);
-            Session.PivotClearanceFt = HaulDisplayUnits.LengthFtFromDisplay(PivotClearanceDisplay, Units);
-            Session.PivotMoveCost = PivotMoveCost;
+            switch (Row.CatalogueName)
+            {
+                case "PlanProfile":
+                    if (Row.SelectedChoice != null && Enum.TryParse(Row.SelectedChoice.Value, out HaulBuilder.PlanProfile Profile))
+                        Settings.PlanProfile = Profile;
+                    break;
+                case "GradeToleranceMm":
+                    if (TryParse(Row.Text, out double Grade))
+                        Settings.GradeToleranceMm = DepthMm(Grade);
+                    break;
+                case "MinTripLoadPct":
+                    if (TryParse(Row.Text, out double Floor))
+                        Settings.MinTripLoadPct = Floor;
+                    break;
+                case "ResidueSweep":
+                    Settings.ResidueSweep = Row.Toggle;
+                    break;
+                case "MaxBladeUpTransitM":
+                    if (TryParse(Row.Text, out double Blade))
+                        Settings.MaxBladeUpTransitM = FeetToMetres(HaulDisplayUnits.LengthFtFromDisplay(Blade, Units));
+                    break;
+                case "AllowLeaveField":
+                    Settings.AllowLeaveField = Row.Toggle;
+                    break;
+                case "GridSizeFt":
+                    if (TryParse(Row.Text, out double Grid))
+                        Settings.GridSizeFt = HaulDisplayUnits.LengthFtFromDisplay(Grid, Units);
+                    break;
+                case "ToleranceMm":
+                    if (TryParse(Row.Text, out double Tolerance))
+                        Settings.ToleranceMm = DepthMm(Tolerance);
+                    break;
+                case "SwellFactor":
+                    if (TryParse(Row.Text, out double Swell))
+                        Settings.SwellFactor = Swell;
+                    break;
+                case "CutSpeedMph":
+                    if (TryParse(Row.Text, out double Cut))
+                        Settings.LoadingSpeedMph = HaulDisplayUnits.SpeedMphFromDisplay(Cut, Units);
+                    break;
+                case "LoadedTravelSpeedMph":
+                    if (TryParse(Row.Text, out double Haul))
+                        Settings.HaulSpeedMph = HaulDisplayUnits.SpeedMphFromDisplay(Haul, Units);
+                    break;
+                case "FillSpeedMph":
+                    if (TryParse(Row.Text, out double Fill))
+                        Settings.DumpingSpeedMph = HaulDisplayUnits.SpeedMphFromDisplay(Fill, Units);
+                    break;
+                case "UnloadedTravelSpeedMph":
+                    if (TryParse(Row.Text, out double Return))
+                        Settings.ReturnSpeedMph = HaulDisplayUnits.SpeedMphFromDisplay(Return, Units);
+                    break;
+                case "TurnSpeedMph":
+                    if (TryParse(Row.Text, out double Turn))
+                        Settings.TurnSpeedMph = HaulDisplayUnits.SpeedMphFromDisplay(Turn, Units);
+                    break;
+                case "GradeSpeedMph":
+                    if (TryParse(Row.Text, out double GradeSpeed))
+                        Settings.GradeSpeedMph = HaulDisplayUnits.SpeedMphFromDisplay(GradeSpeed, Units);
+                    break;
+                case "AccelerationTimeS":
+                    if (TryParse(Row.Text, out double Accel))
+                        Settings.AccelTimeS = Accel;
+                    break;
+                case "DecelerationTimeS":
+                    if (TryParse(Row.Text, out double Decel))
+                        Settings.DecelTimeS = Decel;
+                    break;
+                case "EntryLineupFt":
+                    Settings.EntryLineupWasSet = true;
+                    Settings.EntryLineupFt = ParseOptionalLength(Row.Text);
+                    break;
+                case "ExitStraightFt":
+                    Settings.ExitStraightWasSet = true;
+                    Settings.ExitStraightFt = ParseOptionalLength(Row.Text);
+                    break;
+                case "FieldEfficiency":
+                    if (TryParse(Row.Text, out double Efficiency))
+                        Settings.FieldEfficiency = Efficiency;
+                    break;
+                case "MinimumWorkLengthFt":
+                    Settings.MinimumWorkLengthFt = ParseOptionalLength(Row.Text);
+                    break;
+                case "Optimization.RouteReorderWindow":
+                    if (int.TryParse(Row.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int Window))
+                        Optimization.RouteReorderWindow = Math.Max(0, Window);
+                    break;
+                case "Optimization.EnableEarlyFullStripBanding":
+                    Optimization.EnableEarlyFullStripBanding = Row.Toggle;
+                    break;
+                case "Optimization.OptimizeRouteOrderByDistance":
+                    Optimization.OptimizeRouteOrderByDistance = Row.Toggle;
+                    break;
+                case "Optimization.ClusterModeLoadFraction":
+                    if (TryParse(Row.Text, out double Cluster))
+                        Optimization.ClusterModeLoadFraction = Cluster;
+                    break;
+                case "Optimization.PackingMinLoadPct":
+                    if (TryParse(Row.Text, out double Packing))
+                        Optimization.PackingMinLoadPct = Packing;
+                    break;
+                case "EnablePivot":
+                    Settings.Pivot = Row.Toggle;
+                    break;
+                case "PivotCenter":
+                    if (TryParseLatLon(Row.Text, out double Latitude, out double Longitude))
+                    {
+                        Settings.PivotLatitudeDeg = CoordinateFormat.RoundCoordinate(Latitude);
+                        Settings.PivotLongitudeDeg = CoordinateFormat.RoundCoordinate(Longitude);
+                    }
+                    break;
+                case "PivotWheelbaseFt":
+                    if (TryParse(Row.Text, out double Wheelbase))
+                        Settings.PivotWheelbaseFt = HaulDisplayUnits.LengthFtFromDisplay(Wheelbase, Units);
+                    break;
+                case "PivotClearanceFt":
+                    if (TryParse(Row.Text, out double Clearance))
+                        Settings.PivotClearanceFt = HaulDisplayUnits.LengthFtFromDisplay(Clearance, Units);
+                    break;
+                case "PivotMoveCost":
+                    if (TryParse(Row.Text, out double Cost))
+                        Settings.PivotMoveCost = Cost;
+                    break;
+                case "Ponding.Optimize":
+                    Ponding.Optimize = Row.Toggle;
+                    break;
+                case "Ponding.ObjectiveMode":
+                    if (Row.SelectedChoice != null
+                        && Enum.TryParse(Row.SelectedChoice.Value, out HaulBuilder.PondingObjectiveMode Mode))
+                        Ponding.ObjectiveMode = Mode;
+                    break;
+                case "Ponding.Audit":
+                    Ponding.Audit = Row.Toggle;
+                    break;
+                case "Ponding.NoImplicitAudit":
+                    Ponding.NoImplicitAudit = Row.Toggle;
+                    break;
+                case "Ponding.TargetSpillOutlets":
+                    Ponding.TargetSpillOutlets = Row.Toggle;
+                    break;
+                case "Ponding.SpillToleranceFt":
+                    if (TryParse(Row.Text, out double Spill))
+                        Ponding.SpillToleranceFt = HaulDisplayUnits.LengthFtFromDisplay(Spill, Units);
+                    break;
+                case "Ponding.Weight":
+                    if (TryParse(Row.Text, out double Weight))
+                        Ponding.Weight = Weight;
+                    break;
+                case "Ponding.CheckpointInterval":
+                    // intent: zero in the dialog means the engine chooses the interval
+                    if (string.IsNullOrWhiteSpace(Row.Text)
+                        || !int.TryParse(Row.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int Interval)
+                        || Interval <= 0)
+                        Ponding.CheckpointInterval = null;
+                    else
+                        Ponding.CheckpointInterval = Interval;
+                    break;
+                case "Ponding.WarnDepthFt":
+                    if (TryParse(Row.Text, out double WarnDepth))
+                        Ponding.WarnDepthFt = HaulDisplayUnits.LengthFtFromDisplay(WarnDepth, Units);
+                    break;
+                case "Ponding.WarnVolumeBcy":
+                    if (TryParse(Row.Text, out double WarnVolume))
+                        Ponding.WarnVolumeBcy = HaulDisplayUnits.ScraperCapacityLcyFromDisplay(WarnVolume, Units);
+                    break;
+                case "Ponding.DesignRainfallIn":
+                    if (TryParse(Row.Text, out double Rain))
+                        Ponding.DesignRainfallIn = DepthMm(Rain) / MM_PER_INCH;
+                    break;
+                case "Ponding.FailOnWarn":
+                    Ponding.FailOnWarn = Row.Toggle;
+                    break;
+                case "Ponding.IncludeMap":
+                    Ponding.IncludeMap = Row.Toggle;
+                    break;
+                case "Ponding.MapPixelsPerCell":
+                    if (int.TryParse(Row.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int Pixels))
+                        Ponding.MapPixelsPerCell = Math.Max(1, Pixels);
+                    break;
+                case "Ponding.OutletSpecs":
+                    Ponding.OutletSpecs = SplitSpecLines(Row.Text);
+                    break;
+                case "Ponding.OutletPolygonSpecs":
+                    Ponding.OutletPolygonSpecs = SplitSpecLines(Row.Text);
+                    break;
+            }
         }
 
         /// <summary>
-        /// Converts a stored blade-up cap from metres to feet for the length display helpers.
+        /// Formats a depth in millimetres for the active display units.
         /// </summary>
-        /// <param name="Metres">Cap in metres.</param>
-        /// <returns>The same length in feet.</returns>
-        private static double MetresToFeet
+        /// <param name="Millimetres">Depth in millimetres.</param>
+        /// <returns>Display text.</returns>
+        private string FormatDepth
             (
-            double Metres
+            double Millimetres
             )
         {
-            return Metres / FieldConstants.METERS_PER_FOOT;
+            return FormatNumber(HaulDisplayUnits.DepthToDisplay(Millimetres, _DisplayUnitSystem));
         }
 
         /// <summary>
-        /// Converts a blade-up cap from feet back to the metres the haul engine stores.
+        /// Reads a depth box back to millimetres.
         /// </summary>
-        /// <param name="Feet">Cap in feet.</param>
-        /// <returns>The same length in metres.</returns>
-        private static double FeetToMetres
+        /// <param name="Display">Number in the box.</param>
+        /// <returns>Millimetres.</returns>
+        private double DepthMm
+            (
+            double Display
+            )
+        {
+            return HaulDisplayUnits.DepthMmFromDisplay(Display, _DisplayUnitSystem);
+        }
+
+        /// <summary>
+        /// Formats a length in feet for the active display units.
+        /// </summary>
+        /// <param name="Feet">Length in feet.</param>
+        /// <returns>Display text.</returns>
+        private string FormatLength
             (
             double Feet
             )
         {
-            return Feet * FieldConstants.METERS_PER_FOOT;
+            return FormatNumber(HaulDisplayUnits.LengthToDisplay(Feet, _DisplayUnitSystem));
         }
 
         /// <summary>
-        /// Parses the selected ponding objective, falling back to peak volume.
+        /// Formats an optional length. Null is a blank box.
         /// </summary>
-        /// <param name="Option">Combo entry, or null when nothing is selected.</param>
-        /// <returns>Engine objective mode.</returns>
-        private static HaulBuilder.PondingObjectiveMode ParsePondingObjective
+        /// <param name="Feet">Length in feet, or null.</param>
+        /// <returns>Display text, or empty.</returns>
+        private string FormatOptionalLength
             (
-            HaulSettingOptionViewModel? Option
+            double? Feet
             )
         {
-            if (Option != null
-                && Enum.TryParse(Option.Value, true, out HaulBuilder.PondingObjectiveMode Mode))
+            return Feet is double Value ? FormatLength(Value) : string.Empty;
+        }
+
+        /// <summary>
+        /// Reads a blankable length box. Blank is null. A number is feet.
+        /// </summary>
+        /// <param name="Text">Box contents.</param>
+        /// <returns>Feet, or null when the box is blank or not a number.</returns>
+        private double? ParseOptionalLength
+            (
+            string Text
+            )
+        {
+            if (string.IsNullOrWhiteSpace(Text))
+                return null;
+            if (!TryParse(Text, out double Display))
+                return null;
+
+            return HaulDisplayUnits.LengthFtFromDisplay(Display, _DisplayUnitSystem);
+        }
+
+        /// <summary>
+        /// Formats a speed in miles per hour for the active display units.
+        /// </summary>
+        /// <param name="Mph">Speed in miles per hour.</param>
+        /// <returns>Display text.</returns>
+        private string FormatSpeed
+            (
+            double Mph
+            )
+        {
+            return FormatNumber(HaulDisplayUnits.RoundForDisplay(HaulDisplayUnits.SpeedToDisplay(Mph, _DisplayUnitSystem)));
+        }
+
+        /// <summary>
+        /// Formats a plain number at display precision.
+        /// </summary>
+        /// <param name="Value">Canonical number that is not converted.</param>
+        /// <returns>Display text.</returns>
+        private static string FormatPlain
+            (
+            double Value
+            )
+        {
+            return FormatNumber(HaulDisplayUnits.RoundForDisplay(Value));
+        }
+
+        /// <summary>
+        /// Formats a display number so a five-decimal length round-trips.
+        /// </summary>
+        /// <param name="Value">Number already in display units.</param>
+        /// <returns>Invariant text.</returns>
+        private static string FormatNumber
+            (
+            double Value
+            )
+        {
+            return Value.ToString("0.#####", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// Parses a display number.
+        /// </summary>
+        /// <param name="Text">Box contents.</param>
+        /// <param name="Value">Parsed number.</param>
+        /// <returns>True when the text is a finite number.</returns>
+        private static bool TryParse
+            (
+            string Text,
+            out double Value
+            )
+        {
+            return double.TryParse(Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out Value)
+                && double.IsFinite(Value);
+        }
+
+        /// <summary>
+        /// Formats a pivot centre the way the catalogue writes it.
+        /// </summary>
+        /// <param name="Latitude">Latitude in decimal degrees.</param>
+        /// <param name="Longitude">Longitude in decimal degrees.</param>
+        /// <returns><c>lat,lon</c> text.</returns>
+        private static string FormatLatLon
+            (
+            double Latitude,
+            double Longitude
+            )
+        {
+            return Latitude.ToString("G17", CultureInfo.InvariantCulture)
+                + ","
+                + Longitude.ToString("G17", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// Parses a <c>lat,lon</c> pivot centre.
+        /// </summary>
+        /// <param name="Text">Box contents.</param>
+        /// <param name="Latitude">Latitude in decimal degrees.</param>
+        /// <param name="Longitude">Longitude in decimal degrees.</param>
+        /// <returns>True when both numbers parse.</returns>
+        private static bool TryParseLatLon
+            (
+            string Text,
+            out double Latitude,
+            out double Longitude
+            )
+        {
+            Latitude = 0.0;
+            Longitude = 0.0;
+            string[] Parts = Text.Split(',');
+            if (Parts.Length != 2)
+                return false;
+
+            return TryParse(Parts[0], out Latitude) && TryParse(Parts[1], out Longitude);
+        }
+
+        /// <summary>
+        /// Finds a combo entry by its stored value.
+        /// </summary>
+        /// <param name="Row">Choice row.</param>
+        /// <param name="Value">Stored enum name.</param>
+        /// <returns>The matching entry, or the first entry.</returns>
+        private static HaulSettingOptionViewModel FindChoice
+            (
+            HaulSettingRowViewModel Row,
+            string Value
+            )
+        {
+            foreach (HaulSettingOptionViewModel Choice in Row.Choices)
             {
-                return Mode;
+                if (string.Equals(Choice.Value, Value, StringComparison.Ordinal))
+                    return Choice;
             }
 
-            return HaulBuilder.PondingObjectiveMode.PeakVolume;
+            return Row.Choices[0];
         }
 
         /// <summary>
@@ -906,24 +1116,29 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
-        /// Finds a combo box option matching the persisted haul setting value.
+        /// Converts metres to feet for the length display helpers.
         /// </summary>
-        /// <param name="Options">Available options.</param>
-        /// <param name="Value">Persisted setting value.</param>
-        /// <returns>Matching option, or null when unknown.</returns>
-        private static HaulSettingOptionViewModel? FindOption
+        /// <param name="Metres">Length in metres.</param>
+        /// <returns>The same length in feet.</returns>
+        private static double MetresToFeet
             (
-            ReadOnlyCollection<HaulSettingOptionViewModel> Options,
-            string Value
+            double Metres
             )
         {
-            foreach (HaulSettingOptionViewModel Option in Options)
-            {
-                if (string.Equals(Option.Value, Value, StringComparison.OrdinalIgnoreCase))
-                    return Option;
-            }
+            return Metres / FieldConstants.METERS_PER_FOOT;
+        }
 
-            return null;
+        /// <summary>
+        /// Converts feet to metres.
+        /// </summary>
+        /// <param name="Feet">Length in feet.</param>
+        /// <returns>The same length in metres.</returns>
+        private static double FeetToMetres
+            (
+            double Feet
+            )
+        {
+            return Feet * FieldConstants.METERS_PER_FOOT;
         }
     }
 }

@@ -94,62 +94,48 @@
                     </StackPanel>
 
                     <StackPanel Spacing="8" VerticalAlignment="Top" IsVisible="{Binding IsEquipmentSectionSelected}">
-                        <TextBlock Text="Equipment and pass limits" FontSize="16" FontWeight="SemiBold"
+                        <TextBlock Text="Machine" FontSize="16" FontWeight="SemiBold"
                                    Foreground="{StaticResource AgAccentGreenBrush}" Margin="0,0,0,8"/>
-                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
+                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12" ToolTip.Tip="{Binding Equipment.ScraperCapacityDescription}">
                             <TextBlock Text="{Binding Equipment.CapacityUnitSuffix, StringFormat=Scraper capacity ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
                             <TextBox Grid.Column="1" Text="{Binding Equipment.ScraperCapacityDisplay}"/>
                         </Grid>
-                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
+                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12" ToolTip.Tip="{Binding Equipment.BladeWidthDescription}">
                             <TextBlock Text="{Binding Equipment.BladeWidthUnitSuffix, StringFormat=Blade width ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
                             <TextBox Grid.Column="1" Text="{Binding Equipment.BladeWidthDisplay}"/>
                         </Grid>
-                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
+                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12" ToolTip.Tip="{Binding Equipment.MaxDepthDescription}">
                             <TextBlock Text="{Binding Equipment.DepthUnitSuffix, StringFormat=Max depth per pass ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
                             <TextBox Grid.Column="1" Text="{Binding Equipment.MaxDepthDisplay}"/>
                         </Grid>
-                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                            <TextBlock Text="{Binding Equipment.DepthUnitSuffix, StringFormat=Finishing tolerance ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                            <TextBox Grid.Column="1" Text="{Binding Equipment.ToleranceDisplay}"/>
-                        </Grid>
-                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
+                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12" ToolTip.Tip="{Binding Equipment.EquipmentWidthDescription}">
                             <TextBlock Text="{Binding Equipment.LengthUnitSuffix, StringFormat=Equipment width ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
                             <TextBox Grid.Column="1" Text="{Binding Equipment.EquipmentWidthDisplay}"/>
                         </Grid>
-                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
+                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12" ToolTip.Tip="{Binding Equipment.EquipmentLengthDescription}">
                             <TextBlock Text="{Binding Equipment.LengthUnitSuffix, StringFormat=Equipment length ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
                             <TextBox Grid.Column="1" Text="{Binding Equipment.EquipmentLengthDisplay}"/>
                         </Grid>
-                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
+                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12" ToolTip.Tip="{Binding Equipment.TurningCircleDescription}">
                             <TextBlock Text="{Binding Equipment.LengthUnitSuffix, StringFormat=Turning diameter ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
                             <TextBox Grid.Column="1" Text="{Binding Equipment.TurningCircleDisplay}"/>
                         </Grid>
-                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                            <TextBlock Text="Full-load fuel rate (gal/hr)" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                            <TextBox Grid.Column="1" Text="{Binding Equipment.MaxFuelGalPerHourText}" PlaceholderText="Unset"/>
-                        </Grid>
-                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                            <TextBlock Text="Maximum drawbar horsepower (hp)" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                            <TextBox Grid.Column="1" Text="{Binding Equipment.MaxDrawbarHpText}" PlaceholderText="Unset"/>
-                        </Grid>
-                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                            <TextBlock Text="Minimum work length" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding Equipment.EnableMinimumWorkLength}" HorizontalAlignment="Left"/>
-                        </Grid>
-                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
-                            <TextBlock Text="{Binding Equipment.LengthUnitSuffix, StringFormat=Minimum work length ({0})}" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}" IsEnabled="{Binding Equipment.IsMinimumWorkLengthEnabled}"/>
-                            <TextBox Grid.Column="1" Text="{Binding Equipment.MinimumWorkLengthDisplay}" IsEnabled="{Binding Equipment.IsMinimumWorkLengthEnabled}"/>
-                        </Grid>
-                        <TextBlock Text="Zero uses half the equipment length. Shorter blade-down runs are deferred."
-                                   TextWrapping="Wrap" Opacity="0.75" Foreground="{StaticResource AgTextPrimaryBrush}"/>
                     </StackPanel>
 
                     <StackPanel Spacing="8" VerticalAlignment="Top" IsVisible="{Binding IsDieselSectionSelected}">
                         <TextBlock Text="Diesel" FontSize="16" FontWeight="SemiBold"
                                    Foreground="{StaticResource AgAccentGreenBrush}" Margin="0,0,0,8"/>
-                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12">
+                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12" ToolTip.Tip="{Binding Diesel.MaxFuelDescription}">
+                            <TextBlock Text="Full-load fuel rate (gal/hr)" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                            <TextBox Grid.Column="1" Text="{Binding Diesel.MaxFuelGalPerHourText}" PlaceholderText="Unset"/>
+                        </Grid>
+                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12" ToolTip.Tip="{Binding Diesel.PriceDescription}">
                             <TextBlock Text="Price per gallon ($)" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
                             <TextBox Grid.Column="1" Text="{Binding Diesel.PricePerGallonText}" PlaceholderText="Unset"/>
+                        </Grid>
+                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12" ToolTip.Tip="{Binding Diesel.DrawbarDescription}">
+                            <TextBlock Text="Maximum drawbar horsepower (hp)" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                            <TextBox Grid.Column="1" Text="{Binding Diesel.MaxDrawbarHpText}" PlaceholderText="Unset"/>
                         </Grid>
                     </StackPanel>
 
