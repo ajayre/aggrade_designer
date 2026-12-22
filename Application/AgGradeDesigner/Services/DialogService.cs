@@ -234,11 +234,13 @@ namespace AgGradeDesigner.Services
         /// </summary>
         /// <param name="HasSurvey">Whether survey data is available to export.</param>
         /// <param name="HasDesign">Whether design data is available to export.</param>
+        /// <param name="IsHaulDisplayed">Whether the haul display is active and its surface can be exported.</param>
         /// <returns>Selected export kind, or null when cancelled.</returns>
         static public async Task<ExportChoiceViewModel.ExportKind?> ShowExportChoiceAsync
             (
             bool HasSurvey,
-            bool HasDesign
+            bool HasDesign,
+            bool IsHaulDisplayed
             )
         {
             Window? Owner = GetOwner();
@@ -248,7 +250,8 @@ namespace AgGradeDesigner.Services
             ExportChoiceViewModel Vm = new ExportChoiceViewModel
             {
                 HasSurvey = HasSurvey,
-                HasDesign = HasDesign
+                HasDesign = HasDesign,
+                IsHaulDisplayed = IsHaulDisplayed
             };
             Views.ExportChoiceDialog Dialog = new Views.ExportChoiceDialog { DataContext = Vm };
             await Dialog.ShowDialog(Owner);

@@ -17,7 +17,9 @@ namespace AgGradeDesigner.ViewModels
             SurveyAgs,
             SurveyMultiplane,
             DesignAgd,
-            AgControl
+            AgControl,
+            HaulSurfaceObj,
+            HaulSurfaceGeoTiff
         }
 
         /// <summary>
@@ -37,6 +39,12 @@ namespace AgGradeDesigner.ViewModels
         /// </summary>
         [ObservableProperty]
         private bool _HasDesign;
+
+        /// <summary>
+        /// Whether the haul display is active, which offers its surface as a 3D model or GeoTIFF.
+        /// </summary>
+        [ObservableProperty]
+        private bool _IsHaulDisplayed;
 
         /// <summary>
         /// Helper text explaining why AgGrade Control export is disabled, or empty when enabled.
@@ -121,6 +129,32 @@ namespace AgGradeDesigner.ViewModels
         {
             // Select Control SQLite export; enabled only when a proposed surface exists (§7.1).
             SelectedKind = ExportKind.AgControl;
+            Confirmed = true;
+            CloseToken++;
+        }
+
+        /// <summary>
+        /// Selects 3D model export of the displayed haul surface and closes the dialog.
+        /// </summary>
+        [RelayCommand]
+        private void ExportHaulSurfaceObj
+            (
+            )
+        {
+            SelectedKind = ExportKind.HaulSurfaceObj;
+            Confirmed = true;
+            CloseToken++;
+        }
+
+        /// <summary>
+        /// Selects GeoTIFF export of the displayed haul surface and closes the dialog.
+        /// </summary>
+        [RelayCommand]
+        private void ExportHaulSurfaceGeoTiff
+            (
+            )
+        {
+            SelectedKind = ExportKind.HaulSurfaceGeoTiff;
             Confirmed = true;
             CloseToken++;
         }

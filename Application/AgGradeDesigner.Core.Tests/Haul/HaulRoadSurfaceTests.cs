@@ -124,6 +124,61 @@ namespace AgGradeDesigner.Core.Tests.Haul
         }
 
         /// <summary>
+        /// Verifies the fine surface follows the road section between cell centres and keeps field cells elsewhere.
+        /// </summary>
+        [Fact]
+        public void FineSurface_FollowsRoadSectionBetweenCellCentres
+            (
+            )
+        {
+            HaulBuilder.Grid Grid = CreateFlatGrid(GROUND_M, TARGET_M);
+            HaulBuilder.HaulBuilderOptions Options = RoadOptions(Grid);
+            HaulBuilder.RoadPadSurface Surface = HaulBuilder.RoadPadBuild.Prepare(Grid, Options, null);
+            HaulRoadSurface Road = HaulRoadSurface.FromEngine(Grid, Surface, Options);
+            HaulBuilder.Grid Leveled = HaulGridLeveling.BuildAfterPasses(Grid, Array.Empty<HaulBuilder.Pass>(), Road);
+            Leveled.Valid[0, 0] = false;
+
+            HaulBuilder.Grid Fine = HaulSurfaceBuilder.Refine(Leveled, Road, CELL_M / 4, int.MaxValue);
+
+            Assert.Equal(GRID_CELLS * 4, Fine.Width);
+            Assert.False(Fine.Valid[3, 3]);
+            Assert.True(Fine.Valid[4, 4]);
+            int OnRoad = 0;
+            for (int Row = 0; Row < Fine.Height; Row++)
+            {
+                for (int Col = 0; Col < Fine.Width; Col++)
+                {
+                    if (!Fine.Valid[Row, Col] ||
+                        !Road.TryElevation(Fine.CenterX[Row, Col], Fine.CenterY[Row, Col], out double SectionM))
+                    {
+                        continue;
+                    }
+
+                    OnRoad++;
+                    Assert.Equal(SectionM, Fine.Existing[Row, Col], precision: 6);
+                }
+            }
+
+            Assert.True(OnRoad > 0);
+            Assert.Equal(GROUND_M, Fine.Existing[Fine.Height - 1, Fine.Width - 1], precision: 6);
+        }
+
+        /// <summary>
+        /// Verifies a large field gets coarser cells instead of passing the cell limit.
+        /// </summary>
+        [Fact]
+        public void FineSurface_StaysUnderCellLimit
+            (
+            )
+        {
+            HaulBuilder.Grid Grid = CreateFlatGrid(GROUND_M, TARGET_M);
+
+            HaulBuilder.Grid Fine = HaulSurfaceBuilder.Refine(Grid, null, CELL_M / 4, GRID_CELLS * GRID_CELLS * 5);
+
+            Assert.Equal(GRID_CELLS * 2, Fine.Width);
+        }
+
+        /// <summary>
         /// Finds a cell centre that the finished section raises.
         /// </summary>
         /// <param name="Grid">Haul grid.</param>

@@ -99,6 +99,111 @@ namespace AgGradeDesigner.Core.Haul
         }
 
         /// <summary>
+        /// Returns the haul surface for a route scrub index on cells finer than the haul grid.
+        /// Elevations are found the way haul 3D finds them, so roads and pads keep their section
+        /// instead of one height per haul cell.
+        /// </summary>
+        /// <param name="Data">Active haul data.</param>
+        /// <param name="Project">Open project used to rebuild the grid when no live result is present.</param>
+        /// <param name="RouteScrubIndex">Zero-based route scrub index.</param>
+        /// <param name="MaxSpacingM">Largest wanted cell size in metres.</param>
+        /// <param name="MaxCells">Most cells to return. Large fields get coarser cells to stay under it.</param>
+        /// <returns>Grid covering the same area, with the surface in its existing elevations.</returns>
+        internal static HaulBuilder.Grid BuildFineSurface
+            (
+            HaulData Data,
+            ProjectDocument Project,
+            int RouteScrubIndex,
+            double MaxSpacingM,
+            int MaxCells
+            )
+        {
+            HaulBuilder.Grid Leveled = ResolveLeveledGrid(Data, Project, RouteScrubIndex);
+            HaulRoadSurface? Road = HaulRoadSurface.ForFrame(Data, RouteScrubIndex, Leveled);
+            return Refine(Leveled, Road, MaxSpacingM, MaxCells);
+        }
+
+        /// <summary>
+        /// Splits every haul cell into equal smaller cells and samples the surface at their centres.
+        /// </summary>
+        /// <param name="Leveled">Leveled haul grid.</param>
+        /// <param name="Road">Finished road and pad section, or null during field work.</param>
+        /// <param name="MaxSpacingM">Largest wanted cell size in metres.</param>
+        /// <param name="MaxCells">Most cells to return.</param>
+        /// <returns>Refined grid with the same extent and field outline.</returns>
+        internal static HaulBuilder.Grid Refine
+            (
+            HaulBuilder.Grid Leveled,
+            HaulRoadSurface? Road,
+            double MaxSpacingM,
+            int MaxCells
+            )
+        {
+            int Wanted = (int)Math.Ceiling(Leveled.GridSizeM / MaxSpacingM);
+            int Allowed = (int)Math.Sqrt(MaxCells / ((double)Leveled.Width * Leveled.Height));
+            int Split = Math.Max(1, Math.Min(Wanted, Allowed));
+            double SpacingM = Leveled.GridSizeM / Split;
+            int Width = Leveled.Width * Split;
+            int Height = Leveled.Height * Split;
+            double[,] Existing = new double[Height, Width];
+            bool[,] Valid = new bool[Height, Width];
+
+            // intent: the outer half cell has no neighbour to blend with, so it is held at the last cell centre
+            double HalfCellM = Leveled.GridSizeM * CELL_CENTER_OFFSET;
+            double LastEasting = Leveled.MinX + (Leveled.Width * Leveled.GridSizeM) - HalfCellM;
+            double LastNorthing = Leveled.MinY + (Leveled.Height * Leveled.GridSizeM) - HalfCellM;
+            for (int Row = 0; Row < Height; Row++)
+            {
+                double Northing = Leveled.MinY + ((Row + CELL_CENTER_OFFSET) * SpacingM);
+                for (int Col = 0; Col < Width; Col++)
+                {
+                    int CellRow = Row / Split;
+                    int CellCol = Col / Split;
+                    if (!Leveled.Valid[CellRow, CellCol])
+                        continue;
+
+                    double Easting = Leveled.MinX + ((Col + CELL_CENTER_OFFSET) * SpacingM);
+                    bool OnRoad = false;
+                    double Elevation = 0;
+                    if (Road != null)
+                        OnRoad = Road.TryElevation(Easting, Northing, out Elevation);
+
+                    if (!OnRoad &&
+                        !TrySampleLeveledExistingBilinear(
+                            Leveled,
+                            Math.Clamp(Easting, Leveled.MinX + HalfCellM, LastEasting),
+                            Math.Clamp(Northing, Leveled.MinY + HalfCellM, LastNorthing),
+                            out Elevation))
+                    {
+                        // Rounding at a cell edge can pick a neighbour outside the field.
+                        Elevation = Leveled.Existing[CellRow, CellCol];
+                    }
+
+                    Existing[Row, Col] = Elevation;
+                    Valid[Row, Col] = true;
+                }
+            }
+
+            return new HaulBuilder.Grid(
+                SpacingM,
+                Width,
+                Height,
+                Leveled.MinX,
+                Leveled.MinY,
+                Leveled.Zone,
+                Leveled.IsNorthern,
+                Leveled.MeanLat,
+                Leveled.MeanLon,
+                Existing,
+                (double[,])Existing.Clone(),
+                Valid,
+                Leveled.SwellFactor,
+                Leveled.Compaction,
+                Leveled.MaxDepthMm,
+                Leveled.Exclusions);
+        }
+
+        /// <summary>
         /// Populates the dedicated haul-leveled channel from survey existing elevations and leveled haul grid values.
         /// </summary>
         /// <param name="Sampler">Viewer surface sampler built from the project survey.</param>

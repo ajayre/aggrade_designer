@@ -30,6 +30,12 @@
                        FontSize="12"
                        Foreground="{StaticResource AgTextSecondaryBrush}"
                        IsVisible="{Binding !HasDesign}"/>
+            <Button Content="Displayed haul surface as 3D model (.obj)" Classes="sidebar-button"
+                    IsVisible="{Binding IsHaulDisplayed}"
+                    Command="{Binding ExportHaulSurfaceObjCommand}"/>
+            <Button Content="Displayed haul surface for QGIS (.tif)" Classes="sidebar-button"
+                    IsVisible="{Binding IsHaulDisplayed}"
+                    Command="{Binding ExportHaulSurfaceGeoTiffCommand}"/>
             <Button Content="Cancel" Classes="dialog-button" HorizontalAlignment="Right" Command="{Binding CancelCommand}"/>
         </StackPanel>
     </Border>

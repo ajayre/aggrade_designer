@@ -2395,7 +2395,10 @@ namespace AgGradeDesigner.ViewModels
             if (IsProjectPanelBusy)
                 return;
 
-            ExportChoiceViewModel.ExportKind? Kind = await DialogService.ShowExportChoiceAsync(HasSurvey, HasDesign);
+            ExportChoiceViewModel.ExportKind? Kind = await DialogService.ShowExportChoiceAsync(
+                HasSurvey,
+                HasDesign,
+                IsHaulActive && _Project.HasHaulData);
             if ((Kind == null) || (Kind == ExportChoiceViewModel.ExportKind.None))
                 return;
 
@@ -2422,6 +2425,14 @@ namespace AgGradeDesigner.ViewModels
                 else if (Kind == ExportChoiceViewModel.ExportKind.AgControl)
                 {
                     await ExportAgControlAsync();
+                }
+                else if (Kind == ExportChoiceViewModel.ExportKind.HaulSurfaceObj)
+                {
+                    await ExportHaulSurfaceAsync("Export 3D Model", HaulSurfaceObjExporter.FILE_EXTENSION, HaulSurfaceObjExporter.Export);
+                }
+                else if (Kind == ExportChoiceViewModel.ExportKind.HaulSurfaceGeoTiff)
+                {
+                    await ExportHaulSurfaceAsync("Export GeoTIFF", HaulSurfaceGeoTiffExporter.FILE_EXTENSION, HaulSurfaceGeoTiffExporter.Export);
                 }
             }
             catch (Exception Ex)
@@ -2490,6 +2501,59 @@ namespace AgGradeDesigner.ViewModels
             {
                 EndViewerBusy();
             }
+        }
+
+        /// <summary>
+        /// Prompts for a path and writes the surface shown by the haul display.
+        /// </summary>
+        /// <param name="Title">Save dialog title.</param>
+        /// <param name="Extension">File extension including the leading dot.</param>
+        /// <param name="Export">Writes the file from the path, project and zero-based route position.</param>
+        private async Task ExportHaulSurfaceAsync
+            (
+            string Title,
+            string Extension,
+            Action<string, ProjectDocument, int> Export
+            )
+        {
+            const string BusyMessage = "Exporting haul surface…";
+
+            // Haul 3D stays on the route that was selected when the view was opened.
+            int RouteIndex = IsThreeD && HaulThreeDRouteScrubIndex >= 0
+                ? HaulThreeDRouteScrubIndex
+                : _HaulScrubController.DisplayedRouteScrubIndex;
+
+            string? PickedPath = await DialogService.PickSaveFileAsync(
+                Title,
+                HaulSurfaceExport.SuggestFileName(_Project, RouteIndex, Extension),
+                "*" + Extension);
+            if (PickedPath == null)
+                return;
+
+            // The save dialog confirmed the picked name, not the name with an extension added.
+            string Path = HaulSurfaceExport.EnsureExtension(PickedPath, Extension);
+            if (Path != PickedPath && File.Exists(Path))
+            {
+                bool Overwrite = await DialogService.ShowConfirmAsync(
+                    "Overwrite file?",
+                    "A file already exists at this location. Overwrite it?");
+                if (!Overwrite)
+                    return;
+            }
+
+            BeginViewerBusy(BusyMessage);
+            await YieldUiAsync().ConfigureAwait(true);
+            try
+            {
+                ProjectDocument Project = _Project;
+                await Task.Run(() => Export(Path, Project, RouteIndex)).ConfigureAwait(true);
+            }
+            finally
+            {
+                EndViewerBusy();
+            }
+
+            await DialogService.ShowMessageAsync("Export complete", "Exported to:" + Environment.NewLine + Path);
         }
 
         /// <summary>
