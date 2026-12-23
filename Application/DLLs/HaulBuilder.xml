@@ -608,7 +608,7 @@
         <member name="F:HaulBuilder.BladeUpCap.HEADING_EPSILON">
             <summary>A heading shorter than this is treated as unknown.</summary>
         </member>
-        <member name="M:HaulBuilder.BladeUpCap.Allows(System.Double,System.Double,System.Boolean)">
+        <member name="M:HaulBuilder.BladeUpCap.Allows(System.Double,System.Double,System.Boolean,System.Double)">
             <summary>
             True when this one hop can be driven without passing the cap.
             Earlier hops on the same haul do not add up: the tractor is limited between
@@ -623,7 +623,32 @@
             <param name="CountDecline">
             True when a refusal is a piece left off a haul. A volume probe passes false so it does not count.
             </param>
+            <param name="StraightM">
+            Straight distance to that piece, in metres. Only the detour limit reads it. The default is never a detour.
+            </param>
             <returns>True when the piece may be added.</returns>
+        </member>
+        <member name="M:HaulBuilder.BladeUpCap.IsLongDetour(System.Double,System.Double)">
+            <summary>
+            True when the drive to the next piece is far longer than the piece is away.
+            Two lineups and a half turn are always allowed, or no nearby piece could ever join.
+            </summary>
+            <param name="HopM">Driven distance in metres.</param>
+            <param name="StraightM">Straight distance in metres.</param>
+            <returns>True when the detour limit refuses the hop.</returns>
+        </member>
+        <member name="M:HaulBuilder.BladeUpCap.Straight(HaulBuilder.RunSequencer.SequencedRun,HaulBuilder.RunSequencer.SequencedRun)">
+            <summary>Straight distance from the end of one run to the start of the next.</summary>
+            <param name="From">Run being left.</param>
+            <param name="To">Run being entered.</param>
+            <returns>Metres.</returns>
+        </member>
+        <member name="M:HaulBuilder.BladeUpCap.StraightBetweenCells(HaulBuilder.Grid,System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.ValueTuple{System.Int32,System.Int32},System.Double}},System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.ValueTuple{System.Int32,System.Int32},System.Double}})">
+            <summary>Straight distance between the last cell of one piece and the first cell of the next.</summary>
+            <param name="Grid">Field grid.</param>
+            <param name="FromCells">Piece being left.</param>
+            <param name="ToCells">Piece being entered.</param>
+            <returns>Metres. Zero when either piece is empty.</returns>
         </member>
         <member name="M:HaulBuilder.BladeUpCap.DrivenBetweenCells(HaulBuilder.Grid,System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.ValueTuple{System.Int32,System.Int32},System.Double}},System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.ValueTuple{System.Int32,System.Int32},System.Double}})">
             <summary>
@@ -3086,7 +3111,7 @@
             <param name="StartCol">Seed column.</param>
             <returns>The group.</returns>
         </member>
-        <member name="M:HaulBuilder.Correcting.EmitPasses(System.Double[0:,0:],System.Double[0:,0:],HaulBuilder.Grid,HaulBuilder.HaulWorkLedger,System.Double,System.Collections.Generic.List{HaulBuilder.Pass})">
+        <member name="M:HaulBuilder.Correcting.EmitPasses(System.Double[0:,0:],System.Double[0:,0:],HaulBuilder.Grid,HaulBuilder.HaulWorkLedger,System.Double,System.Collections.Generic.List{HaulBuilder.Pass},System.Collections.Generic.List{System.Collections.Generic.List{System.ValueTuple{System.Int32,System.Int32}}})">
             <summary>
             Appends bowl-sized passes for the net cut and the fill placed on lows.
             The two sides are trimmed to the same ledger yards.
@@ -3097,6 +3122,23 @@
             <param name="Ledger">Yard factors.</param>
             <param name="BowlBcy">Pan capacity in bank cubic yards.</param>
             <param name="Passes">Routes to append.</param>
+        </member>
+        <member name="M:HaulBuilder.Correcting.IsLight(System.Double[0:,0:],System.Double[0:,0:],HaulBuilder.Grid,HaulBuilder.HaulWorkLedger)">
+            <summary>
+            True when the soil left is light enough for one drag coverage.
+            </summary>
+            <param name="CutLeft">Remaining cut in metres.</param>
+            <param name="FillLeft">Remaining fill in metres.</param>
+            <param name="Grid">Valid mask and cell area.</param>
+            <param name="Ledger">Yard factors.</param>
+            <returns>True when neither side is over the per-acre limit.</returns>
+        </member>
+        <member name="M:HaulBuilder.Correcting.SortByDrive(System.Collections.Generic.List{System.ValueTuple{System.Int32,System.Int32,System.Double}},System.Collections.Generic.List{System.Collections.Generic.List{System.ValueTuple{System.Int32,System.Int32}}})">
+            <summary>
+            Orders lifts the way the coverage lines reach them.
+            </summary>
+            <param name="Lifts">Cut or fill lifts. Sorted in place.</param>
+            <param name="DriveOrder">Coverage lines in drive order.</param>
         </member>
         <member name="M:HaulBuilder.Correcting.DropDust(System.Collections.Generic.List{System.ValueTuple{System.ValueTuple{System.Int32,System.Int32},System.Double}})">
             <summary>
@@ -5019,6 +5061,66 @@
             The default is zero: the engine is off whenever the tractor is not driving.
             </summary>
         </member>
+        <member name="T:HaulBuilder.DragPass">
+            <summary>
+            One finishing coverage with the scraper blade held at the target.
+            Parallel lines cover the open field once. The blade takes what stands above the target,
+            carries it in the bowl, and drops it in the lows it reaches next.
+            </summary>
+        </member>
+        <member name="F:HaulBuilder.DragPass.OVERLAP_M">
+            <summary>Metres of overlap between neighbouring lines.</summary>
+        </member>
+        <member name="F:HaulBuilder.DragPass.SPREAD_LIFT_M">
+            <summary>Deepest compacted lift the blade leaves in one visit.</summary>
+        </member>
+        <member name="F:HaulBuilder.DragPass.HEADING_STEP_DEG">
+            <summary>Degrees between the headings that are tried.</summary>
+        </member>
+        <member name="F:HaulBuilder.DragPass.DEPTH_EPSILON_M">
+            <summary>Depth, in metres, that is not worth recording.</summary>
+        </member>
+        <member name="P:HaulBuilder.DragPass.HeadingDeg">
+            <summary>Gets the line heading, in degrees clockwise from north.</summary>
+        </member>
+        <member name="P:HaulBuilder.DragPass.Lines">
+            <summary>Gets the lines in drive order, in UTM metres.</summary>
+        </member>
+        <member name="P:HaulBuilder.DragPass.DistanceM">
+            <summary>Gets the distance driven, including the turns.</summary>
+        </member>
+        <member name="P:HaulBuilder.DragPass.Hours">
+            <summary>Gets the driving hours, on the same clock as the deterministic haul hours.</summary>
+        </member>
+        <member name="P:HaulBuilder.DragPass.MovedBcy">
+            <summary>Gets the soil the blade moved, in bank cubic yards.</summary>
+        </member>
+        <member name="P:HaulBuilder.DragPass.Work">
+            <summary>Gets the cut and fill, as one balanced finishing pass. Null when nothing moved.</summary>
+        </member>
+        <member name="M:HaulBuilder.DragPass.Plan(System.Double[0:,0:],System.Boolean[0:,0:],HaulBuilder.Grid,System.Double,HaulBuilder.HaulBuilderOptions)">
+            <summary>
+            Plans the coverage that leaves the least soil outside the band.
+            </summary>
+            <param name="LeftM">Residual in metres. Not a number off the field. Not changed.</param>
+            <param name="Blocked">True where the blade stays up, such as a road.</param>
+            <param name="Grid">Field grid.</param>
+            <param name="BandM">Miss that counts as done, in metres.</param>
+            <param name="Options">Blade, bowl, depth, turning, and speeds.</param>
+            <returns>The coverage, or null when there is no field to cover.</returns>
+        </member>
+        <member name="M:HaulBuilder.DragPass.LinesFor(System.Double[0:,0:],System.Boolean[0:,0:],HaulBuilder.Grid,System.Double,HaulBuilder.HaulBuilderOptions)">
+            <summary>Bins the open cells into parallel lines one blade apart, less the overlap.</summary>
+        </member>
+        <member name="M:HaulBuilder.DragPass.Serpentine(System.Collections.Generic.List{System.Collections.Generic.List{System.ValueTuple{System.Int32,System.Int32}}},System.Boolean,System.Boolean)">
+            <summary>Alternates the direction of each line, from one of the four corners.</summary>
+        </member>
+        <member name="M:HaulBuilder.DragPass.Drive(System.Collections.Generic.List{System.Collections.Generic.List{System.ValueTuple{System.Int32,System.Int32}}},System.Double[0:,0:],HaulBuilder.Grid,System.Double,HaulBuilder.HaulBuilderOptions,System.Double@)">
+            <summary>Drives the lines once and records what the blade moved.</summary>
+        </member>
+        <member name="M:HaulBuilder.DragPass.Gap(System.ValueTuple{System.Double,System.Double},System.ValueTuple{System.Double,System.Double})">
+            <summary>Straight distance between two points.</summary>
+        </member>
         <member name="T:HaulBuilder.DrivabilityCheck">
             <summary>
             Checks every guided route against the turning radius. An isolated join may
@@ -6158,6 +6260,160 @@
         </member>
         <member name="P:HaulBuilder.FinishingCell.VolumeBcy">
             <summary>Gets the bank volume handed to finishing.</summary>
+        </member>
+        <member name="T:HaulBuilder.FinishStop">
+            <summary>
+            Decides when a finishing haul is no longer worth driving.
+            It reads guided time, so a load that loops between small pieces is priced at what it costs.
+            Every rule is off by default, and an off rule does not touch the plan.
+            </summary>
+        </member>
+        <member name="F:HaulBuilder.FinishStop.MIN_BASELINE_TRIPS">
+            <summary>Fewest flow trips that can fix the cost median on a small field.</summary>
+        </member>
+        <member name="F:HaulBuilder.FinishStop.BASELINE_SHARE">
+            <summary>Share of the expected full loads used to fix the cost median.</summary>
+        </member>
+        <member name="F:HaulBuilder.FinishStop.STOP_RULE_RATIO">
+            <summary>
+            Cost, as a multiple of the median, above which the stop rule may leave a haul when no late limit is set.
+            </summary>
+        </member>
+        <member name="F:HaulBuilder.FinishStop.MEDIAN_LOAD_SHARE">
+            <summary>Share of the bowl a haul must carry before its cost counts toward the median.</summary>
+        </member>
+        <member name="F:HaulBuilder.FinishStop.MAX_DEEP_ROUNDS">
+            <summary>Lifts a deep spot may take. Stops a spot that cannot be closed.</summary>
+        </member>
+        <member name="F:HaulBuilder.FinishStop.M2_PER_ACRE">
+            <summary>Square metres in one acre.</summary>
+        </member>
+        <member name="F:HaulBuilder.FinishStop.ROAD_CELL_M">
+            <summary>Pan and road cells sit above this height, in metres.</summary>
+        </member>
+        <member name="F:HaulBuilder.FinishStop.DEPTH_EPSILON_M">
+            <summary>Depth, in metres, below which two depths are the same.</summary>
+        </member>
+        <member name="M:HaulBuilder.FinishStop.IsOn(HaulBuilder.HaulOptimizationOptions)">
+            <summary>True when any rule can change the guided plan.</summary>
+            <param name="Options">Tuning for this run.</param>
+            <returns>True when the plan is checked after guidance.</returns>
+        </member>
+        <member name="M:HaulBuilder.FinishStop.CostBaselineTrips(System.Double,System.Double)">
+            <summary>
+            Flow trips that fix the cost median on this job.
+            Half the full loads the cut would fill, held between 10 and the large-field count.
+            </summary>
+            <param name="CutBcy">Cut the field has to move, in bank cubic yards.</param>
+            <param name="BowlBcy">Bowl capacity in bank cubic yards.</param>
+            <returns>The number of leading flow trips.</returns>
+        </member>
+        <member name="M:HaulBuilder.FinishStop.IsRoadCell(HaulBuilder.RoadPadSurface,System.Int32,System.Int32)">
+            <summary>True on a pan cell or a cell a road or pad owns.</summary>
+            <param name="Roads">Road surface. Null when the field has none.</param>
+            <param name="By">Row.</param>
+            <param name="Bx">Column.</param>
+            <returns>True when the road tolerance applies.</returns>
+        </member>
+        <member name="M:HaulBuilder.FinishStop.ResidualM(HaulBuilder.Grid,System.Collections.Generic.IReadOnlyList{HaulBuilder.Pass},HaulBuilder.RoadPadSurface,System.Boolean)">
+            <summary>
+            Signed miss after every planned pass, in metres. Positive is high.
+            A cell the plan does not own is not a number.
+            </summary>
+            <param name="Grid">Survey, target, and the valid mask.</param>
+            <param name="Passes">Published passes.</param>
+            <param name="Roads">Road surface. Null when the field has none.</param>
+            <param name="AddRoadStage">True when the road stage is not on <paramref name="Passes"/> yet.</param>
+            <returns>The residual, indexed [row, col].</returns>
+        </member>
+        <member name="M:HaulBuilder.FinishStop.CutLeftPerAcre(System.Double[0:,0:],HaulBuilder.Grid,HaulBuilder.RoadPadSurface,System.Double)">
+            <summary>
+            Cut left outside the band on the open field, in bank cubic yards per acre.
+            </summary>
+            <param name="LeftM">Residual in metres.</param>
+            <param name="Grid">Cell area.</param>
+            <param name="Roads">Road surface. Road cells are not field work.</param>
+            <param name="BandM">Miss that still counts as done, in metres.</param>
+            <returns>Bank cubic yards per acre.</returns>
+        </member>
+        <member name="T:HaulBuilder.FinishStop.Choice">
+            <summary>What the check left off the plan, and why it stopped.</summary>
+        </member>
+        <member name="F:HaulBuilder.FinishStop.Choice.Hauls">
+            <summary>1-based hauls to leave, ascending.</summary>
+        </member>
+        <member name="F:HaulBuilder.FinishStop.Choice.MedianSecondsPerBcy">
+            <summary>Median seconds per yard of the loads that count.</summary>
+        </member>
+        <member name="F:HaulBuilder.FinishStop.Choice.LoadBcy">
+            <summary>Soil those hauls carried, in bank cubic yards.</summary>
+        </member>
+        <member name="F:HaulBuilder.FinishStop.Choice.Seconds">
+            <summary>Guided seconds those hauls took.</summary>
+        </member>
+        <member name="F:HaulBuilder.FinishStop.Choice.LeftPerAcre">
+            <summary>Cut left outside the band after they are gone, in bank cubic yards per acre.</summary>
+        </member>
+        <member name="M:HaulBuilder.FinishStop.Choose(System.Collections.Generic.IReadOnlyList{HaulBuilder.Pass},System.Collections.Generic.IReadOnlyDictionary{System.Int32,System.Double},System.Double[0:,0:],HaulBuilder.Grid,HaulBuilder.RoadPadSurface,HaulBuilder.HaulBuilderOptions)">
+            <summary>
+            Picks the hauls that cost too much for the soil they move, dearest first.
+            A haul stays when leaving it would pass the per-acre limit, leave a deep spot, or touch a road.
+            </summary>
+            <param name="Passes">Guided hauls in drive order.</param>
+            <param name="RouteSeconds">Guided seconds by 1-based haul.</param>
+            <param name="LeftM">Residual after the whole plan. Updated for each haul left out.</param>
+            <param name="Grid">Field grid.</param>
+            <param name="Roads">Road surface. Null when the field has none.</param>
+            <param name="Options">Limits and the grade band.</param>
+            <returns>The hauls to leave.</returns>
+        </member>
+        <member name="M:HaulBuilder.FinishStop.DeepTrips(System.Double[0:,0:],HaulBuilder.Grid,HaulBuilder.HaulBuilderOptions)">
+            <summary>
+            Builds trips for the spots deeper than the limit, one lift at a time.
+            A low takes the nearest soil outside the band. A high goes to the nearest low.
+            </summary>
+            <param name="LeftM">Residual in metres. Updated for each trip.</param>
+            <param name="Grid">Field grid.</param>
+            <param name="Options">Limits, bowl, and reach.</param>
+            <returns>Balanced trips. Empty when the limit is off or nothing is deep.</returns>
+        </member>
+        <member name="M:HaulBuilder.FinishStop.DeepLeft(System.Double[0:,0:],System.Double)">
+            <summary>Counts the cells still past the deep limit.</summary>
+            <param name="LeftM">Residual in metres.</param>
+            <param name="DeepM">Limit in metres.</param>
+            <returns>Cell count, and the worst cell with its signed miss.</returns>
+        </member>
+        <member name="M:HaulBuilder.FinishStop.FinishingCells(System.Double[0:,0:],HaulBuilder.Grid,System.Double)">
+            <summary>Field cells outside the band, as the finishing list reports them.</summary>
+            <param name="LeftM">Residual in metres.</param>
+            <param name="Grid">Cell area and compaction.</param>
+            <param name="BandM">Miss that counts as done, in metres.</param>
+            <returns>One entry per cell.</returns>
+        </member>
+        <member name="M:HaulBuilder.FinishStop.BandMetres(HaulBuilder.HaulBuilderOptions)">
+            <summary>The wider of the finish tolerance and the grade band, in metres.</summary>
+            <param name="Options">Options for this run.</param>
+            <returns>Band in metres.</returns>
+        </member>
+        <member name="M:HaulBuilder.FinishStop.Apply(System.Double[0:,0:],System.Collections.Generic.IReadOnlyList{HaulBuilder.Pass})">
+            <summary>Applies trips to the residual.</summary>
+            <param name="LeftM">Residual in metres.</param>
+            <param name="Passes">Trips to apply.</param>
+        </member>
+        <member name="M:HaulBuilder.FinishStop.Beyond(System.Double,System.Double)">
+            <summary>Soil past the band on a high cell. Zero on any other cell.</summary>
+        </member>
+        <member name="M:HaulBuilder.FinishStop.FieldCellCount(System.Double[0:,0:],HaulBuilder.RoadPadSurface)">
+            <summary>Counts the open-field cells.</summary>
+        </member>
+        <member name="M:HaulBuilder.FinishStop.PutBack(HaulBuilder.Pass)">
+            <summary>Change in each cell when a haul is not driven. Its cut comes back and its fill goes away.</summary>
+        </member>
+        <member name="M:HaulBuilder.FinishStop.Collect(System.Double[0:,0:],System.Double,System.Double,System.Boolean)">
+            <summary>Cells past a limit on one side, each at most one lift deep.</summary>
+        </member>
+        <member name="M:HaulBuilder.FinishStop.Shift(System.Double[0:,0:],System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.ValueTuple{System.Int32,System.Int32},System.Double}},System.Double)">
+            <summary>Moves cells by a signed depth.</summary>
         </member>
         <member name="T:HaulBuilder.FlowField">
             <summary>
@@ -8634,6 +8890,19 @@
             <param name="Options">Production options for retiming.</param>
             <returns>The plan and the route without those hauls. The inputs when every haul carries a load.</returns>
         </member>
+        <member name="M:HaulBuilder.GuidancePlanner.RemoveHauls(HaulBuilder.GuidancePlanner.BuildResult,HaulBuilder.Route,System.Collections.Generic.List{System.Int32},HaulBuilder.Grid,HaulBuilder.AgdField,System.Double,HaulBuilder.HaulBuilderOptions)">
+            <summary>
+            Takes hauls off a guided plan, joins the drive over each gap, and hands their soil to finishing.
+            </summary>
+            <param name="Source">Guided plan aligned with the route.</param>
+            <param name="Route">Route the plan was built for.</param>
+            <param name="Removed">1-based hauls to take off, ascending.</param>
+            <param name="Grid">Field grid.</param>
+            <param name="Field">AGD field model.</param>
+            <param name="HeadingDeg">Lane axis heading.</param>
+            <param name="Options">Production options for retiming.</param>
+            <returns>The plan and route that remain. The same objects when nothing is removed.</returns>
+        </member>
         <member name="M:HaulBuilder.GuidancePlanner.ApplyObstacleRouting(HaulBuilder.GuidancePlanner.BuildResult,HaulBuilder.Route,HaulBuilder.Grid,HaulBuilder.AgdField,System.Double,HaulBuilder.HaulBuilderOptions,HaulBuilder.ObstacleField,System.Collections.Generic.IReadOnlyDictionary{System.Int32,HaulBuilder.ObstacleField})">
             <summary>
             Applies buffered static and per-route obstacles to an existing exact
@@ -9485,7 +9754,7 @@
             <param name="Route">The route used by the operation.</param>
             <param name="Options">Configuration controlling the operation.</param>
         </member>
-        <member name="M:HaulBuilder.HaulBuilderEngine.BuildGuidance(HaulBuilder.HaulBuilderResult,HaulBuilder.Grid,HaulBuilder.AgdField,HaulBuilder.Route,HaulBuilder.ObstacleField,System.Double,HaulBuilder.HaulBuilderOptions,HaulBuilder.GuidancePlanner.BuildResult,System.IProgress{HaulBuilder.GuidanceBuildProgress},System.Threading.CancellationToken)">
+        <member name="M:HaulBuilder.HaulBuilderEngine.BuildGuidance(HaulBuilder.HaulBuilderResult,HaulBuilder.Grid,HaulBuilder.AgdField,HaulBuilder.Route,HaulBuilder.ObstacleField,System.Double,HaulBuilder.HaulBuilderOptions,HaulBuilder.GuidancePlanner.BuildResult,System.IProgress{HaulBuilder.GuidanceBuildProgress},System.Threading.CancellationToken,HaulBuilder.RoadPadSurface)">
             <summary>
             Builds guidance.
             </summary>
@@ -9499,6 +9768,30 @@
             <param name="PrecomputedPlan">The precomputed plan used by the operation.</param>
             <param name="GuidanceProgress">Optional guidance-build progress reporter.</param>
             <param name="CancellationToken">Cancellation token observed during guidance construction.</param>
+        </member>
+        <member name="M:HaulBuilder.HaulBuilderEngine.StopFinishing(HaulBuilder.HaulBuilderResult,HaulBuilder.GuidancePlanner.BuildResult,HaulBuilder.Grid,HaulBuilder.AgdField,System.Double,HaulBuilder.HaulBuilderOptions,HaulBuilder.RoadPadSurface,System.Threading.CancellationToken)">
+            <summary>
+            Leaves out hauls that cost too much for the soil they move, then hauls any spot too deep to leave.
+            </summary>
+            <param name="Result">Run whose route and pass list change.</param>
+            <param name="Plan">Final guidance plan, aligned with the published route.</param>
+            <param name="Grid">Field grid.</param>
+            <param name="Field">AGD field model.</param>
+            <param name="HeadingDeg">Lane axis heading.</param>
+            <param name="Options">Production options.</param>
+            <param name="Roads">Road surface. Null when the field has none.</param>
+            <param name="CancellationToken">Cancellation token.</param>
+            <returns>The plan for the hauls that stay. The same plan when every rule is off.</returns>
+        </member>
+        <member name="M:HaulBuilder.HaulBuilderEngine.AddDragPass(HaulBuilder.HaulBuilderResult,HaulBuilder.Grid,HaulBuilder.RoadPadSurface,HaulBuilder.HaulBuilderOptions)">
+            <summary>
+            Ends the job with one drag coverage of the open field, and reports the spots it leaves deep.
+            It runs after the haul clock is built, so its hours are reported on their own.
+            </summary>
+            <param name="Result">Finished run. The coverage is added as its last finishing pass.</param>
+            <param name="Grid">Field grid.</param>
+            <param name="Roads">Road surface. The blade stays up on it. Null when the field has none.</param>
+            <param name="Options">Production options.</param>
         </member>
         <member name="M:HaulBuilder.HaulBuilderEngine.PublishLoadedHauls(HaulBuilder.HaulBuilderResult,HaulBuilder.GuidancePlanner.BuildResult,HaulBuilder.Grid,HaulBuilder.AgdField,System.Double,HaulBuilder.HaulBuilderOptions)">
             <summary>
@@ -10648,6 +10941,37 @@
         <member name="P:HaulBuilder.HaulBuilderResult.UnpublishedLoadBcy">
             <summary>
             Gets or sets the load those unpublished hauls were carrying, in bank cubic yards.
+            </summary>
+        </member>
+        <member name="P:HaulBuilder.HaulBuilderResult.FinishStopHaulCount">
+            <summary>
+            Gets or sets how many guided hauls the finishing stop left out.
+            </summary>
+        </member>
+        <member name="P:HaulBuilder.HaulBuilderResult.FinishStopBcy">
+            <summary>
+            Gets or sets the soil those hauls carried, in bank cubic yards.
+            </summary>
+        </member>
+        <member name="P:HaulBuilder.HaulBuilderResult.DeepSpotHaulCount">
+            <summary>
+            Gets or sets how many hauls were added for spots past the deep limit.
+            </summary>
+        </member>
+        <member name="P:HaulBuilder.HaulBuilderResult.DeepSpotBcy">
+            <summary>
+            Gets or sets the soil the deep-spot hauls carry, in bank cubic yards.
+            </summary>
+        </member>
+        <member name="P:HaulBuilder.HaulBuilderResult.DeepSpotCellCount">
+            <summary>
+            Gets or sets how many cells the finished plan leaves past the deep limit.
+            </summary>
+        </member>
+        <member name="P:HaulBuilder.HaulBuilderResult.DragPass">
+            <summary>
+            Gets or sets the drag coverage that ends the job. Null when the option is off.
+            Its hours are not part of the haul clock.
             </summary>
         </member>
         <member name="P:HaulBuilder.HaulBuilderResult.ResidueSweepHaulCount">
@@ -12065,6 +12389,42 @@
             Gets or sets how many leftover headings are swept before the rest
             goes to the finishing pass. Each sweep is a serpentine of straight
             lines. The default is 2. Zero sends every leftover cell to finishing.
+            </summary>
+        </member>
+        <member name="P:HaulBuilder.HaulOptimizationOptions.ScaleCostBaseline">
+            <summary>
+            Gets or sets whether the haul cost limit is fixed from a share of this job's loads.
+            Off uses the first 500 flow trips, so a field with fewer never gets a limit.
+            </summary>
+        </member>
+        <member name="P:HaulBuilder.HaulOptimizationOptions.LateCostRatio">
+            <summary>
+            Gets or sets the guided cost, as a multiple of the median load, above which a finished haul is left out.
+            It is checked after guidance, so every stage is held to it. Zero is off. The haul search uses 3.
+            </summary>
+        </member>
+        <member name="P:HaulBuilder.HaulOptimizationOptions.StopHaulingBcyPerAcre">
+            <summary>
+            Gets or sets the cut outside the grade band, in bank cubic yards per acre, that may be left to finishing.
+            The dearest hauls are left first. Zero is off.
+            </summary>
+        </member>
+        <member name="P:HaulBuilder.HaulOptimizationOptions.DeepSpotMm">
+            <summary>
+            Gets or sets the miss, in millimetres, that is never left to finishing.
+            A deeper spot is hauled, or reported when no haul reaches it. Zero is off.
+            </summary>
+        </member>
+        <member name="P:HaulBuilder.HaulOptimizationOptions.FinishDragPass">
+            <summary>
+            Gets or sets whether the job ends with one drag coverage, blade at the target.
+            The correcting stage then leaves light work to that coverage instead of turning it into hauls.
+            </summary>
+        </member>
+        <member name="P:HaulBuilder.HaulOptimizationOptions.MaxLoadedDetourRatio">
+            <summary>
+            Gets or sets how far a loaded scraper may drive to its next cut piece, as a multiple of the straight distance.
+            A piece past the limit waits for another haul. Zero is off.
             </summary>
         </member>
         <member name="M:HaulBuilder.HaulOptimizationOptions.Clone">
@@ -15469,6 +15829,11 @@
             <summary>
             Gets or sets whether this trip is the finishing pass.
             Finishing trips are driven after sweep-up.
+            </summary>
+        </member>
+        <member name="P:HaulBuilder.Pass.IsDragCoverage">
+            <summary>
+            Gets or sets whether this is the drag coverage that ends the job. It has no haul path of its own.
             </summary>
         </member>
         <member name="P:HaulBuilder.Pass.StackedLifts">
@@ -23933,6 +24298,29 @@
             Zero when no scope is set or the option is off, so a piece is added exactly as today.
             </summary>
         </member>
+        <member name="P:HaulBuilder.SmallLoadRules.MaxLoadedDetourRatio">
+            <summary>
+            Longest loaded drive to the next piece, as a multiple of the straight distance.
+            Zero when no scope is set or the option is off.
+            </summary>
+        </member>
+        <member name="P:HaulBuilder.SmallLoadRules.HopLimitIsOn">
+            <summary>
+            True when a hop between pieces has a limit. The cap and the detour ratio share the same checks.
+            </summary>
+        </member>
+        <member name="P:HaulBuilder.SmallLoadRules.FinishDragPass">
+            <summary>True when this run ends with a drag coverage.</summary>
+        </member>
+        <member name="P:HaulBuilder.SmallLoadRules.DragBcyPerAcre">
+            <summary>
+            Soil, in bank cubic yards per acre, light enough for the drag coverage.
+            The stop rule when it is on, or 20.
+            </summary>
+        </member>
+        <member name="F:HaulBuilder.SmallLoadRules.DEFAULT_DRAG_BCY_PER_ACRE">
+            <summary>Soil a drag coverage is given when no stop rule is set, in bank cubic yards per acre.</summary>
+        </member>
         <member name="P:HaulBuilder.SmallLoadRules.EntryLineupM">
             <summary>
             Entry straight for this run, in metres.
@@ -24153,6 +24541,15 @@
         </member>
         <member name="F:HaulBuilder.SmallLoadRules.Snapshot.MaxBladeUpTransitM">
             <summary>Blade-up cap in metres. Zero does not limit a growing bowl.</summary>
+        </member>
+        <member name="F:HaulBuilder.SmallLoadRules.Snapshot.MaxLoadedDetourRatio">
+            <summary>Loaded detour limit as a multiple of the straight distance. Zero is off.</summary>
+        </member>
+        <member name="F:HaulBuilder.SmallLoadRules.Snapshot.FinishDragPass">
+            <summary>True when the run ends with a drag coverage.</summary>
+        </member>
+        <member name="F:HaulBuilder.SmallLoadRules.Snapshot.StopHaulingBcyPerAcre">
+            <summary>Stop rule in bank cubic yards per acre. Zero is off.</summary>
         </member>
         <member name="F:HaulBuilder.SmallLoadRules.Snapshot.EntryLineupM">
             <summary>Entry straight in metres. The equipment length when the option is unset.</summary>

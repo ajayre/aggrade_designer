@@ -57,6 +57,12 @@ namespace AgGradeDesigner.ViewModels
             "Optimization.OptimizeRouteOrderByDistance",
             "Optimization.ClusterModeLoadFraction",
             "Optimization.PackingMinLoadPct",
+            "Optimization.ScaleCostBaseline",
+            "Optimization.LateCostRatio",
+            "Optimization.StopHaulingBcyPerAcre",
+            "Optimization.DeepSpotMm",
+            "Optimization.FinishDragPass",
+            "Optimization.MaxLoadedDetourRatio",
             "EnablePivot",
             "PivotCenter",
             "PivotWheelbaseFt",
@@ -78,6 +84,17 @@ namespace AgGradeDesigner.ViewModels
             "Ponding.MapPixelsPerCell",
             "Ponding.OutletSpecs",
             "Ponding.OutletPolygonSpecs"
+        };
+
+        /// <summary>The settings the finishing stop switch turns on together.</summary>
+        private static readonly HashSet<string> FinishingStopNames = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Optimization.ScaleCostBaseline",
+            "Optimization.LateCostRatio",
+            "Optimization.StopHaulingBcyPerAcre",
+            "Optimization.DeepSpotMm",
+            "Optimization.FinishDragPass",
+            "Optimization.MaxLoadedDetourRatio"
         };
 
         /// <summary>Profile fields whose box follows the preset until the user sets them.</summary>
@@ -104,6 +121,9 @@ namespace AgGradeDesigner.ViewModels
         /// <summary>Rows keyed by catalogue name.</summary>
         private readonly Dictionary<string, HaulSettingRowViewModel> _Rows = new Dictionary<string, HaulSettingRowViewModel>(StringComparer.Ordinal);
 
+        /// <summary>True while the finishing stop switch is being set from its six rows, or is setting them.</summary>
+        private bool _SyncingFinishingStop;
+
         /// <summary>
         /// Initializes haul bindings from the active project.
         /// </summary>
@@ -127,6 +147,7 @@ namespace AgGradeDesigner.ViewModels
             foreach (HaulSettingRowViewModel Row in _Rows.Values)
                 Row.ClearEdited();
             UpdatePivotRowEnabled();
+            ShowFinishingStopState();
         }
 
         /// <summary>Sidebar groups, in catalogue order.</summary>
@@ -134,7 +155,19 @@ namespace AgGradeDesigner.ViewModels
 
         /// <summary>Group whose settings are shown beside the sidebar.</summary>
         [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(ShowsFinishingStop))]
         private HaulSettingGroupViewModel? _SelectedGroup;
+
+        /// <summary>True when the shown group holds the finishing stop settings.</summary>
+        public bool ShowsFinishingStop =>
+            SelectedGroup != null && SelectedGroup.Rows.Any(Row => FinishingStopNames.Contains(Row.CatalogueName));
+
+        /// <summary>
+        /// One switch for the six finishing stop settings. On writes the tested values. Off turns each one off.
+        /// It reads on only while all six are on.
+        /// </summary>
+        [ObservableProperty]
+        private bool _FinishingStop;
 
         /// <summary>Whether the user accepted the edited haul settings.</summary>
         [ObservableProperty]
@@ -159,6 +192,69 @@ namespace AgGradeDesigner.ViewModels
             )
         {
             return _Rows[CatalogueName];
+        }
+
+        /// <summary>
+        /// Writes the six settings when the user moves the finishing stop switch.
+        /// </summary>
+        /// <param name="value">New switch state.</param>
+        partial void OnFinishingStopChanged
+            (
+            bool value
+            )
+        {
+            if (_SyncingFinishingStop)
+                return;
+
+            _SyncingFinishingStop = true;
+            try
+            {
+                // intent: these are user edits, so OK stores them. A value typed afterwards still wins.
+                Row("Optimization.ScaleCostBaseline").Toggle = value;
+                Row("Optimization.FinishDragPass").Toggle = value;
+                Row("Optimization.LateCostRatio").Text = FormatPlain(value ? HaulOptimizationSettings.FINISHING_STOP_COST_RATIO : 0.0);
+                Row("Optimization.StopHaulingBcyPerAcre").Text = FormatPlain(value ? HaulOptimizationSettings.FINISHING_STOP_BCY_PER_ACRE : 0.0);
+                Row("Optimization.DeepSpotMm").Text = FormatDepth(value ? HaulOptimizationSettings.FINISHING_STOP_DEEP_SPOT_MM : 0.0);
+                Row("Optimization.MaxLoadedDetourRatio").Text = FormatPlain(value ? HaulOptimizationSettings.FINISHING_STOP_DETOUR_RATIO : 0.0);
+            }
+            finally
+            {
+                _SyncingFinishingStop = false;
+            }
+        }
+
+        /// <summary>
+        /// Sets the finishing stop switch from its six rows without writing back to them.
+        /// </summary>
+        private void ShowFinishingStopState
+            (
+            )
+        {
+            if (_SyncingFinishingStop)
+                return;
+
+            _SyncingFinishingStop = true;
+            try
+            {
+                FinishingStop = FinishingStopNames.All(Name => IsRowOn(Row(Name)));
+            }
+            finally
+            {
+                _SyncingFinishingStop = false;
+            }
+        }
+
+        /// <summary>
+        /// True when a switch is on, or a number box holds more than zero.
+        /// </summary>
+        /// <param name="Row">Row to read.</param>
+        /// <returns>True when the setting is on.</returns>
+        private static bool IsRowOn
+            (
+            HaulSettingRowViewModel Row
+            )
+        {
+            return Row.IsToggle ? Row.Toggle : TryParse(Row.Text, out double Value) && Value > 0.0;
         }
 
         /// <summary>
@@ -292,7 +388,39 @@ namespace AgGradeDesigner.ViewModels
                 return false;
             }
 
+            HaulOptimizationSettings Optimization = _SessionHaulSettings.Optimization;
+            if (!IsOffOrAtLeast(Optimization.LateCostRatio, 1.0) || !IsOffOrAtLeast(Optimization.MaxLoadedDetourRatio, 1.0))
+            {
+                _ = DialogService.ShowMessageAsync(
+                    "Haul settings",
+                    "Late cost ratio and max loaded detour ratio must be 1 or more. Use 0 to turn either one off.");
+                return false;
+            }
+
+            if (Optimization.StopHaulingBcyPerAcre < 0.0 || Optimization.DeepSpotMm < 0.0)
+            {
+                _ = DialogService.ShowMessageAsync(
+                    "Haul settings",
+                    "The stop hauling and deep spot limits must be zero or greater. Use 0 to turn either one off.");
+                return false;
+            }
+
             return true;
+        }
+
+        /// <summary>
+        /// True when a limit is off, or is at least the smallest value the library accepts.
+        /// </summary>
+        /// <param name="Value">Limit to check. Zero is off.</param>
+        /// <param name="Smallest">Smallest value that is not off.</param>
+        /// <returns>True when the library accepts it.</returns>
+        private static bool IsOffOrAtLeast
+            (
+            double Value,
+            double Smallest
+            )
+        {
+            return Value == 0.0 || Value >= Smallest;
         }
 
         /// <summary>
@@ -394,6 +522,8 @@ namespace AgGradeDesigner.ViewModels
                 "ResidueSweep" or "AllowLeaveField" or "EnablePivot"
                     or "Optimization.EnableEarlyFullStripBanding"
                     or "Optimization.OptimizeRouteOrderByDistance"
+                    or "Optimization.ScaleCostBaseline"
+                    or "Optimization.FinishDragPass"
                     or "Ponding.Optimize" or "Ponding.Audit" or "Ponding.NoImplicitAudit"
                     or "Ponding.TargetSpillOutlets" or "Ponding.FailOnWarn" or "Ponding.IncludeMap"
                     => HaulSettingEditorKind.Toggle,
@@ -488,6 +618,9 @@ namespace AgGradeDesigner.ViewModels
 
             if (Row.CatalogueName == "EnablePivot")
                 UpdatePivotRowEnabled();
+
+            if (FinishingStopNames.Contains(Row.CatalogueName))
+                ShowFinishingStopState();
         }
 
         /// <summary>
@@ -636,6 +769,24 @@ namespace AgGradeDesigner.ViewModels
                     break;
                 case "Optimization.PackingMinLoadPct":
                     Row.SetTextQuiet(FormatPlain(Optimization.PackingMinLoadPct));
+                    break;
+                case "Optimization.ScaleCostBaseline":
+                    Row.SetToggleQuiet(Optimization.ScaleCostBaseline);
+                    break;
+                case "Optimization.LateCostRatio":
+                    Row.SetTextQuiet(FormatPlain(Optimization.LateCostRatio));
+                    break;
+                case "Optimization.StopHaulingBcyPerAcre":
+                    Row.SetTextQuiet(FormatPlain(Optimization.StopHaulingBcyPerAcre));
+                    break;
+                case "Optimization.DeepSpotMm":
+                    Row.SetTextQuiet(FormatDepth(Optimization.DeepSpotMm));
+                    break;
+                case "Optimization.FinishDragPass":
+                    Row.SetToggleQuiet(Optimization.FinishDragPass);
+                    break;
+                case "Optimization.MaxLoadedDetourRatio":
+                    Row.SetTextQuiet(FormatPlain(Optimization.MaxLoadedDetourRatio));
                     break;
                 case "EnablePivot":
                     Row.SetToggleQuiet(Settings.Pivot);
@@ -817,6 +968,28 @@ namespace AgGradeDesigner.ViewModels
                 case "Optimization.PackingMinLoadPct":
                     if (TryParse(Row.Text, out double Packing))
                         Optimization.PackingMinLoadPct = Packing;
+                    break;
+                case "Optimization.ScaleCostBaseline":
+                    Optimization.ScaleCostBaseline = Row.Toggle;
+                    break;
+                case "Optimization.LateCostRatio":
+                    if (TryParse(Row.Text, out double LateRatio))
+                        Optimization.LateCostRatio = LateRatio;
+                    break;
+                case "Optimization.StopHaulingBcyPerAcre":
+                    if (TryParse(Row.Text, out double StopRate))
+                        Optimization.StopHaulingBcyPerAcre = StopRate;
+                    break;
+                case "Optimization.DeepSpotMm":
+                    if (TryParse(Row.Text, out double DeepSpot))
+                        Optimization.DeepSpotMm = DepthMm(DeepSpot);
+                    break;
+                case "Optimization.FinishDragPass":
+                    Optimization.FinishDragPass = Row.Toggle;
+                    break;
+                case "Optimization.MaxLoadedDetourRatio":
+                    if (TryParse(Row.Text, out double DetourRatio))
+                        Optimization.MaxLoadedDetourRatio = DetourRatio;
                     break;
                 case "EnablePivot":
                     Settings.Pivot = Row.Toggle;

@@ -298,6 +298,12 @@ namespace AgGradeDesigner.Core.Haul
             Target.OptimizeRouteOrderByDistance = Source.OptimizeRouteOrderByDistance;
             Target.ClusterModeLoadFraction = Source.ClusterModeLoadFraction;
             Target.PackingMinLoadPct = Source.PackingMinLoadPct;
+            Target.ScaleCostBaseline = Source.ScaleCostBaseline;
+            Target.LateCostRatio = Source.LateCostRatio;
+            Target.StopHaulingBcyPerAcre = Source.StopHaulingBcyPerAcre;
+            Target.DeepSpotMm = Source.DeepSpotMm;
+            Target.FinishDragPass = Source.FinishDragPass;
+            Target.MaxLoadedDetourRatio = Source.MaxLoadedDetourRatio;
         }
 
         /// <summary>

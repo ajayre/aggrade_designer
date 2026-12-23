@@ -29,7 +29,8 @@ namespace AgGradeDesigner.Core.Haul
                 FillEndY = Pass.FillEndXy.Item2,
                 // intent: without this flag a reload tiles the ribbon back into the old lanes
                 RibbonOrder = Pass.RibbonOrder,
-                Stage = Pass.Stage
+                Stage = Pass.Stage,
+                DragCoverage = Pass.IsDragCoverage
             };
 
             foreach ((ValueTuple<int, int> Cell, double Depth) Entry in Pass.CutCells)

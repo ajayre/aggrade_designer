@@ -62,6 +62,13 @@
                     <StackPanel Spacing="8" VerticalAlignment="Top">
                         <TextBlock Text="{Binding SelectedGroup.Title}" FontSize="16" FontWeight="SemiBold"
                                    Foreground="{StaticResource AgAccentGreenBrush}" Margin="0,0,0,8"/>
+                        <Grid ColumnDefinitions="*,200" ColumnSpacing="12" Margin="0,2,0,8"
+                              IsVisible="{Binding ShowsFinishingStop}"
+                              ToolTip.Tip="Stops chasing small leftover dirt and ends with one drag pass. Sets the six settings below to the tested values. Best on small fields.">
+                            <TextBlock Text="Finishing stop" VerticalAlignment="Center" FontWeight="SemiBold"
+                                       Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding FinishingStop}" HorizontalAlignment="Left"/>
+                        </Grid>
                         <ItemsControl ItemsSource="{Binding SelectedGroup.Rows}"
                                       ItemTemplate="{StaticResource HaulSettingRowTemplate}"/>
                     </StackPanel>

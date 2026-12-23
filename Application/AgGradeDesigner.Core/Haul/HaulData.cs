@@ -72,6 +72,11 @@ namespace AgGradeDesigner.Core.Haul
         /// rather than clamped onto the field cells. Missing values stay <see cref="HaulBuilder.HaulStage.Flow"/>.
         /// </summary>
         public HaulBuilder.HaulStage Stage { get; set; }
+
+        /// <summary>
+        /// True for the drag coverage that ends the job. It has no guidance path, so it is not a route to drive.
+        /// </summary>
+        public bool DragCoverage { get; set; }
     }
 
     /// <summary>
@@ -359,6 +364,21 @@ namespace AgGradeDesigner.Core.Haul
         }
 
         /// <summary>
+        /// True when a planner pass is the drag coverage that ends the job.
+        /// </summary>
+        /// <param name="PlannerIndex">0-based planner pass index.</param>
+        /// <returns>True for the drag coverage. False for a haul, or an index outside the plan.</returns>
+        public bool IsDragCoverage
+            (
+            int PlannerIndex
+            )
+        {
+            return PlannerIndex >= 0
+                && PlannerIndex < Payload.OrderedPasses.Count
+                && Payload.OrderedPasses[PlannerIndex].DragCoverage;
+        }
+
+        /// <summary>
         /// Returns the 0-based planner pass index shown at a drive step.
         /// </summary>
         /// <param name="DriveIndex">Zero-based position in drive order.</param>
@@ -402,6 +422,10 @@ namespace AgGradeDesigner.Core.Haul
             IReadOnlyList<HaulBuilder.Pass> Passes = ResolveOrderedPasses();
             if (DriveIndex <= 0 || Passes.Count == 0)
                 return Array.Empty<HaulBuilder.Pass>();
+
+            // intent: the drag step has no path to draw, so it shows the ground the coverage leaves
+            if (DriveIndex < RouteStepCount && IsDragCoverage(PlannerPassIndexForDriveStep(DriveIndex)))
+                DriveIndex++;
 
             if (Payload.DriveOrder.Count == 0)
             {

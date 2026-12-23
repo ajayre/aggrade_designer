@@ -464,7 +464,13 @@ namespace AgGradeDesigner.Core.Persistence
                 BoolAttr("enableEarlyFullStripBanding", Optimization.EnableEarlyFullStripBanding),
                 BoolAttr("optimizeRouteOrderByDistance", Optimization.OptimizeRouteOrderByDistance),
                 Attr("clusterModeLoadFraction", Optimization.ClusterModeLoadFraction),
-                Attr("packingMinLoadPct", Optimization.PackingMinLoadPct));
+                Attr("packingMinLoadPct", Optimization.PackingMinLoadPct),
+                BoolAttr("scaleCostBaseline", Optimization.ScaleCostBaseline),
+                Attr("lateCostRatio", Optimization.LateCostRatio),
+                Attr("stopHaulingBcyPerAcre", Optimization.StopHaulingBcyPerAcre),
+                Attr("deepSpotMm", Optimization.DeepSpotMm),
+                BoolAttr("finishDragPass", Optimization.FinishDragPass),
+                Attr("maxLoadedDetourRatio", Optimization.MaxLoadedDetourRatio));
         }
 
         /// <summary>
@@ -786,6 +792,12 @@ namespace AgGradeDesigner.Core.Persistence
             Optimization.EnableEarlyFullStripBanding = ParseBoolAttr(El, "enableEarlyFullStripBanding", Defaults.EnableEarlyFullStripBanding);
             Optimization.OptimizeRouteOrderByDistance = ParseBoolAttr(El, "optimizeRouteOrderByDistance", Defaults.OptimizeRouteOrderByDistance);
             Optimization.ClusterModeLoadFraction = ParseAttrDouble(El, "clusterModeLoadFraction", Defaults.ClusterModeLoadFraction);
+            Optimization.ScaleCostBaseline = ParseBoolAttr(El, "scaleCostBaseline", Defaults.ScaleCostBaseline);
+            Optimization.LateCostRatio = ParseAttrDouble(El, "lateCostRatio", Defaults.LateCostRatio);
+            Optimization.StopHaulingBcyPerAcre = ParseAttrDouble(El, "stopHaulingBcyPerAcre", Defaults.StopHaulingBcyPerAcre);
+            Optimization.DeepSpotMm = ParseAttrDouble(El, "deepSpotMm", Defaults.DeepSpotMm);
+            Optimization.FinishDragPass = ParseBoolAttr(El, "finishDragPass", Defaults.FinishDragPass);
+            Optimization.MaxLoadedDetourRatio = ParseAttrDouble(El, "maxLoadedDetourRatio", Defaults.MaxLoadedDetourRatio);
             // intent: the old optimisation floor was the packing top-up, not the publish floor
             if (El.Attribute("packingMinLoadPct") != null)
                 Optimization.PackingMinLoadPct = ParseAttrDouble(El, "packingMinLoadPct", Defaults.PackingMinLoadPct);

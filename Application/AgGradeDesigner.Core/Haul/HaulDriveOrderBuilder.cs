@@ -29,6 +29,14 @@ namespace AgGradeDesigner.Core.Haul
             if (Passes.Count == 0)
                 return;
 
+            // intent: the drag coverage is not a haul trip. It is planned last, and it is driven last.
+            int HaulCount = Passes.Count;
+            if (Data.IsDragCoverage(HaulCount - 1))
+                HaulCount--;
+
+            if (HaulCount == 0)
+                return;
+
             if (!Project.HasSurvey || !Project.HasDesign || Project.Survey == null || Project.DesignGrid == null)
                 return;
 
@@ -67,16 +75,19 @@ namespace AgGradeDesigner.Core.Haul
                     ?? HaulProfileDefaults.AllowLeaveField(Settings.PlanProfile);
                 HaulBuilder.TripGuidance.JobGuidance Job = HaulBuilder.TripGuidance.Build(
                     Grid,
-                    Passes,
+                    HaulCount == Passes.Count ? Passes : Passes.Take(HaulCount).ToList(),
                     Clock,
                     BowlM3,
                     BladeM,
                     RadiusM,
                     -1,
                     LeaveField);
-                List<int> Indexes = HaulDriveOrder.PlannerIndexes(Job, Passes.Count);
+                List<int> Indexes = HaulDriveOrder.PlannerIndexes(Job, HaulCount);
                 if (Indexes.Count == 0)
                     return;
+
+                if (HaulCount < Passes.Count)
+                    Indexes.Add(HaulCount);
 
                 Data.Payload.DriveOrder = Indexes;
                 Data.Payload.Messages.Add(

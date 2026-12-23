@@ -410,6 +410,10 @@ namespace AgGradeDesigner.Core.Export
             {
                 int HaulPath = RouteIndex + 1;
                 HaulPassDto Pass = Passes[RouteIndex];
+                // intent: the drag coverage has no guidance path, so the controller must not list it as a route
+                if (Pass.DragCoverage)
+                    continue;
+
                 HaulCutFillPairDto? Pair = FindPair(Pairs, HaulPath);
 
                 ResolveCutStartBin(Grid, Pass.CutStartX, Pass.CutStartY, out int CutStartBinX, out int CutStartBinY);
