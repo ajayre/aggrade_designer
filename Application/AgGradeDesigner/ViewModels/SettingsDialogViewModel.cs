@@ -167,22 +167,9 @@ namespace AgGradeDesigner.ViewModels
         private bool _DebugLogEnabled;
 
         /// <summary>
-        /// Whether the next haul runs write a HaulBuilder debug trace file.
-        /// Off until the user turns it on. The choice lasts for this application session only.
+        /// Folder where Designer debug logs are written.
         /// </summary>
-        [ObservableProperty]
-        private bool _HaulDebugTraceEnabled;
-
-        /// <summary>
-        /// Folder where Designer debug logs and haul debug trace files are written.
-        /// </summary>
-        public string HaulDebugTraceFolderPath => HaulDebugTraceSession.FolderPath;
-
-        /// <summary>
-        /// Full path of the trace file from the latest haul calculation, including the file name.
-        /// Empty until a calculation runs with haul debug output on.
-        /// </summary>
-        public string HaulDebugTraceFilePath => HaulDebugTraceSession.FilePath;
+        public string DebugLogFolderPath => ImportDiagnosticsLog.FolderPath;
 
         /// <summary>
         /// Selected display unit option row for the combo box.
@@ -293,7 +280,6 @@ namespace AgGradeDesigner.ViewModels
             _SettingsService.SaveAiSettings(_SessionAiSettings);
             _SettingsService.SaveDisplayUnitsSettings(_SessionDisplayUnitsSettings);
             ImportDiagnosticsLog.SetEnabled(_SessionDebugLogEnabled, "Settings");
-            CommitHaulDebugTrace();
 
             // intent: equipment and the diesel price are shared by haul and the next new project, without rewriting travel or guidance
             HaulSettings UserHaul = _SettingsService.LoadHaulSettingsForDialog();
@@ -393,21 +379,6 @@ namespace AgGradeDesigner.ViewModels
 
             _SessionDebugLogEnabled = ImportDiagnosticsLog.IsEnabled;
             DebugLogEnabled = _SessionDebugLogEnabled;
-
-            HaulDebugTraceEnabled = HaulDebugTraceSession.IsEnabled;
-            OnPropertyChanged(nameof(HaulDebugTraceFilePath));
-            OnPropertyChanged(nameof(HaulDebugTraceFolderPath));
-        }
-
-        /// <summary>
-        /// Stores whether later haul calculations write a debug trace.
-        /// Each calculation allocates its own file. The choice is not written to the user settings file.
-        /// </summary>
-        private void CommitHaulDebugTrace
-            (
-            )
-        {
-            HaulDebugTraceSession.SetEnabled(HaulDebugTraceEnabled);
         }
 
         /// <summary>
@@ -415,11 +386,11 @@ namespace AgGradeDesigner.ViewModels
         /// The folder is created when it is missing.
         /// </summary>
         [RelayCommand]
-        private void OpenHaulDebugTraceFolder
+        private void OpenDebugLogFolder
             (
             )
         {
-            string Folder = HaulDebugTraceSession.EnsureFolder();
+            string Folder = ImportDiagnosticsLog.EnsureFolder();
             // intent: a trailing separator makes explorer treat the closing quote as escaped
             Folder = Path.TrimEndingDirectorySeparator(Folder);
             Process.Start(new ProcessStartInfo

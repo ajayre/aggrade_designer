@@ -227,7 +227,7 @@ namespace AgGradeDesigner.Core.Water
             if (!Project.HasHaulData || Project.HaulData == null)
                 return null;
 
-            HaulBuilder.Grid LeveledGrid = HaulSurfaceBuilder.ResolveLeveledGrid(Project.HaulData, Project, RouteScrubIndex);
+            HaulGrid LeveledGrid = HaulSurfaceBuilder.ResolveLeveledGrid(Project.HaulData, Project, RouteScrubIndex);
             return TryBuildFromLeveledHaulGrid(LeveledGrid);
         }
 
@@ -238,7 +238,7 @@ namespace AgGradeDesigner.Core.Water
         /// <returns>Elevation grid with north at row 0, or null when no valid cells exist.</returns>
         internal static ElevationGrid? TryBuildFromLeveledHaulGrid
             (
-            HaulBuilder.Grid LeveledGrid
+            HaulGrid LeveledGrid
             )
         {
             if ((LeveledGrid.Width <= 0) || (LeveledGrid.Height <= 0))

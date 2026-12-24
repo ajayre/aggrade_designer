@@ -45,8 +45,8 @@ namespace AgGradeDesigner.Core.Tests.Haul
             HaulFlowFieldResolver.ClearCache();
             ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
             HaulSettings Settings = new HaulSettings();
-            HaulData Data = HaulEngineService.Generate(Project, Settings);
-            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(Data, Project, Settings)
+            HaulData Data = SharedHaulPlans.Get(Project, Settings);
+            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(Data)
                 ?? throw new InvalidOperationException("Expected resolved haul flow data.");
 
             Assert.True(FieldBounds.TryFromProject(Project, out FieldBounds Bounds));
@@ -83,8 +83,8 @@ namespace AgGradeDesigner.Core.Tests.Haul
             HaulFlowFieldResolver.ClearCache();
             ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
             HaulSettings Settings = new HaulSettings();
-            HaulData Data = HaulEngineService.Generate(Project, Settings);
-            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(Data, Project, Settings)
+            HaulData Data = SharedHaulPlans.Get(Project, Settings);
+            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(Data)
                 ?? throw new InvalidOperationException("Expected resolved haul flow data.");
 
             Assert.True(FieldBounds.TryFromProject(Project, out FieldBounds Bounds));
@@ -142,8 +142,8 @@ namespace AgGradeDesigner.Core.Tests.Haul
             HaulFlowFieldResolver.ClearCache();
             ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
             HaulSettings Settings = new HaulSettings();
-            HaulData Data = HaulEngineService.Generate(Project, Settings);
-            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(Data, Project, Settings)
+            HaulData Data = SharedHaulPlans.Get(Project, Settings);
+            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(Data)
                 ?? throw new InvalidOperationException("Expected resolved haul flow data.");
 
             Assert.True(FieldBounds.TryFromProject(Project, out FieldBounds Bounds));
@@ -175,17 +175,24 @@ namespace AgGradeDesigner.Core.Tests.Haul
             HaulFlowFieldResolver.ClearCache();
             ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
             HaulSettings Settings = new HaulSettings();
-            HaulData Data = HaulEngineService.Generate(Project, Settings);
-            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(Data, Project, Settings)
+            HaulData Data = SharedHaulPlans.Get(Project, Settings);
+            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(Data)
                 ?? throw new InvalidOperationException("Expected resolved haul flow data.");
 
-            Assert.True(FieldBounds.TryFromProject(Project, out FieldBounds Bounds));
-            MapViewFitResult Fit = MapViewFitter.Fit(Bounds, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
-            double MetresPerPixel = FieldRenderer.EstimateMetresPerPixel(Fit.CentreLat, Fit.ZoomFactor);
+            Assert.True(FieldBounds.TryFromProject(Project, out FieldBounds Whole));
+            // The plan may have no arrows right at the field edge, so clip to a box through the middle of them.
+            FieldBounds Bounds = new FieldBounds
+            {
+                MinLat = (Whole.MinLat + Whole.CentreLat) / 2.0,
+                MaxLat = (Whole.MaxLat + Whole.CentreLat) / 2.0,
+                MinLon = (Whole.MinLon + Whole.CentreLon) / 2.0,
+                MaxLon = (Whole.MaxLon + Whole.CentreLon) / 2.0
+            };
 
             int WithoutClip = CountDrawableTriangles(Resolved, Bounds, ClipVertices: false);
             int WithClip = CountDrawableTriangles(Resolved, Bounds, ClipVertices: true);
             Assert.True(WithoutClip > 0);
+            Assert.True(WithClip > 0);
             Assert.True(WithClip < WithoutClip, "Expected field-bounds clipping to remove edge triangles.");
         }
 
@@ -199,7 +206,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
         {
             HaulFlowFieldResolver.ResolvedHaulFlow Empty = new HaulFlowFieldResolver.ResolvedHaulFlow
             {
-                Grid = new HaulBuilder.Grid(
+                Grid = new HaulGrid(
                     1.0,
                     1,
                     1,
@@ -207,17 +214,10 @@ namespace AgGradeDesigner.Core.Tests.Haul
                     0.0,
                     15,
                     true,
-                    36.0,
-                    -90.0,
                     new double[1, 1],
                     new double[1, 1],
-                    new bool[1, 1] { { true } },
-                    1.0,
-                    1.0,
-                    50.0,
-                    new List<List<(double X, double Y)>>()),
-                Flow = new HaulBuilder.FlowField(
-                    new double[1, 1],
+                    new bool[1, 1] { { true } }),
+                Flow = new HaulFlowField(
                     new double[1, 1],
                     new double[1, 1],
                     new double[1, 1],
@@ -319,8 +319,8 @@ namespace AgGradeDesigner.Core.Tests.Haul
             )
         {
             float MaxLength = 0f;
-            HaulBuilder.Grid Grid = Resolved.Grid;
-            HaulBuilder.FlowField Flow = Resolved.Flow;
+            HaulGrid Grid = Resolved.Grid;
+            HaulFlowField Flow = Resolved.Flow;
 
             for (int By = 0; By < Grid.Height; By += Resolved.ArrowStride)
             {
@@ -362,8 +362,8 @@ namespace AgGradeDesigner.Core.Tests.Haul
             )
         {
             int Count = 0;
-            HaulBuilder.Grid Grid = Resolved.Grid;
-            HaulBuilder.FlowField Flow = Resolved.Flow;
+            HaulGrid Grid = Resolved.Grid;
+            HaulFlowField Flow = Resolved.Flow;
 
             for (int By = 0; By < Grid.Height; By += Resolved.ArrowStride)
             {
@@ -388,7 +388,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
         private static bool AreAllTriangleVerticesInsideClipForTest
             (
             FieldBounds Bounds,
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             HaulFlowArrowGeometry.ArrowTriangleUtm Triangle
             )
         {
@@ -403,7 +403,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
         private static bool IsInsideClipForTest
             (
             FieldBounds Bounds,
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             double Easting,
             double Northing
             )
@@ -451,7 +451,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             double CentreLon,
             double MetresPerPixel,
             MapViewport MapViewport,
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             double Easting,
             double Northing,
             out float ScreenX,

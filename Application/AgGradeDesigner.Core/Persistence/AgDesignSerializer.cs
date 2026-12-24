@@ -387,16 +387,16 @@ namespace AgGradeDesigner.Core.Persistence
             )
         {
             HaulEl.Add(
-                new XAttribute("planProfile", Settings.PlanProfile.ToString()),
+                new XAttribute("stopBcyPerAcre", Settings.StopBcyPerAcre.ToString("G17", CultureInfo.InvariantCulture)),
+                new XAttribute("smallestLoadPct", Settings.SmallestLoadPct.ToString("G17", CultureInfo.InvariantCulture)),
+                new XAttribute("leaveFieldFt", Settings.LeaveFieldFt.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("scraperCapacityLcy", Settings.ScraperCapacityLcy.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("swellFactor", Settings.SwellFactor.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("bladeWidthMm", Settings.BladeWidthMm.ToString("G17", CultureInfo.InvariantCulture)),
-                new XAttribute("gridSizeFt", Settings.GridSizeFt.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("maxDepthMm", Settings.MaxDepthMm.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("toleranceMm", Settings.ToleranceMm.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("equipmentWidthFt", Settings.EquipmentWidthFt.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("equipmentLengthFt", Settings.EquipmentLengthFt.ToString("G17", CultureInfo.InvariantCulture)),
-                NullableAttr("minimumWorkLengthFt", Settings.MinimumWorkLengthFt),
                 new XAttribute("fieldEfficiency", Settings.FieldEfficiency.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("loadingSpeedMph", Settings.LoadingSpeedMph.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("haulSpeedMph", Settings.HaulSpeedMph.ToString("G17", CultureInfo.InvariantCulture)),
@@ -404,124 +404,9 @@ namespace AgGradeDesigner.Core.Persistence
                 new XAttribute("returnSpeedMph", Settings.ReturnSpeedMph.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("turnSpeedMph", Settings.TurnSpeedMph.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("gradeSpeedMph", Settings.GradeSpeedMph.ToString("G17", CultureInfo.InvariantCulture)),
-                new XAttribute("accelTimeS", Settings.AccelTimeS.ToString("G17", CultureInfo.InvariantCulture)),
-                new XAttribute("decelTimeS", Settings.DecelTimeS.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("turningCircleFt", Settings.TurningCircleFt.ToString("G17", CultureInfo.InvariantCulture)),
                 NullableAttr("maxFuelGalPerHour", Settings.MaxFuelGalPerHour),
-                NullableAttr("maxDrawbarHp", Settings.MaxDrawbarHp),
-                NullableAttr("pricePerGallon", Settings.PricePerGallon),
-                new XAttribute("pivot", Settings.Pivot ? "true" : "false"),
-                new XAttribute("pivotLatitudeDeg", Settings.PivotLatitudeDeg.ToString("G17", CultureInfo.InvariantCulture)),
-                new XAttribute("pivotLongitudeDeg", Settings.PivotLongitudeDeg.ToString("G17", CultureInfo.InvariantCulture)),
-                new XAttribute("pivotWheelbaseFt", Settings.PivotWheelbaseFt.ToString("G17", CultureInfo.InvariantCulture)),
-                new XAttribute("pivotClearanceFt", Settings.PivotClearanceFt.ToString("G17", CultureInfo.InvariantCulture)),
-                new XAttribute("pivotMoveCost", Settings.PivotMoveCost.ToString("G17", CultureInfo.InvariantCulture)));
-            // intent: an omitted profile field stays unset so the profile can fill it on the next run
-            AddIfSet(HaulEl, "gradeToleranceMm", Settings.GradeToleranceMm);
-            AddIfSet(HaulEl, "minTripLoadPct", Settings.MinTripLoadPct);
-            if (Settings.ResidueSweep is bool Sweep)
-                HaulEl.Add(BoolAttr("residueSweep", Sweep));
-            AddIfSet(HaulEl, "maxBladeUpTransitM", Settings.MaxBladeUpTransitM);
-            if (Settings.AllowLeaveField is bool Leave)
-                HaulEl.Add(BoolAttr("allowLeaveField", Leave));
-            if (Settings.EntryLineupWasSet)
-                HaulEl.Add(NullableAttr("entryLineupFt", Settings.EntryLineupFt));
-            if (Settings.ExitStraightWasSet)
-                HaulEl.Add(NullableAttr("exitStraightFt", Settings.ExitStraightFt));
-            HaulEl.Add(WriteHaulOptimization(Settings.Optimization));
-            HaulEl.Add(WriteHaulPonding(Settings.Ponding));
-        }
-
-        /// <summary>
-        /// Writes a profile number only when the user set it.
-        /// </summary>
-        /// <param name="HaulEl">Haul element receiving the attribute.</param>
-        /// <param name="Name">Attribute name.</param>
-        /// <param name="Value">Set value, or null when the profile still owns the field.</param>
-        static private void AddIfSet
-            (
-            XElement HaulEl,
-            string Name,
-            double? Value
-            )
-        {
-            if (Value is double Number)
-                HaulEl.Add(Attr(Name, Number));
-        }
-
-        /// <summary>
-        /// Writes optimizer tuning as a child element.
-        /// </summary>
-        /// <param name="Optimization">Optimization settings to serialize.</param>
-        /// <returns>Optimization XML element.</returns>
-        static private XElement WriteHaulOptimization
-            (
-            HaulOptimizationSettings Optimization
-            )
-        {
-            return new XElement(Ns + "Optimization",
-                IntAttr("routeReorderWindow", Optimization.RouteReorderWindow),
-                BoolAttr("enableEarlyFullStripBanding", Optimization.EnableEarlyFullStripBanding),
-                BoolAttr("optimizeRouteOrderByDistance", Optimization.OptimizeRouteOrderByDistance),
-                Attr("clusterModeLoadFraction", Optimization.ClusterModeLoadFraction),
-                Attr("packingMinLoadPct", Optimization.PackingMinLoadPct),
-                BoolAttr("scaleCostBaseline", Optimization.ScaleCostBaseline),
-                Attr("lateCostRatio", Optimization.LateCostRatio),
-                Attr("stopHaulingBcyPerAcre", Optimization.StopHaulingBcyPerAcre),
-                Attr("deepSpotMm", Optimization.DeepSpotMm),
-                BoolAttr("finishDragPass", Optimization.FinishDragPass),
-                Attr("maxLoadedDetourRatio", Optimization.MaxLoadedDetourRatio));
-        }
-
-        /// <summary>
-        /// Writes ponding settings, including outlet lists, as a child element.
-        /// </summary>
-        /// <param name="Ponding">Ponding settings to serialize.</param>
-        /// <returns>Ponding XML element.</returns>
-        static private XElement WriteHaulPonding
-            (
-            HaulPondingSettings Ponding
-            )
-        {
-            XElement Element = new XElement(Ns + "Ponding",
-                BoolAttr("optimize", Ponding.Optimize),
-                new XAttribute("objectiveMode", Ponding.ObjectiveMode.ToString()),
-                BoolAttr("audit", Ponding.Audit),
-                BoolAttr("noImplicitAudit", Ponding.NoImplicitAudit),
-                BoolAttr("targetSpillOutlets", Ponding.TargetSpillOutlets),
-                Attr("spillToleranceFt", Ponding.SpillToleranceFt),
-                Attr("weight", Ponding.Weight),
-                Attr("warnDepthFt", Ponding.WarnDepthFt),
-                Attr("warnVolumeBcy", Ponding.WarnVolumeBcy),
-                Attr("designRainfallIn", Ponding.DesignRainfallIn),
-                BoolAttr("failOnWarn", Ponding.FailOnWarn),
-                BoolAttr("includeMap", Ponding.IncludeMap),
-                IntAttr("mapPixelsPerCell", Ponding.MapPixelsPerCell));
-            if (Ponding.CheckpointInterval is int Interval)
-                Element.Add(IntAttr("checkpointInterval", Interval));
-            Element.Add(WriteSpecList("OutletSpecs", "Spec", Ponding.OutletSpecs));
-            Element.Add(WriteSpecList("OutletPolygonSpecs", "Spec", Ponding.OutletPolygonSpecs));
-            return Element;
-        }
-
-        /// <summary>
-        /// Writes one string list as repeating child elements.
-        /// </summary>
-        /// <param name="ElementName">Parent element local name.</param>
-        /// <param name="ItemName">Child element local name.</param>
-        /// <param name="Specs">Lines to write.</param>
-        /// <returns>List element, empty when there are no lines.</returns>
-        static private XElement WriteSpecList
-            (
-            string ElementName,
-            string ItemName,
-            IReadOnlyList<string> Specs
-            )
-        {
-            XElement List = new XElement(Ns + ElementName);
-            foreach (string Spec in Specs)
-                List.Add(new XElement(Ns + ItemName, Spec));
-            return List;
+                NullableAttr("pricePerGallon", Settings.PricePerGallon));
         }
 
         /// <summary>
@@ -621,10 +506,13 @@ namespace AgGradeDesigner.Core.Persistence
             )
         {
             HaulSettings Defaults = new HaulSettings();
+            // intent: a project saved before these names existed starts from the defaults
+            Settings.StopBcyPerAcre = ParseAttrDouble(El, "stopBcyPerAcre", Defaults.StopBcyPerAcre);
+            Settings.SmallestLoadPct = ParseAttrDouble(El, "smallestLoadPct", Defaults.SmallestLoadPct);
+            Settings.LeaveFieldFt = ParseAttrDouble(El, "leaveFieldFt", Defaults.LeaveFieldFt);
             Settings.ScraperCapacityLcy = ParseAttrDouble(El, "scraperCapacityLcy", Defaults.ScraperCapacityLcy);
             Settings.SwellFactor = ParseAttrDouble(El, "swellFactor", Defaults.SwellFactor);
             Settings.BladeWidthMm = ParseAttrDouble(El, "bladeWidthMm", Defaults.BladeWidthMm);
-            Settings.GridSizeFt = ParseAttrDouble(El, "gridSizeFt", Defaults.GridSizeFt);
             Settings.MaxDepthMm = ParseAttrDouble(El, "maxDepthMm", Defaults.MaxDepthMm);
             Settings.ToleranceMm = ParseAttrDouble(El, "toleranceMm", Defaults.ToleranceMm);
             Settings.EquipmentWidthFt = ParseAttrDouble(El, "equipmentWidthFt", Defaults.EquipmentWidthFt);
@@ -636,234 +524,9 @@ namespace AgGradeDesigner.Core.Persistence
             Settings.ReturnSpeedMph = ParseAttrDouble(El, "returnSpeedMph", Defaults.ReturnSpeedMph);
             Settings.TurnSpeedMph = ParseAttrDouble(El, "turnSpeedMph", Defaults.TurnSpeedMph);
             Settings.GradeSpeedMph = ParseAttrDouble(El, "gradeSpeedMph", Defaults.GradeSpeedMph);
-            Settings.AccelTimeS = ParseAttrDouble(El, "accelTimeS", Defaults.AccelTimeS);
-            Settings.DecelTimeS = ParseAttrDouble(El, "decelTimeS", Defaults.DecelTimeS);
             Settings.TurningCircleFt = ParseAttrDouble(El, "turningCircleFt", Defaults.TurningCircleFt);
             Settings.MaxFuelGalPerHour = ParseAttrNullableDouble(El, "maxFuelGalPerHour", Defaults.MaxFuelGalPerHour);
-            Settings.MaxDrawbarHp = ParseAttrNullableDouble(El, "maxDrawbarHp", Defaults.MaxDrawbarHp);
             Settings.PricePerGallon = ParseAttrNullableDouble(El, "pricePerGallon", Defaults.PricePerGallon);
-            Settings.Pivot = ParseBoolAttr(El, "pivot", Defaults.Pivot);
-            Settings.PivotLatitudeDeg = ParseAttrDouble(El, "pivotLatitudeDeg", Defaults.PivotLatitudeDeg);
-            Settings.PivotLongitudeDeg = ParseAttrDouble(El, "pivotLongitudeDeg", Defaults.PivotLongitudeDeg);
-            Settings.PivotWheelbaseFt = ParseAttrDouble(El, "pivotWheelbaseFt", Defaults.PivotWheelbaseFt);
-            Settings.PivotClearanceFt = ParseAttrDouble(El, "pivotClearanceFt", Defaults.PivotClearanceFt);
-            Settings.PivotMoveCost = ParseAttrDouble(El, "pivotMoveCost", Defaults.PivotMoveCost);
-            if (Enum.TryParse(El.Attribute("planProfile")?.Value, true, out HaulBuilder.PlanProfile Profile))
-                Settings.PlanProfile = Profile;
-            // intent: a missing profile attribute stays unset; a present one is the user's value, including zero
-            ReadOptionalDouble(El, "gradeToleranceMm", Value => Settings.GradeToleranceMm = Value);
-            ReadOptionalDouble(El, "minTripLoadPct", Value => Settings.MinTripLoadPct = Value);
-            if (El.Attribute("residueSweep") != null)
-                Settings.ResidueSweep = ParseBoolAttr(El, "residueSweep", false);
-            ReadOptionalDouble(El, "maxBladeUpTransitM", Value => Settings.MaxBladeUpTransitM = Value);
-            if (El.Attribute("allowLeaveField") != null)
-                Settings.AllowLeaveField = ParseBoolAttr(El, "allowLeaveField", false);
-            ReadLineup(El, Settings);
-            ReadMinimumWorkLength(El, Settings);
-            ReadHaulGuidanceLegacy(El.Element(Ns + "Guidance"), Settings);
-            ReadHaulOptimization(El.Element(Ns + "Optimization"), Settings.Optimization);
-            ReadHaulPonding(El.Element(Ns + "Ponding"), Settings.Ponding);
-        }
-
-        /// <summary>
-        /// Reads a profile number when the attribute is present. A missing attribute leaves the field unset.
-        /// </summary>
-        /// <param name="El">Haul element.</param>
-        /// <param name="Name">Attribute name.</param>
-        /// <param name="Assign">Stores the parsed number.</param>
-        static private void ReadOptionalDouble
-            (
-            XElement El,
-            string Name,
-            Action<double> Assign
-            )
-        {
-            if (El.Attribute(Name) == null)
-                return;
-
-            Assign(ParseAttrDouble(El, Name, 0.0));
-        }
-
-        /// <summary>
-        /// Reads the entry and exit lengths, including a legacy lineup mode.
-        /// Join1m is a 1 m entry and a zero exit. Current leaves both blank.
-        /// An entry or exit attribute written after that replaces the mode.
-        /// </summary>
-        /// <param name="El">Haul element.</param>
-        /// <param name="Settings">Settings that receive the lengths.</param>
-        static private void ReadLineup
-            (
-            XElement El,
-            HaulSettings Settings
-            )
-        {
-            string? Mode = El.Attribute("lineupMode")?.Value;
-            if (string.Equals(Mode, "Join1m", StringComparison.OrdinalIgnoreCase))
-            {
-                Settings.EntryLineupFt = HaulProfileDefaults.JoinEntryFt;
-                Settings.EntryLineupWasSet = true;
-                Settings.ExitStraightFt = 0.0;
-                Settings.ExitStraightWasSet = true;
-            }
-
-            if (El.Attribute("entryLineupFt") != null)
-            {
-                Settings.EntryLineupFt = ParseAttrNullableDouble(El, "entryLineupFt", null);
-                Settings.EntryLineupWasSet = true;
-            }
-
-            if (El.Attribute("exitStraightFt") != null)
-            {
-                Settings.ExitStraightFt = ParseAttrNullableDouble(El, "exitStraightFt", null);
-                Settings.ExitStraightWasSet = true;
-            }
-        }
-
-        /// <summary>
-        /// Reads the minimum blade-down length.
-        /// An old file with the enable switch off stores zero, which keeps every run.
-        /// An old file with the switch on and a zero length stores null, which is half the equipment length.
-        /// A new file has no switch: empty is null, and zero is off.
-        /// </summary>
-        /// <param name="El">Haul element.</param>
-        /// <param name="Settings">Settings that receive the length.</param>
-        static private void ReadMinimumWorkLength
-            (
-            XElement El,
-            HaulSettings Settings
-            )
-        {
-            if (El.Attribute("enableMinimumWorkLength") != null)
-            {
-                bool Enabled = ParseBoolAttr(El, "enableMinimumWorkLength", true);
-                double Stored = ParseAttrDouble(El, "minimumWorkLengthFt", 0.0);
-                // intent: the old switch-off value is the new zero, and the old zero-length default is half the equipment
-                Settings.MinimumWorkLengthFt = !Enabled ? 0.0 : (Stored > 0.0 ? Stored : null);
-                return;
-            }
-
-            if (El.Attribute("minimumWorkLengthFt") == null)
-            {
-                Settings.MinimumWorkLengthFt = null;
-                return;
-            }
-
-            Settings.MinimumWorkLengthFt = ParseAttrNullableDouble(El, "minimumWorkLengthFt", null);
-        }
-
-        /// <summary>
-        /// Reads leave-field permission from an old Guidance element. Other guidance attributes are ignored.
-        /// A top-level allowLeaveField already read on the haul element wins, because that is the current setting.
-        /// </summary>
-        /// <param name="El">Guidance element, or null.</param>
-        /// <param name="Settings">Settings that receive leave-field permission when the top level did not set it.</param>
-        static private void ReadHaulGuidanceLegacy
-            (
-            XElement? El,
-            HaulSettings Settings
-            )
-        {
-            if (El == null)
-                return;
-            if (Settings.AllowLeaveField.HasValue)
-                return;
-            if (El.Attribute("allowLeaveField") == null)
-                return;
-
-            Settings.AllowLeaveField = ParseBoolAttr(El, "allowLeaveField", false);
-        }
-
-        /// <summary>
-        /// Reads optimizer tuning when the child element is present.
-        /// </summary>
-        /// <param name="El">Optimization element, or null on older projects.</param>
-        /// <param name="Optimization">Settings to populate. Unchanged when the element is missing.</param>
-        static private void ReadHaulOptimization
-            (
-            XElement? El,
-            HaulOptimizationSettings Optimization
-            )
-        {
-            if (El == null)
-                return;
-
-            HaulOptimizationSettings Defaults = new HaulOptimizationSettings();
-            Optimization.RouteReorderWindow = ParseAttrInt(El, "routeReorderWindow", Defaults.RouteReorderWindow);
-            Optimization.EnableEarlyFullStripBanding = ParseBoolAttr(El, "enableEarlyFullStripBanding", Defaults.EnableEarlyFullStripBanding);
-            Optimization.OptimizeRouteOrderByDistance = ParseBoolAttr(El, "optimizeRouteOrderByDistance", Defaults.OptimizeRouteOrderByDistance);
-            Optimization.ClusterModeLoadFraction = ParseAttrDouble(El, "clusterModeLoadFraction", Defaults.ClusterModeLoadFraction);
-            Optimization.ScaleCostBaseline = ParseBoolAttr(El, "scaleCostBaseline", Defaults.ScaleCostBaseline);
-            Optimization.LateCostRatio = ParseAttrDouble(El, "lateCostRatio", Defaults.LateCostRatio);
-            Optimization.StopHaulingBcyPerAcre = ParseAttrDouble(El, "stopHaulingBcyPerAcre", Defaults.StopHaulingBcyPerAcre);
-            Optimization.DeepSpotMm = ParseAttrDouble(El, "deepSpotMm", Defaults.DeepSpotMm);
-            Optimization.FinishDragPass = ParseBoolAttr(El, "finishDragPass", Defaults.FinishDragPass);
-            Optimization.MaxLoadedDetourRatio = ParseAttrDouble(El, "maxLoadedDetourRatio", Defaults.MaxLoadedDetourRatio);
-            // intent: the old optimisation floor was the packing top-up, not the publish floor
-            if (El.Attribute("packingMinLoadPct") != null)
-                Optimization.PackingMinLoadPct = ParseAttrDouble(El, "packingMinLoadPct", Defaults.PackingMinLoadPct);
-            else if (El.Attribute("minTripLoadPct") != null)
-                Optimization.PackingMinLoadPct = ParseAttrDouble(El, "minTripLoadPct", Defaults.PackingMinLoadPct);
-        }
-
-        /// <summary>
-        /// Reads ponding settings when the child element is present.
-        /// </summary>
-        /// <param name="El">Ponding element, or null on older projects.</param>
-        /// <param name="Ponding">Settings to populate. Unchanged when the element is missing.</param>
-        static private void ReadHaulPonding
-            (
-            XElement? El,
-            HaulPondingSettings Ponding
-            )
-        {
-            if (El == null)
-                return;
-
-            HaulPondingSettings Defaults = new HaulPondingSettings();
-            Ponding.Optimize = ParseBoolAttr(El, "optimize", Defaults.Optimize);
-            Ponding.ObjectiveMode = Enum.TryParse(El.Attribute("objectiveMode")?.Value, true, out HaulBuilder.PondingObjectiveMode Mode)
-                ? Mode
-                : Defaults.ObjectiveMode;
-            Ponding.Audit = ParseBoolAttr(El, "audit", Defaults.Audit);
-            Ponding.NoImplicitAudit = ParseBoolAttr(El, "noImplicitAudit", Defaults.NoImplicitAudit);
-            Ponding.TargetSpillOutlets = ParseBoolAttr(El, "targetSpillOutlets", Defaults.TargetSpillOutlets);
-            Ponding.SpillToleranceFt = ParseAttrDouble(El, "spillToleranceFt", Defaults.SpillToleranceFt);
-            Ponding.Weight = ParseAttrDouble(El, "weight", Defaults.Weight);
-            Ponding.CheckpointInterval = El.Attribute("checkpointInterval") == null
-                ? null
-                : ParseAttrInt(El, "checkpointInterval", 0);
-            Ponding.WarnDepthFt = ParseAttrDouble(El, "warnDepthFt", Defaults.WarnDepthFt);
-            Ponding.WarnVolumeBcy = ParseAttrDouble(El, "warnVolumeBcy", Defaults.WarnVolumeBcy);
-            Ponding.DesignRainfallIn = ParseAttrDouble(El, "designRainfallIn", Defaults.DesignRainfallIn);
-            Ponding.FailOnWarn = ParseBoolAttr(El, "failOnWarn", Defaults.FailOnWarn);
-            Ponding.IncludeMap = ParseBoolAttr(El, "includeMap", Defaults.IncludeMap);
-            Ponding.MapPixelsPerCell = ParseAttrInt(El, "mapPixelsPerCell", Defaults.MapPixelsPerCell);
-            Ponding.OutletSpecs = ReadSpecList(El.Element(Ns + "OutletSpecs"));
-            Ponding.OutletPolygonSpecs = ReadSpecList(El.Element(Ns + "OutletPolygonSpecs"));
-        }
-
-        /// <summary>
-        /// Reads repeating spec child elements into a new list.
-        /// </summary>
-        /// <param name="List">Parent list element, or null.</param>
-        /// <returns>Spec lines, empty when the list is missing.</returns>
-        static private List<string> ReadSpecList
-            (
-            XElement? List
-            )
-        {
-            List<string> Specs = new List<string>();
-            if (List == null)
-                return Specs;
-
-            foreach (XElement Item in List.Elements())
-            {
-                string Text = Item.Value.Trim();
-                if (Text.Length > 0)
-                    Specs.Add(Text);
-            }
-
-            return Specs;
         }
 
         /// <summary>

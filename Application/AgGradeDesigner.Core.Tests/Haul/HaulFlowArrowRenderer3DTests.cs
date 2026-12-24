@@ -68,8 +68,8 @@ namespace AgGradeDesigner.Core.Tests.Haul
             HaulFlowFieldResolver.ClearCache();
             ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
             HaulSettings Settings = new HaulSettings();
-            HaulData Data = HaulEngineService.Generate(Project, Settings);
-            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(Data, Project, Settings)
+            HaulData Data = SharedHaulPlans.Get(Project, Settings);
+            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(Data)
                 ?? throw new InvalidOperationException("Expected resolved haul flow data.");
 
             FieldSurfaceSampler Surface = new FieldSurfaceSampler();
@@ -110,8 +110,8 @@ namespace AgGradeDesigner.Core.Tests.Haul
             HaulFlowFieldResolver.ClearCache();
             ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
             HaulSettings Settings = new HaulSettings();
-            HaulData Data = HaulEngineService.Generate(Project, Settings);
-            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(Data, Project, Settings)
+            HaulData Data = SharedHaulPlans.Get(Project, Settings);
+            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(Data)
                 ?? throw new InvalidOperationException("Expected resolved haul flow data.");
 
             FieldSurfaceSampler Surface = new FieldSurfaceSampler();
@@ -159,11 +159,8 @@ namespace AgGradeDesigner.Core.Tests.Haul
         {
             HaulFlowFieldResolver.ClearCache();
             ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
-            Project.HaulData = HaulEngineService.Generate(Project, new HaulSettings());
-            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(
-                    Project.HaulData,
-                    Project,
-                    Project.HaulSettings)
+            Project.HaulData = SharedHaulPlans.Get(Project, new HaulSettings());
+            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(Project.HaulData)
                 ?? throw new InvalidOperationException("Expected resolved haul flow data.");
 
             FieldSurfaceSampler Surface = new FieldSurfaceSampler();
@@ -351,8 +348,8 @@ namespace AgGradeDesigner.Core.Tests.Haul
             )
         {
             float MaxLength = 0f;
-            HaulBuilder.Grid Grid = Resolved.Grid;
-            HaulBuilder.FlowField Flow = Resolved.Flow;
+            HaulGrid Grid = Resolved.Grid;
+            HaulFlowField Flow = Resolved.Flow;
 
             for (int By = 0; By < Grid.Height; By += Resolved.ArrowStride)
             {
@@ -393,7 +390,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
         private static bool AreAllTriangleVerticesInsideClipForTest
             (
             FieldBounds Bounds,
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             HaulFlowArrowGeometry.ArrowTriangleUtm Triangle
             )
         {
@@ -408,7 +405,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
         private static bool IsInsideClipForTest
             (
             FieldBounds Bounds,
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             double Easting,
             double Northing
             )
@@ -429,7 +426,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             (
             double Easting,
             double Northing,
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             double CenterElev,
             FieldCamera3D Camera,
             SKRect Viewport,

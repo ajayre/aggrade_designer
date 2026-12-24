@@ -32,12 +32,12 @@ namespace AgGradeDesigner.Core.Tests.Haul
             (
             )
         {
-            HaulBuilder.Grid Grid = CreateGrid();
+            HaulGrid Grid = CreateGrid();
             HaulData Data = CreateData(Grid);
             Data.Payload.GuidancePoints.Add(Point(1, MIN_X + GRID_SIZE_M * 4.0, MIN_Y + GRID_SIZE_M * 4.0, "RETURN"));
             Data.Payload.GuidancePoints.Add(Point(2, MIN_X - GRID_SIZE_M * 8.0, MIN_Y + GRID_SIZE_M * 4.0, "CUT"));
 
-            HaulScrubFrame Frame = HaulScrubFrameBuilder.BuildCompleteFrame(Data, null!, 0);
+            HaulScrubFrame Frame = HaulScrubFrameBuilder.BuildCompleteFrame(Data, 0);
 
             Assert.True(Frame.RouteOverlayPlacement.OriginX < 0.0, "Overlay must extend west of the field grid.");
             Assert.True(
@@ -66,12 +66,12 @@ namespace AgGradeDesigner.Core.Tests.Haul
             (
             )
         {
-            HaulBuilder.Grid Grid = CreateGrid();
+            HaulGrid Grid = CreateGrid();
             HaulData Data = CreateData(Grid);
             Data.Payload.GuidancePoints.Add(Point(1, MIN_X + GRID_SIZE_M * 3.0, MIN_Y + GRID_SIZE_M * 3.0, "CUT"));
             Data.Payload.GuidancePoints.Add(Point(2, MIN_X + GRID_SIZE_M * 5.0, MIN_Y + GRID_SIZE_M * 5.0, "FILL"));
 
-            HaulScrubFrame Frame = HaulScrubFrameBuilder.BuildCompleteFrame(Data, null!, 0);
+            HaulScrubFrame Frame = HaulScrubFrameBuilder.BuildCompleteFrame(Data, 0);
             (double X, double Y, double Width, double Height) Screen = Frame.RouteOverlayPlacement.MapToScreen(10.0, 20.0, 80.0, 60.0);
 
             Assert.Equal(0.0, Frame.RouteOverlayPlacement.OriginX, 3);
@@ -89,14 +89,13 @@ namespace AgGradeDesigner.Core.Tests.Haul
         /// <returns>Haul data with that grid and an empty guidance list.</returns>
         private static HaulData CreateData
             (
-            HaulBuilder.Grid Grid
+            HaulGrid Grid
             )
         {
-            HaulBuilder.HaulBuilderResult Result = new HaulBuilder.HaulBuilderResult
-            {
-                Grid = Grid
-            };
-            HaulData Data = HaulData.FromResult(Result);
+            HaulData Data = new HaulData();
+            Data.Payload.Grid = Grid;
+            Data.Payload.BladeWidthM = GRID_SIZE_M;
+            Data.Payload.OrderedPasses.Add(new HaulPassDto { LoadBcy = 1.0 });
             Data.Payload.PixelsPerBin = PIXELS_PER_CELL;
             return Data;
         }
@@ -161,7 +160,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
         /// Builds a small valid grid.
         /// </summary>
         /// <returns>The grid.</returns>
-        private static HaulBuilder.Grid CreateGrid
+        private static HaulGrid CreateGrid
             (
             )
         {
@@ -178,7 +177,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 }
             }
 
-            return new HaulBuilder.Grid(
+            return new HaulGrid(
                 GRID_SIZE_M,
                 GRID_CELLS,
                 GRID_CELLS,
@@ -186,15 +185,9 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 MIN_Y,
                 15,
                 true,
-                36.0,
-                -90.0,
                 Existing,
                 Target,
-                Valid,
-                1.2,
-                1.0,
-                150.0,
-                new List<List<(double X, double Y)>>());
+                Valid);
         }
     }
 }

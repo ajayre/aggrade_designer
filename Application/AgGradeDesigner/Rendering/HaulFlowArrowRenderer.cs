@@ -111,8 +111,8 @@ namespace AgGradeDesigner.Rendering
                 StrokeWidth = MIN_ARROW_STROKE_WIDTH
             };
 
-            HaulBuilder.Grid Grid = Resolved.Grid;
-            HaulBuilder.FlowField Flow = Resolved.Flow;
+            HaulGrid Grid = Resolved.Grid;
+            HaulFlowField Flow = Resolved.Flow;
             int ArrowStride = Resolved.ArrowStride;
 
             for (int By = 0; By < Grid.Height; By += ArrowStride)
@@ -191,8 +191,8 @@ namespace AgGradeDesigner.Rendering
             FieldBounds? ClipBounds
             )
         {
-            HaulBuilder.Grid Grid = Resolved.Grid;
-            HaulBuilder.FlowField Flow = Resolved.Flow;
+            HaulGrid Grid = Resolved.Grid;
+            HaulFlowField Flow = Resolved.Flow;
             int ArrowStride = Resolved.ArrowStride;
 
             for (int By = 0; By < Grid.Height; By += ArrowStride)
@@ -224,7 +224,7 @@ namespace AgGradeDesigner.Rendering
         private static bool TryProjectTriangleLatLon
             (
             LatLonProjector ProjectLatLon,
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             HaulFlowArrowGeometry.ArrowTriangleUtm Triangle,
             out float TipX,
             out float TipY,
@@ -259,7 +259,7 @@ namespace AgGradeDesigner.Rendering
             HaulFlowArrowGeometry.ArrowTriangleUtm Triangle,
             double CenterLat,
             double CenterLon,
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             FieldSurfaceSampler Surface,
             FieldContentView ContentView,
             FieldCamera3D Camera,
@@ -316,7 +316,7 @@ namespace AgGradeDesigner.Rendering
             (
             double Easting,
             double Northing,
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             FieldCamera3D Camera,
             SKRect Viewport,
             double OverlayZ,
@@ -347,7 +347,7 @@ namespace AgGradeDesigner.Rendering
             (
             double Easting,
             double Northing,
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             double CenterElev,
             FieldCamera3D Camera,
             SKRect Viewport,
@@ -374,7 +374,7 @@ namespace AgGradeDesigner.Rendering
         private static bool TryProjectGridUtm
             (
             LatLonProjector ProjectLatLon,
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             double Easting,
             double Northing,
             out float ScreenX,
@@ -397,7 +397,7 @@ namespace AgGradeDesigner.Rendering
         private static bool AreAllTriangleVerticesInsideClip
             (
             FieldBounds? ClipBounds,
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             HaulFlowArrowGeometry.ArrowTriangleUtm Triangle
             )
         {
@@ -415,7 +415,7 @@ namespace AgGradeDesigner.Rendering
         private static bool IsInsideClip
             (
             FieldBounds? ClipBounds,
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             double Easting,
             double Northing
             )

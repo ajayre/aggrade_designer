@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using AgGradeDesigner.Core.Export;
+using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
 
 namespace AgGradeDesigner.Core.Tests.Export
@@ -33,7 +34,7 @@ namespace AgGradeDesigner.Core.Tests.Export
             (
             )
         {
-            HaulBuilder.Grid Grid = CreateGrid(3, 2);
+            HaulGrid Grid = CreateGrid(3, 2);
 
             (List<double[]> Vertices, _) = ParseObj(HaulSurfaceObjExporter.BuildModel(Grid));
 
@@ -47,9 +48,9 @@ namespace AgGradeDesigner.Core.Tests.Export
                 for (int Col = 0; Col < Grid.Width; Col++)
                 {
                     Assert.Contains(Vertices, Vertex =>
-                        Math.Abs(Vertex[0] + OriginEasting - Grid.CenterX[Row, Col]) < TOLERANCE_M &&
+                        Math.Abs(Vertex[0] + OriginEasting - Grid.CellCenterXy(Col, Row).X) < TOLERANCE_M &&
                         Math.Abs(Vertex[1] + OriginElevation - Grid.Existing[Row, Col]) < TOLERANCE_M &&
-                        Math.Abs(OriginNorthing - Vertex[2] - Grid.CenterY[Row, Col]) < TOLERANCE_M);
+                        Math.Abs(OriginNorthing - Vertex[2] - Grid.CellCenterXy(Col, Row).Y) < TOLERANCE_M);
                 }
             }
         }
@@ -83,7 +84,7 @@ namespace AgGradeDesigner.Core.Tests.Export
             (
             )
         {
-            HaulBuilder.Grid Grid = CreateGrid(2, 2);
+            HaulGrid Grid = CreateGrid(2, 2);
             Grid.Valid[1, 1] = false;
 
             (List<double[]> Vertices, List<int[]> Faces) = ParseObj(HaulSurfaceObjExporter.BuildModel(Grid));
@@ -121,7 +122,7 @@ namespace AgGradeDesigner.Core.Tests.Export
             (
             )
         {
-            HaulBuilder.Grid Grid = CreateGrid(3, 2);
+            HaulGrid Grid = CreateGrid(3, 2);
             Grid.Valid[0, 2] = false;
 
             byte[] Image = HaulSurfaceGeoTiffExporter.BuildImage(Grid);
@@ -167,7 +168,7 @@ namespace AgGradeDesigner.Core.Tests.Export
             (
             )
         {
-            HaulBuilder.Grid Grid = CreateGrid(2, 2);
+            HaulGrid Grid = CreateGrid(2, 2);
             Array.Clear(Grid.Valid);
 
             Assert.Throws<InvalidOperationException>(() => HaulSurfaceObjExporter.BuildModel(Grid));
@@ -245,7 +246,7 @@ namespace AgGradeDesigner.Core.Tests.Export
         /// <param name="Height">Rows.</param>
         /// <param name="IsNorthern">Whether the grid is in the northern hemisphere.</param>
         /// <returns>The grid.</returns>
-        private static HaulBuilder.Grid CreateGrid
+        private static HaulGrid CreateGrid
             (
             int Width,
             int Height,
@@ -263,7 +264,7 @@ namespace AgGradeDesigner.Core.Tests.Export
                 }
             }
 
-            return new HaulBuilder.Grid(
+            return new HaulGrid(
                 CELL_M,
                 Width,
                 Height,
@@ -271,15 +272,9 @@ namespace AgGradeDesigner.Core.Tests.Export
                 MIN_NORTHING_M,
                 ZONE,
                 IsNorthern,
-                36.0,
-                -90.0,
                 Existing,
                 (double[,])Existing.Clone(),
-                Valid,
-                1.2,
-                1.0,
-                150.0,
-                new List<List<(double X, double Y)>>());
+                Valid);
         }
     }
 }

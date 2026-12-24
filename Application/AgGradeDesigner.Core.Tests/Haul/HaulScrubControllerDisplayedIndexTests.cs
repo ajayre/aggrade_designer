@@ -18,7 +18,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             )
         {
             ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
-            HaulData Data = HaulEngineService.Generate(Project, new HaulSettings());
+            HaulData Data = SharedHaulPlans.Get(Project, new HaulSettings());
 
             using HaulScrubController Controller = new HaulScrubController();
             Controller.Attach(Project, Data);

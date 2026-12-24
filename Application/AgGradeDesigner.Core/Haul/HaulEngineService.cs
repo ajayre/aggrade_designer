@@ -4,24 +4,23 @@ using AgGradeDesigner.Core.Models;
 namespace AgGradeDesigner.Core.Haul
 {
     /// <summary>
-    /// Runs the vendored <see cref="HaulBuilder.HaulBuilderEngine"/> against an open project (§6).
+    /// Runs the haul engine for a project.
     /// </summary>
     public static class HaulEngineService
     {
         /// <summary>
-        /// Generates haul data for the supplied project using user haul settings.
+        /// Plans the haul.
         /// </summary>
-        /// <param name="Project">Project with survey and design.</param>
-        /// <param name="Settings">User haul defaults.</param>
-        /// <param name="GuidanceProgress">Optional engine progress reporter.</param>
-        /// <param name="CancellationToken">Cancellation token observed during the engine run.</param>
-        /// <returns>Structured haul data from a successful engine run.</returns>
-        /// <exception cref="InvalidOperationException">Project lacks survey or design.</exception>
+        /// <param name="Project">Project with a survey and a design.</param>
+        /// <param name="Settings">Haul settings.</param>
+        /// <param name="Progress">Receives the share of the dirt already planned, 0 to 1.</param>
+        /// <param name="CancellationToken">Stops the planning.</param>
+        /// <returns>The plan. It has no hauls when there was nothing worth hauling.</returns>
         public static HaulData Generate
             (
             ProjectDocument Project,
             HaulSettings Settings,
-            IProgress<HaulBuilder.GuidanceBuildProgress>? GuidanceProgress = null,
+            IProgress<double>? Progress = null,
             CancellationToken CancellationToken = default
             )
         {
@@ -36,14 +35,12 @@ namespace AgGradeDesigner.Core.Haul
                     Project.Survey,
                     Project.DesignGrid,
                     Project.DesignParameters ?? new DesignParameters());
-
                 HaulBuilder.HaulBuilderOptions Options = HaulOptionsBuilder.Build(Project, Settings, TempAgd);
                 HaulBuilder.HaulBuilderResult Result = new HaulBuilder.HaulBuilderEngine().Run(
                     Options,
-                    GuidanceProgress,
+                    Progress,
                     CancellationToken);
-                HaulGuidanceBuilder.EnsureOnResult(Result, Options);
-                return HaulData.FromResult(Result);
+                return HaulPlanConverter.Convert(Result, Project.DesignGrid);
             }
             finally
             {

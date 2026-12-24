@@ -32,6 +32,21 @@ namespace AgGradeDesigner.Diagnostics
         /// <summary>Path to the companion AI tool trace JSONL file, if any.</summary>
         public static string? ToolTraceJsonlPath { get; private set; }
 
+        /// <summary>Folder that holds the debug logs.</summary>
+        public static string FolderPath => Path.Combine(Path.GetTempPath(), "haulbuilder");
+
+        /// <summary>
+        /// Creates the debug log folder when it is missing.
+        /// </summary>
+        /// <returns>Folder path.</returns>
+        public static string EnsureFolder
+            (
+            )
+        {
+            Directory.CreateDirectory(FolderPath);
+            return FolderPath;
+        }
+
         /// <summary>
         /// Enables or disables debug logging for the current application session.
         /// </summary>
@@ -65,8 +80,7 @@ namespace AgGradeDesigner.Diagnostics
             lock (WriteLock)
             {
                 CloseWriterUnlocked();
-                // intent: Designer and haul debug files share one folder so Settings → Open finds both
-                string LogDirectory = HaulDebugTraceSession.EnsureFolder();
+                string LogDirectory = EnsureFolder();
 
                 string FileName = $"aggradedesigner_{DateTime.Now:yyyyMMdd_HHmmss_fff}.log";
                 LogFilePath = Path.Combine(LogDirectory, FileName);

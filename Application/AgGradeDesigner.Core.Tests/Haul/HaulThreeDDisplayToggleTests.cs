@@ -25,7 +25,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             await HeadlessAvaloniaBootstrap.RunOnUiThreadAsync(async () =>
             {
                 ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
-                HaulData Data = HaulEngineService.Generate(Project, new HaulSettings());
+                HaulData Data = SharedHaulPlans.Get(Project, new HaulSettings());
                 if (Data.RouteStepCount < 1)
                     return true;
 
@@ -69,7 +69,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             await HeadlessAvaloniaBootstrap.RunOnUiThreadAsync(async () =>
             {
                 ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
-                HaulData Data = HaulEngineService.Generate(Project, new HaulSettings());
+                HaulData Data = SharedHaulPlans.Get(Project, new HaulSettings());
                 if (Data.RouteStepCount < 1)
                     return true;
 
@@ -113,7 +113,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             await HeadlessAvaloniaBootstrap.RunOnUiThreadAsync(async () =>
             {
                 ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
-                HaulData Data = HaulEngineService.Generate(Project, new HaulSettings());
+                HaulData Data = SharedHaulPlans.Get(Project, new HaulSettings());
                 if (Data.RouteStepCount < 1)
                     return true;
 
@@ -162,7 +162,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             await HeadlessAvaloniaBootstrap.RunOnUiThreadAsync(async () =>
             {
                 ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
-                HaulData Data = HaulEngineService.Generate(Project, new HaulSettings());
+                HaulData Data = SharedHaulPlans.Get(Project, new HaulSettings());
                 if (Data.RouteStepCount < 1)
                     return true;
 
@@ -214,7 +214,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             await HeadlessAvaloniaBootstrap.RunOnUiThreadAsync(async () =>
             {
                 ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
-                HaulData Data = HaulEngineService.Generate(Project, new HaulSettings());
+                HaulData Data = SharedHaulPlans.Get(Project, new HaulSettings());
                 if (Data.RouteStepCount < 1)
                     return true;
 

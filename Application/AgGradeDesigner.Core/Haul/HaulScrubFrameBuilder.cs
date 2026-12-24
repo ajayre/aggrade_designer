@@ -55,7 +55,7 @@ namespace AgGradeDesigner.Core.Haul
         /// </summary>
         public static FieldBounds ComputeGridBounds
             (
-            HaulBuilder.Grid Grid
+            HaulGrid Grid
             )
         {
             double MaxE = Grid.MinX + Grid.Width * Grid.GridSizeM;
@@ -68,19 +68,14 @@ namespace AgGradeDesigner.Core.Haul
         /// </summary>
         /// <param name="Project">Project containing survey boundary points.</param>
         /// <param name="Data">Active haul data.</param>
-        /// <param name="Field">Parsed AGD field used to resolve the haul grid.</param>
         /// <returns>PNG bytes aligned to the haul grid, or null when a boundary cannot be derived.</returns>
         public static byte[]? BuildFieldBoundaryPng
             (
             ProjectDocument Project,
-            HaulData Data,
-            HaulBuilder.AgdField Field
+            HaulData Data
             )
         {
-            if (Field == null)
-                return null;
-
-            HaulBuilder.Grid Grid = Data.ResolveGrid(Field);
+            HaulGrid Grid = Data.Grid;
             int PixelsPerBin = Data.Payload.PixelsPerBin;
             int WidthPx = Grid.Width * PixelsPerBin;
             int HeightPx = Grid.Height * PixelsPerBin;
@@ -95,9 +90,6 @@ namespace AgGradeDesigner.Core.Haul
                     return EncodePng(Bitmap);
 
                 if (Project != null && TryDrawSurveyBoundaryRing(Canvas, Grid, Project, PixelsPerBin, StrokeWidth))
-                    return EncodePng(Bitmap);
-
-                if (TryDrawAgdBoundaryRing(Canvas, Grid, Field, PixelsPerBin, StrokeWidth))
                     return EncodePng(Bitmap);
 
                 return null;
@@ -156,7 +148,7 @@ namespace AgGradeDesigner.Core.Haul
         private static bool TryDrawExteriorValidMaskBoundary
             (
             SKCanvas Canvas,
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             int PixelsPerBin,
             float StrokeWidth
             )
@@ -315,7 +307,7 @@ namespace AgGradeDesigner.Core.Haul
         private static bool TryDrawSurveyBoundaryRing
             (
             SKCanvas Canvas,
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             ProjectDocument Project,
             int PixelsPerBin,
             float StrokeWidth
@@ -358,46 +350,6 @@ namespace AgGradeDesigner.Core.Haul
             return true;
         }
 
-        /// <summary>
-        /// Draws the AGD 2PER boundary ring using projected easting/northing in grid space.
-        /// </summary>
-        private static bool TryDrawAgdBoundaryRing
-            (
-            SKCanvas Canvas,
-            HaulBuilder.Grid Grid,
-            HaulBuilder.AgdField Field,
-            int PixelsPerBin,
-            float StrokeWidth
-            )
-        {
-            if (Field.Boundary == null || Field.Boundary.Count < GeoConstants.MIN_POLYGON_VERTICES)
-                return false;
-
-            List<(double X, double Y)> Ordered = HaulBuilder.GridMath.OrderBoundaryRing(
-                new List<HaulBuilder.AgdPoint>(Field.Boundary));
-            if (Ordered.Count < GeoConstants.MIN_POLYGON_VERTICES)
-                return false;
-
-            using SKPath Path = new SKPath();
-            for (int Index = 0; Index < Ordered.Count; Index++)
-            {
-                (double Easting, double Northing) = Ordered[Index];
-                (float PixelX, float PixelY) = EastingNorthingToPixel(
-                    Grid,
-                    Easting,
-                    Northing,
-                    PixelsPerBin);
-                if (Index == 0)
-                    Path.MoveTo(PixelX, PixelY);
-                else
-                    Path.LineTo(PixelX, PixelY);
-            }
-
-            Path.Close();
-            StrokeBoundaryPath(Canvas, Path, StrokeWidth);
-            return true;
-        }
-
         private static bool IsGridCellValid
             (
             bool[,] Valid,
@@ -417,26 +369,19 @@ namespace AgGradeDesigner.Core.Haul
         /// Builds a cropped transparent route sprite positioned in map space for fast scrub preview.
         /// </summary>
         /// <param name="Data">Active haul data.</param>
-        /// <param name="Field">Parsed AGD field used to rebuild the grid when no live result is present.</param>
         /// <param name="RouteScrubIndex">Zero-based route scrub index.</param>
         /// <returns>Cropped PNG bytes and geographic bounds for on-screen placement.</returns>
         public static HaulScrubFrame BuildRouteSprite
             (
             HaulData Data,
-            HaulBuilder.AgdField Field,
             int RouteScrubIndex
             )
         {
-            HaulBuilder.Grid Grid = Data.ResolveGrid(Field);
+            HaulGrid Grid = Data.Grid;
             int PixelsPerBin = Data.Payload.PixelsPerBin;
             int SpritePixelsPerBin = Math.Max(1, Math.Min(PixelsPerBin, RouteSpriteMaxPixelsPerBin));
             int Index = Math.Clamp(RouteScrubIndex, 0, Math.Max(0, Data.RouteStepCount - 1));
-            int CurrentPassNo = Data.PlannerPassNumberForDriveStep(Index);
-            IReadOnlyList<HaulBuilder.GuidancePoint> Guidance = Data.ResolveGuidancePoints();
-            List<HaulBuilder.GuidancePoint> Visible = Guidance
-                .Where(Point => Point.PassNo == CurrentPassNo)
-                .OrderBy(Point => Point.Seq)
-                .ToList();
+            IReadOnlyList<HaulGuidancePointDto> Visible = Data.GuidanceAtStep(Index);
 
             if (Visible.Count < 2)
             {
@@ -447,7 +392,8 @@ namespace AgGradeDesigner.Core.Haul
                 };
             }
 
-            ComputeRouteUtmBounds(Grid, Visible, SpritePixelsPerBin, out double MinE, out double MinN, out double MaxE, out double MaxN);
+            float SwathWidthPx = SwathStrokeWidth(Data, SpritePixelsPerBin);
+            ComputeRouteUtmBounds(Grid, Visible, SpritePixelsPerBin, SwathWidthPx, out double MinE, out double MinN, out double MaxE, out double MaxN);
             FieldBounds Bounds = UtmBoundsToFieldBounds(Grid, MinE, MinN, MaxE, MaxN);
 
             double OriginCellX = (MinE - Grid.MinX) / Grid.GridSizeM;
@@ -461,7 +407,7 @@ namespace AgGradeDesigner.Core.Haul
             using (SKCanvas Canvas = new SKCanvas(Bitmap))
             {
                 Canvas.Clear(SKColors.Transparent);
-                DrawRouteSymbology(Canvas, Grid, Visible, SpritePixelsPerBin, PixelOffsetX, PixelOffsetY);
+                DrawRouteSymbology(Canvas, Grid, Visible, SpritePixelsPerBin, PixelOffsetX, PixelOffsetY, SwathWidthPx);
             }
 
             return new HaulScrubFrame
@@ -480,17 +426,15 @@ namespace AgGradeDesigner.Core.Haul
         /// Builds a complete haul scrub frame: leveled cut/fill map plus the current route.
         /// </summary>
         /// <param name="Data">Active haul data.</param>
-        /// <param name="Field">Parsed AGD field used to rebuild the grid when no live result is present.</param>
         /// <param name="RouteScrubIndex">Zero-based route scrub index.</param>
         /// <returns>Full-frame PNG bytes for display and cache storage.</returns>
         public static HaulScrubFrame BuildCompleteFrame
             (
             HaulData Data,
-            HaulBuilder.AgdField Field,
             int RouteScrubIndex
             )
         {
-            HaulBuilder.Grid Grid = Data.ResolveGrid(Field);
+            HaulGrid Grid = Data.Grid;
             int PixelsPerBin = Data.Payload.PixelsPerBin;
             int Index = Math.Clamp(RouteScrubIndex, 0, Math.Max(0, Data.RouteStepCount - 1));
             RouteOverlayImage Overlay = BuildRouteOverlayPng(Data, Grid, Index, PixelsPerBin);
@@ -577,20 +521,16 @@ namespace AgGradeDesigner.Core.Haul
         private static RouteOverlayImage BuildRouteOverlayPng
             (
             HaulData Data,
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             int RouteScrubIndex,
             int PixelsPerBin
             )
         {
             int Index = Math.Clamp(RouteScrubIndex, 0, Math.Max(0, Data.RouteStepCount - 1));
-            int CurrentPassNo = Data.PlannerPassNumberForDriveStep(Index);
-            IReadOnlyList<HaulBuilder.GuidancePoint> Guidance = Data.ResolveGuidancePoints();
-            List<HaulBuilder.GuidancePoint> Visible = Guidance
-                .Where(Point => Point.PassNo == CurrentPassNo)
-                .OrderBy(Point => Point.Seq)
-                .ToList();
+            IReadOnlyList<HaulGuidancePointDto> Visible = Data.GuidanceAtStep(Index);
 
-            RouteOverlayCanvas CanvasSize = MeasureRouteOverlayCanvas(Grid, Visible, PixelsPerBin);
+            float SwathWidthPx = SwathStrokeWidth(Data, PixelsPerBin);
+            RouteOverlayCanvas CanvasSize = MeasureRouteOverlayCanvas(Grid, Visible, PixelsPerBin, SwathWidthPx);
             using SKBitmap Bitmap = new SKBitmap(
                 CanvasSize.BitmapWidthPx,
                 CanvasSize.BitmapHeightPx,
@@ -602,7 +542,7 @@ namespace AgGradeDesigner.Core.Haul
                 // Draw in haul-grid pixels, then scale into the stored PNG. The screen rect uses the unscaled span.
                 Canvas.Scale(CanvasSize.DrawScale);
                 Canvas.Translate(-CanvasSize.OriginX, -CanvasSize.OriginY);
-                DrawRouteSymbology(Canvas, Grid, Visible, PixelsPerBin, 0.0f, 0.0f);
+                DrawRouteSymbology(Canvas, Grid, Visible, PixelsPerBin, 0.0f, 0.0f, SwathWidthPx);
             }
 
             return new RouteOverlayImage(
@@ -624,23 +564,25 @@ namespace AgGradeDesigner.Core.Haul
         /// <param name="Grid">Haul grid.</param>
         /// <param name="Visible">Guidance points for the route, in drive order.</param>
         /// <param name="PixelsPerBin">Pixels drawn for one grid cell.</param>
+        /// <param name="SwathWidthPx">Width of the drawn cut and fill strips in pixels.</param>
         /// <returns>Canvas origin, full-resolution span, and the PNG size after the edge cap.</returns>
         private static RouteOverlayCanvas MeasureRouteOverlayCanvas
             (
-            HaulBuilder.Grid Grid,
-            IReadOnlyList<HaulBuilder.GuidancePoint> Visible,
-            int PixelsPerBin
+            HaulGrid Grid,
+            IReadOnlyList<HaulGuidancePointDto> Visible,
+            int PixelsPerBin,
+            float SwathWidthPx
             )
         {
             int GridWidthPx = Math.Max(1, Grid.Width) * Math.Max(1, PixelsPerBin);
             int GridHeightPx = Math.Max(1, Grid.Height) * Math.Max(1, PixelsPerBin);
-            float Margin = RouteOverlayMarginPx(PixelsPerBin);
+            float Margin = RouteOverlayMarginPx(SwathWidthPx);
             float MinX = 0.0f;
             float MinY = 0.0f;
             float MaxX = GridWidthPx;
             float MaxY = GridHeightPx;
 
-            foreach (HaulBuilder.GuidancePoint Point in Visible)
+            foreach (HaulGuidancePointDto Point in Visible)
             {
                 if (!double.IsFinite(Point.X) || !double.IsFinite(Point.Y))
                     continue;
@@ -688,14 +630,14 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>
         /// Pixels of padding around a guidance point so the stroke and vertex dot are inside the overlay.
         /// </summary>
-        /// <param name="PixelsPerBin">Pixels drawn for one grid cell.</param>
+        /// <param name="SwathWidthPx">Width of the drawn cut and fill strips in pixels.</param>
         /// <returns>Padding in haul-grid pixels.</returns>
         private static float RouteOverlayMarginPx
             (
-            int PixelsPerBin
+            float SwathWidthPx
             )
         {
-            float Swath = SwathStrokeWidth(PixelsPerBin) + 3.0f;
+            float Swath = SwathWidthPx + 3.0f;
             float Track = TrackStrokeWidth + 2.0f;
             return Math.Max(Swath, Track) * 0.5f + VertexRadius + 1.0f;
         }
@@ -704,34 +646,29 @@ namespace AgGradeDesigner.Core.Haul
         /// Generates PNG bytes for one haul scrub frame at route index <paramref name="RouteScrubIndex"/>.
         /// </summary>
         /// <param name="Data">Active haul data.</param>
-        /// <param name="Field">Parsed AGD field used to rebuild the grid when no live result is present.</param>
         /// <param name="RouteScrubIndex">Zero-based route scrub index.</param>
         /// <returns>PNG bytes for the complete haul scrub frame.</returns>
         public static byte[] BuildFramePng
             (
             HaulData Data,
-            HaulBuilder.AgdField Field,
             int RouteScrubIndex
             )
         {
-            HaulBuilder.Grid Grid = Data.ResolveGrid(Field);
+            HaulGrid Grid = Data.Grid;
             int PixelsPerBin = Data.Payload.PixelsPerBin;
             int Index = Math.Clamp(RouteScrubIndex, 0, Math.Max(0, Data.RouteStepCount - 1));
 
             byte[] BasePng = BuildBaseMapPng(Data, Grid, Index, PixelsPerBin);
-            IReadOnlyList<HaulBuilder.GuidancePoint> Guidance = Data.ResolveGuidancePoints();
-            int CurrentPassNo = Data.PlannerPassNumberForDriveStep(Index);
             return OverlayRouteSymbology(
                 BasePng,
                 Grid,
-                Guidance,
-                CurrentPassNo,
-                PixelsPerBin);
+                Data.GuidanceAtStep(Index),
+                PixelsPerBin,
+                SwathStrokeWidth(Data, PixelsPerBin));
         }
 
         /// <summary>
         /// Builds the haul cut/fill base map PNG for the supplied route scrub index.
-        /// Cells that finished off the pan target are outlined on the map.
         /// </summary>
         /// <param name="Data">Active haul data.</param>
         /// <param name="Grid">Source haul grid.</param>
@@ -741,55 +678,38 @@ namespace AgGradeDesigner.Core.Haul
         private static byte[] BuildBaseMapPng
             (
             HaulData Data,
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             int RouteScrubIndex,
             int PixelsPerBin
             )
         {
-            IReadOnlyList<HaulBuilder.Pass> PassesAlreadyDriven = Data.PassesBeforeDriveStep(RouteScrubIndex);
-            HaulRoadSurface? Road = HaulRoadSurface.ForFrame(Data, RouteScrubIndex, Grid);
-            byte[] Map;
-            if (PassesAlreadyDriven.Count == 0 && Road == null)
-            {
-                Map = HaulBuilder.Render.RenderPng(Grid, null, PixelsPerBin, 0);
-            }
-            else
-            {
-                HaulBuilder.Grid LeveledGrid = HaulGridLeveling.BuildAfterPasses(Grid, PassesAlreadyDriven, Road);
-                Map = HaulBuilder.Render.RenderPng(LeveledGrid, null, PixelsPerBin, 0);
-            }
-
-            return HaulPanTargetHighlight.Paint(
-                Map,
-                Grid.Width,
-                Grid.Height,
-                PixelsPerBin,
-                Data.Payload.PanTargetMiss);
+            HaulGrid Ground = HaulGridLeveling.BuildAfterPasses(Grid, Data.PassesShownAtStep(RouteScrubIndex));
+            return HaulMapRenderer.RenderPng(Ground, PixelsPerBin);
         }
 
         /// <summary>
         /// Composites symbology for the current haul route over the leveled base map.
         /// </summary>
+        /// <param name="BasePng">BasePng</param>
+        /// <param name="Grid">Grid</param>
+        /// <param name="Visible">Guidance points for the route, in drive order.</param>
+        /// <param name="PixelsPerBin">Pixels drawn for one grid cell.</param>
+        /// <param name="SwathWidthPx">Width of the drawn cut and fill strips in pixels.</param>
         private static byte[] OverlayRouteSymbology
             (
             byte[] BasePng,
-            HaulBuilder.Grid Grid,
-            IReadOnlyList<HaulBuilder.GuidancePoint> Guidance,
-            int CurrentPassNo,
-            int PixelsPerBin
+            HaulGrid Grid,
+            IReadOnlyList<HaulGuidancePointDto> Visible,
+            int PixelsPerBin,
+            float SwathWidthPx
             )
         {
             using SKBitmap Base = SKBitmap.Decode(BasePng)
                 ?? throw new InvalidOperationException("Failed to decode haul base map PNG.");
 
-            List<HaulBuilder.GuidancePoint> Visible = Guidance
-                .Where(Point => Point.PassNo == CurrentPassNo)
-                .OrderBy(Point => Point.Seq)
-                .ToList();
-
             using SKBitmap Composited = Base.Copy();
             using SKCanvas Canvas = new SKCanvas(Composited);
-            DrawRouteSymbology(Canvas, Grid, Visible, PixelsPerBin, 0.0f, 0.0f);
+            DrawRouteSymbology(Canvas, Grid, Visible, PixelsPerBin, 0.0f, 0.0f, SwathWidthPx);
             return EncodePng(Composited);
         }
 
@@ -802,51 +722,45 @@ namespace AgGradeDesigner.Core.Haul
         /// <param name="PixelsPerBin">Pixels drawn for one grid cell.</param>
         /// <param name="PixelOffsetX">Horizontal crop offset in pixels.</param>
         /// <param name="PixelOffsetY">Vertical crop offset in pixels.</param>
+        /// <param name="SwathWidthPx">Width of the drawn cut and fill strips in pixels.</param>
         private static void DrawRouteSymbology
             (
             SKCanvas Canvas,
-            HaulBuilder.Grid Grid,
-            IReadOnlyList<HaulBuilder.GuidancePoint> Visible,
+            HaulGrid Grid,
+            IReadOnlyList<HaulGuidancePointDto> Visible,
             int PixelsPerBin,
             float PixelOffsetX,
-            float PixelOffsetY
+            float PixelOffsetY,
+            float SwathWidthPx
             )
         {
-            float SwathWidthPx = SwathStrokeWidth(PixelsPerBin);
-
-            for (int Index = 1; Index < Visible.Count; Index++)
+            // Every outline goes down before any strip, so that a strip of many short pieces keeps a clean edge.
+            foreach (bool Outline in new[] { true, false })
             {
-                HaulBuilder.GuidancePoint Start = Visible[Index - 1];
-                HaulBuilder.GuidancePoint End = Visible[Index];
-                if (!IsCutOrFillAction(End.Action))
-                    continue;
+                for (int Index = 1; Index < Visible.Count; Index++)
+                {
+                    HaulGuidancePointDto Start = Visible[Index - 1];
+                    HaulGuidancePointDto End = Visible[Index];
+                    if (!IsCutOrFillAction(End.Action))
+                        continue;
 
-                DrawSegment(
-                    Canvas,
-                    Grid,
-                    Start,
-                    End,
-                    PixelsPerBin,
-                    TrackOutlineColor,
-                    SwathWidthPx + 3.0f,
-                    PixelOffsetX,
-                    PixelOffsetY);
-                DrawSegment(
-                    Canvas,
-                    Grid,
-                    Start,
-                    End,
-                    PixelsPerBin,
-                    ResolveSegmentColor(End.Action),
-                    SwathWidthPx,
-                    PixelOffsetX,
-                    PixelOffsetY);
+                    DrawSegment(
+                        Canvas,
+                        Grid,
+                        Start,
+                        End,
+                        PixelsPerBin,
+                        Outline ? TrackOutlineColor : ResolveSegmentColor(End.Action),
+                        Outline ? SwathWidthPx + 3.0f : SwathWidthPx,
+                        PixelOffsetX,
+                        PixelOffsetY);
+                }
             }
 
             for (int Index = 1; Index < Visible.Count; Index++)
             {
-                HaulBuilder.GuidancePoint Start = Visible[Index - 1];
-                HaulBuilder.GuidancePoint End = Visible[Index];
+                HaulGuidancePointDto Start = Visible[Index - 1];
+                HaulGuidancePointDto End = Visible[Index];
                 DrawSegment(
                     Canvas,
                     Grid,
@@ -878,15 +792,17 @@ namespace AgGradeDesigner.Core.Haul
         /// <param name="Grid">Haul grid.</param>
         /// <param name="Visible">Guidance points for this pass.</param>
         /// <param name="PixelsPerBin">Pixels drawn for one grid cell.</param>
+        /// <param name="SwathWidthPx">Width of the drawn cut and fill strips in pixels.</param>
         /// <param name="MinE">Western edge in metres.</param>
         /// <param name="MinN">Southern edge in metres.</param>
         /// <param name="MaxE">Eastern edge in metres.</param>
         /// <param name="MaxN">Northern edge in metres.</param>
         private static void ComputeRouteUtmBounds
             (
-            HaulBuilder.Grid Grid,
-            IReadOnlyList<HaulBuilder.GuidancePoint> Visible,
+            HaulGrid Grid,
+            IReadOnlyList<HaulGuidancePointDto> Visible,
             int PixelsPerBin,
+            float SwathWidthPx,
             out double MinE,
             out double MinN,
             out double MaxE,
@@ -898,7 +814,7 @@ namespace AgGradeDesigner.Core.Haul
             MinN = Visible.Min(Point => Point.Y);
             MaxN = Visible.Max(Point => Point.Y);
 
-            double PaddingM = (RouteBoundsPaddingCells + SwathStrokeWidth(PixelsPerBin) / PixelsPerBin) * Grid.GridSizeM;
+            double PaddingM = ((RouteBoundsPaddingCells + (SwathWidthPx / PixelsPerBin)) * Grid.GridSizeM);
             MinE -= PaddingM;
             MaxE += PaddingM;
             MinN -= PaddingM;
@@ -910,7 +826,7 @@ namespace AgGradeDesigner.Core.Haul
         /// </summary>
         private static FieldBounds UtmBoundsToFieldBounds
             (
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             double MinE,
             double MinN,
             double MaxE,
@@ -932,12 +848,15 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>
         /// Returns swath width in pixels for one haul grid bin edge (§7.4.6–§7.4.8).
         /// </summary>
+        /// <param name="Data">Haul plan, for its blade width and cell size.</param>
+        /// <param name="PixelsPerBin">Pixels drawn for one grid cell.</param>
         private static float SwathStrokeWidth
             (
+            HaulData Data,
             int PixelsPerBin
             )
         {
-            return Math.Max(PixelsPerBin, 1);
+            return Math.Max(1.0f, (float)(Data.Payload.BladeWidthM / Data.Grid.GridSizeM * PixelsPerBin));
         }
 
         /// <summary>
@@ -975,9 +894,9 @@ namespace AgGradeDesigner.Core.Haul
         private static void DrawSegment
             (
             SKCanvas Canvas,
-            HaulBuilder.Grid Grid,
-            HaulBuilder.GuidancePoint Start,
-            HaulBuilder.GuidancePoint End,
+            HaulGrid Grid,
+            HaulGuidancePointDto Start,
+            HaulGuidancePointDto End,
             int PixelsPerBin,
             SKColor Color,
             float StrokeWidth,
@@ -1019,8 +938,8 @@ namespace AgGradeDesigner.Core.Haul
         private static void DrawVertices
             (
             SKCanvas Canvas,
-            HaulBuilder.Grid Grid,
-            IReadOnlyList<HaulBuilder.GuidancePoint> Points,
+            HaulGrid Grid,
+            IReadOnlyList<HaulGuidancePointDto> Points,
             int PixelsPerBin,
             float PixelOffsetX,
             float PixelOffsetY
@@ -1040,7 +959,7 @@ namespace AgGradeDesigner.Core.Haul
                 StrokeWidth = 2.0f
             };
 
-            foreach (HaulBuilder.GuidancePoint Point in Points)
+            foreach (HaulGuidancePointDto Point in Points)
             {
                 (float X, float Y) Pixel = ProjectToPixel(
                     Grid,
@@ -1059,7 +978,7 @@ namespace AgGradeDesigner.Core.Haul
         /// </summary>
         private static (float X, float Y) ProjectToPixel
             (
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             double Easting,
             double Northing,
             int PixelsPerBin,
@@ -1075,41 +994,11 @@ namespace AgGradeDesigner.Core.Haul
         }
 
         /// <summary>
-        /// Builds an ordered lat/lon ring from the survey boundary or field bounds fallback.
-        /// </summary>
-        private static List<(double Lat, double Lon)> BuildBoundaryLatLonRing
-            (
-            ProjectDocument Project
-            )
-        {
-            SurveyModel Survey = Project.Survey!;
-            if (Survey.BoundaryPoints.Count >= GeoConstants.MIN_POLYGON_VERTICES)
-            {
-                List<(double Lat, double Lon)> Unordered = new List<(double Lat, double Lon)>(Survey.BoundaryPoints.Count);
-                foreach (TopologyPoint Point in Survey.BoundaryPoints)
-                    Unordered.Add((Point.Latitude, Point.Longitude));
-
-                return BoundaryMask.OrderBoundaryLatLon(Unordered);
-            }
-
-            if (!FieldBounds.TryFromProject(Project, out FieldBounds Bounds))
-                return new List<(double Lat, double Lon)>();
-
-            return new List<(double Lat, double Lon)>
-            {
-                (Bounds.MinLat, Bounds.MinLon),
-                (Bounds.MinLat, Bounds.MaxLon),
-                (Bounds.MaxLat, Bounds.MaxLon),
-                (Bounds.MaxLat, Bounds.MinLon)
-            };
-        }
-
-        /// <summary>
         /// Maps a UTM point to haul-grid bitmap pixel coordinates.
         /// </summary>
         private static (float PixelX, float PixelY) EastingNorthingToPixel
             (
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             double Easting,
             double Northing,
             int PixelsPerBin

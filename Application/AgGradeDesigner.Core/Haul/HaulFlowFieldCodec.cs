@@ -13,8 +13,8 @@ namespace AgGradeDesigner.Core.Haul
         /// <returns>Serializable flow-field snapshot, or null when inputs are incomplete.</returns>
         public static HaulFlowFieldDto? Encode
             (
-            HaulBuilder.Grid? Grid,
-            HaulBuilder.FlowField? Flow
+            HaulGrid? Grid,
+            HaulFlowField? Flow
             )
         {
             if (Grid == null || Flow == null || Grid.Width <= 0 || Grid.Height <= 0)
@@ -49,8 +49,6 @@ namespace AgGradeDesigner.Core.Haul
                 MinY = Grid.MinY,
                 Zone = Grid.Zone,
                 IsNorthern = Grid.IsNorthern,
-                MeanLat = Grid.MeanLat,
-                MeanLon = Grid.MeanLon,
                 Valid = Valid,
                 Fx = Fx,
                 Fy = Fy,
@@ -70,8 +68,8 @@ namespace AgGradeDesigner.Core.Haul
         public static bool TryDecode
             (
             HaulFlowFieldDto? Dto,
-            out HaulBuilder.Grid? Grid,
-            out HaulBuilder.FlowField? Flow
+            out HaulGrid? Grid,
+            out HaulFlowField? Flow
             )
         {
             Grid = null;
@@ -79,10 +77,7 @@ namespace AgGradeDesigner.Core.Haul
             if (Dto == null || !IsStructurallyValid(Dto))
                 return false;
 
-            double[,] Existing = new double[Dto.Height, Dto.Width];
-            double[,] Target = new double[Dto.Height, Dto.Width];
             bool[,] Valid = new bool[Dto.Height, Dto.Width];
-            double[,] Phi = new double[Dto.Height, Dto.Width];
             double[,] Fx = new double[Dto.Height, Dto.Width];
             double[,] Fy = new double[Dto.Height, Dto.Width];
             double[,] Magnitude = new double[Dto.Height, Dto.Width];
@@ -101,7 +96,7 @@ namespace AgGradeDesigner.Core.Haul
                 }
             }
 
-            Grid = new HaulBuilder.Grid(
+            Grid = new HaulGrid(
                 Dto.GridSizeM,
                 Dto.Width,
                 Dto.Height,
@@ -109,23 +104,16 @@ namespace AgGradeDesigner.Core.Haul
                 Dto.MinY,
                 Dto.Zone,
                 Dto.IsNorthern,
-                Dto.MeanLat,
-                Dto.MeanLon,
-                Existing,
-                Target,
-                Valid,
-                HaulBuilder.Constants.DEFAULT_SWELL_FACTOR,
-                HaulBuilder.Constants.DEFAULT_COMPACTION,
-                HaulBuilder.Constants.DEFAULT_MAX_DEPTH_MM,
-                new List<List<(double X, double Y)>>());
+                new double[Dto.Height, Dto.Width],
+                new double[Dto.Height, Dto.Width],
+                Valid);
 
-            Flow = new HaulBuilder.FlowField(
-                Phi,
+            Flow = new HaulFlowField(
                 Fx,
                 Fy,
                 Magnitude,
                 HasArrow,
-                string.IsNullOrWhiteSpace(Dto.Mode) ? "poisson" : Dto.Mode);
+                Dto.Mode);
 
             return true;
         }

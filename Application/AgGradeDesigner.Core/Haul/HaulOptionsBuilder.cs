@@ -44,53 +44,33 @@ namespace AgGradeDesigner.Core.Haul
             HaulBuilder.HaulBuilderOptions Options = new HaulBuilder.HaulBuilderOptions
             {
                 AgdPath = AgdPath,
-                // intent: grid spacing is a user setting, not derived from blade width
-                GridSizeFt = Settings.GridSizeFt,
                 ToleranceMm = Settings.ToleranceMm,
+                StopBcyPerAcre = Settings.StopBcyPerAcre,
+                SmallestLoadPct = Settings.SmallestLoadPct,
+                LeaveFieldFt = Settings.LeaveFieldFt,
                 ScraperCapacityLcy = Settings.ScraperCapacityLcy,
                 SwellFactor = Settings.SwellFactor,
                 CutFillRatio = Params.CutFillRatio,
                 MaxDepthMm = Settings.MaxDepthMm,
                 BladeWidthMm = Settings.BladeWidthMm,
+                EquipmentWidthFt = Settings.EquipmentWidthFt,
+                EquipmentLengthFt = Settings.EquipmentLengthFt,
+                MinimumTurningDiameterFt = Settings.TurningCircleFt,
                 FieldEfficiency = Settings.FieldEfficiency,
                 CutSpeedMph = Settings.LoadingSpeedMph,
                 LoadedTravelSpeedMph = Settings.HaulSpeedMph,
                 FillSpeedMph = Settings.DumpingSpeedMph,
                 UnloadedTravelSpeedMph = Settings.ReturnSpeedMph,
                 TurnSpeedMph = Settings.TurnSpeedMph,
-                GradeSpeedMph = Settings.GradeSpeedMph,
-                AccelerationTimeS = Settings.AccelTimeS,
-                DecelerationTimeS = Settings.DecelTimeS,
-                MinimumTurningDiameterFt = Settings.TurningCircleFt,
-                EquipmentWidthFt = Settings.EquipmentWidthFt,
-                EquipmentLengthFt = Settings.EquipmentLengthFt,
-                MinimumWorkLengthFt = Settings.MinimumWorkLengthFt,
-                EnablePivot = Settings.Pivot,
-                PivotWheelbaseFt = Settings.PivotWheelbaseFt,
-                PivotClearanceFt = Settings.PivotClearanceFt,
-                PivotMoveCost = Settings.PivotMoveCost,
-                // intent: waypoints are persisted directly; the guidance CSV is hundreds of megabytes and unused
-                IncludeGuidanceCsv = false
+                GradeSpeedMph = Settings.GradeSpeedMph
             };
-
-            // intent: only a field the user set is assigned, so the profile can still fill the rest
-            ApplyProfile(Options, Settings);
-            ApplyOptimization(Options.Optimization, Settings.Optimization);
-            ApplyPonding(Options.Ponding, Settings.Ponding);
-            ApplyDiesel(Options.Diesel, Settings);
-
-            if (Settings.Pivot)
-            {
-                Options.PivotCenter =
-                    $"{Settings.PivotLatitudeDeg.ToString(System.Globalization.CultureInfo.InvariantCulture)}," +
-                    $"{Settings.PivotLongitudeDeg.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
-            }
+            if (Settings.MaxFuelGalPerHour is double FuelGalPerHour)
+                Options.MaxFuelGalPerHour = FuelGalPerHour;
+            if (Settings.PricePerGallon is double PricePerGallon)
+                Options.DieselPricePerGallon = PricePerGallon;
 
             // intent: only features the user saved are built; an empty list leaves the field without a road or pad
             ApplyFieldFeatures(Options, Project);
-
-            // intent: each haul calculation gets a new trace file when the session switch is on
-            HaulDebugTraceSession.ApplyTo(Options);
             return Options;
         }
 
@@ -222,122 +202,6 @@ namespace AgGradeDesigner.Core.Haul
             )
         {
             return Metres / FieldConstants.METERS_PER_FOOT;
-        }
-
-        /// <summary>
-        /// Copies the fuel rate, drawbar horsepower, and diesel price onto the engine options.
-        /// Any missing value clears all three. A partial setup makes the engine throw, and the
-        /// estimate stays null when the tractor inputs are left unset.
-        /// </summary>
-        /// <param name="Target">Engine diesel options. The property is get-only, so fields are assigned in place.</param>
-        /// <param name="Source">Stored tractor and price settings.</param>
-        private static void ApplyDiesel
-            (
-            HaulBuilder.DieselOptions Target,
-            HaulSettings Source
-            )
-        {
-            if (Source.MaxFuelGalPerHour is double FuelGalPerHour &&
-                Source.MaxDrawbarHp is double DrawbarHp &&
-                Source.PricePerGallon is double PricePerGallon)
-            {
-                Target.MaxFuelGalPerHour = FuelGalPerHour;
-                Target.MaxDrawbarHp = DrawbarHp;
-                Target.PricePerGallon = PricePerGallon;
-                return;
-            }
-
-            // intent: one missing input must not leave the other two set, or the haul run fails
-            Target.MaxFuelGalPerHour = null;
-            Target.MaxDrawbarHp = null;
-            Target.PricePerGallon = null;
-        }
-
-        /// <summary>
-        /// Copies profile fields the user set. An unset field is left alone so the library preset can fill it.
-        /// Assigning a length, including null, marks that length explicit in the library.
-        /// </summary>
-        /// <param name="Options">Engine options still at library defaults.</param>
-        /// <param name="Settings">Stored haul settings.</param>
-        private static void ApplyProfile
-            (
-            HaulBuilder.HaulBuilderOptions Options,
-            HaulSettings Settings
-            )
-        {
-            Options.PlanProfile = Settings.PlanProfile;
-            if (Settings.GradeToleranceMm is double GradeMm)
-                Options.GradeToleranceMm = GradeMm;
-            if (Settings.MinTripLoadPct is double Floor)
-                Options.MinTripLoadPct = Floor;
-            if (Settings.ResidueSweep is bool Sweep)
-                Options.ResidueSweep = Sweep;
-            if (Settings.MaxBladeUpTransitM is double BladeUpM)
-                Options.MaxBladeUpTransitM = BladeUpM;
-            if (Settings.EntryLineupWasSet)
-                Options.EntryLineupFt = Settings.EntryLineupFt;
-            if (Settings.ExitStraightWasSet)
-                Options.ExitStraightFt = Settings.ExitStraightFt;
-            if (Settings.AllowLeaveField is bool Leave)
-                Options.AllowLeaveField = Leave;
-        }
-
-        /// <summary>
-        /// Copies the optimizer fields that are still public options.
-        /// </summary>
-        /// <param name="Target">Engine optimization options. The property is get-only, so fields are assigned in place.</param>
-        /// <param name="Source">Stored optimization settings.</param>
-        private static void ApplyOptimization
-            (
-            HaulBuilder.HaulOptimizationOptions Target,
-            HaulOptimizationSettings Source
-            )
-        {
-            Target.RouteReorderWindow = Source.RouteReorderWindow;
-            Target.EnableEarlyFullStripBanding = Source.EnableEarlyFullStripBanding;
-            Target.OptimizeRouteOrderByDistance = Source.OptimizeRouteOrderByDistance;
-            Target.ClusterModeLoadFraction = Source.ClusterModeLoadFraction;
-            Target.PackingMinLoadPct = Source.PackingMinLoadPct;
-            Target.ScaleCostBaseline = Source.ScaleCostBaseline;
-            Target.LateCostRatio = Source.LateCostRatio;
-            Target.StopHaulingBcyPerAcre = Source.StopHaulingBcyPerAcre;
-            Target.DeepSpotMm = Source.DeepSpotMm;
-            Target.FinishDragPass = Source.FinishDragPass;
-            Target.MaxLoadedDetourRatio = Source.MaxLoadedDetourRatio;
-        }
-
-        /// <summary>
-        /// Copies stored ponding settings onto the engine ponding options object.
-        /// </summary>
-        /// <param name="Target">Engine ponding options. The property is get-only, so fields are assigned in place.</param>
-        /// <param name="Source">Stored ponding settings.</param>
-        private static void ApplyPonding
-            (
-            HaulBuilder.PondingOptions Target,
-            HaulPondingSettings Source
-            )
-        {
-            Target.Optimize = Source.Optimize;
-            Target.ObjectiveMode = Source.ObjectiveMode;
-            Target.Audit = Source.Audit;
-            Target.NoImplicitAudit = Source.NoImplicitAudit;
-            Target.TargetSpillOutlets = Source.TargetSpillOutlets;
-            Target.SpillToleranceFt = Source.SpillToleranceFt;
-            Target.Weight = Source.Weight;
-            // intent: zero in the dialog means "engine default interval", which is null
-            Target.CheckpointInterval = Source.CheckpointInterval is > 0
-                ? Source.CheckpointInterval
-                : null;
-            Target.WarnDepthFt = Source.WarnDepthFt;
-            Target.WarnVolumeBcy = Source.WarnVolumeBcy;
-            Target.DesignRainfallIn = Source.DesignRainfallIn;
-            Target.FailOnWarn = Source.FailOnWarn;
-            Target.IncludeMap = Source.IncludeMap;
-            Target.MapPixelsPerCell = Source.MapPixelsPerCell;
-            Target.OutletSpecs.Clear();
-            Target.OutletSpecs.AddRange(Source.OutletSpecs);
-            Target.OutletPolygonSpecs.Clear();
-            Target.OutletPolygonSpecs.AddRange(Source.OutletPolygonSpecs);
         }
     }
 }

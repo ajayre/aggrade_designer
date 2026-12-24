@@ -1,4 +1,3 @@
-using AgGradeDesigner.Core.Design;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Tests.Import;
@@ -13,8 +12,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             )
         {
             ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
-            HaulData Data = HaulEngineService.Generate(Project, new HaulSettings());
-            HaulBuilder.AgdField Field = BuildAgdField(Project);
+            HaulData Data = SharedHaulPlans.Get(Project, new HaulSettings());
 
             using HaulScrubController Controller = new HaulScrubController();
             Controller.Attach(Project, Data);
@@ -35,28 +33,6 @@ namespace AgGradeDesigner.Core.Tests.Haul
             Controller.ResumeAfterFieldViewSwitch();
             Assert.Equal(ExpectedIndex, Controller.RouteScrubIndex);
             Assert.Equal(CachedBeforeSuspend, Controller.Cache.CachedFrameCount);
-        }
-
-        private static HaulBuilder.AgdField BuildAgdField
-            (
-            ProjectDocument Project
-            )
-        {
-            string TempAgd = Path.Combine(Path.GetTempPath(), $"aggrade-haul-switch-{Guid.NewGuid():N}.agd");
-            try
-            {
-                AgdService.Export(
-                    TempAgd,
-                    Project.Survey!,
-                    Project.DesignGrid!,
-                    Project.DesignParameters ?? new DesignParameters());
-                return HaulBuilder.Agd.Parse(TempAgd);
-            }
-            finally
-            {
-                if (File.Exists(TempAgd))
-                    File.Delete(TempAgd);
-            }
         }
     }
 }

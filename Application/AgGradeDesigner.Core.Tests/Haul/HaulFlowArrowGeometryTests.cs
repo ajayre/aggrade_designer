@@ -17,7 +17,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             (
             )
         {
-            HaulBuilder.Grid Grid = CreateUniformGrid(3, 3);
+            HaulGrid Grid = CreateUniformGrid(3, 3);
             HaulFlowArrowGeometry.ArrowTriangleUtm Triangle = new HaulFlowArrowGeometry.ArrowTriangleUtm
             {
                 TipE = Grid.MinX + (Grid.GridSizeM * 0.5),
@@ -42,8 +42,8 @@ namespace AgGradeDesigner.Core.Tests.Haul
             HaulFlowFieldResolver.ClearCache();
             ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
             HaulSettings Settings = new HaulSettings();
-            HaulData Data = HaulEngineService.Generate(Project, Settings);
-            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(Data, Project, Settings)
+            HaulData Data = SharedHaulPlans.Get(Project, Settings);
+            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(Data)
                 ?? throw new InvalidOperationException("Expected resolved haul flow data.");
 
             int AcceptedInterior = 0;
@@ -85,7 +85,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             (
             )
         {
-            HaulBuilder.Grid Grid = new HaulBuilder.Grid(
+            HaulGrid Grid = new HaulGrid(
                 2.0,
                 3,
                 3,
@@ -93,8 +93,6 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 200.0,
                 15,
                 true,
-                36.0,
-                -90.0,
                 new double[3, 3],
                 new double[3, 3],
                 new bool[3, 3]
@@ -102,11 +100,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
                     { true, true, true },
                     { true, true, true },
                     { true, true, true }
-                },
-                1.0,
-                1.0,
-                50.0,
-                new List<List<(double X, double Y)>>());
+                });
 
             Assert.False(HaulFlowArrowGeometry.IsValidUtmPoint(Grid, Grid.MinX - 0.1, Grid.MinY + 1.0));
             Assert.False(HaulFlowArrowGeometry.IsValidUtmPoint(Grid, Grid.MinX + 1.0, Grid.MinY - 0.1));
@@ -121,7 +115,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             (
             )
         {
-            HaulBuilder.Grid Grid = CreateUniformGrid(3, 3);
+            HaulGrid Grid = CreateUniformGrid(3, 3);
             double CenterE = Grid.MinX + (Grid.GridSizeM * 1.5);
             double CenterN = Grid.MinY + (Grid.GridSizeM * 1.5);
 
@@ -137,7 +131,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
         /// <summary>
         /// Creates a square grid with every cell marked valid.
         /// </summary>
-        private static HaulBuilder.Grid CreateUniformGrid
+        private static HaulGrid CreateUniformGrid
             (
             int Width,
             int Height
@@ -150,7 +144,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
                     Valid[By, Bx] = true;
             }
 
-            return new HaulBuilder.Grid(
+            return new HaulGrid(
                 2.0,
                 Width,
                 Height,
@@ -158,15 +152,9 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 200.0,
                 15,
                 true,
-                36.0,
-                -90.0,
                 new double[Height, Width],
                 new double[Height, Width],
-                Valid,
-                1.0,
-                1.0,
-                50.0,
-                new List<List<(double X, double Y)>>());
+                Valid);
         }
     }
 }

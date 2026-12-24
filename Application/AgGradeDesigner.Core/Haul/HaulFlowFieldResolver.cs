@@ -1,89 +1,56 @@
-using AgGradeDesigner.Core.Design;
-using AgGradeDesigner.Core.Models;
-
 namespace AgGradeDesigner.Core.Haul
 {
     /// <summary>
-    /// Resolves and caches haul transport <see cref="HaulBuilder.FlowField"/> data for map overlays.
+    /// Reads the flow arrows of a haul plan for the views and AgGrade Control.
     /// </summary>
     public static class HaulFlowFieldResolver
     {
-        /// <summary>Default arrow subsampling stride in grid cells (HaulBuilder parity).</summary>
+        /// <summary>Cells between drawn arrows.</summary>
         public const int DEFAULT_ARROW_STRIDE = 2;
-
-        /// <summary>Resolved haul grid, flow field, and render stride.</summary>
-        public sealed class ResolvedHaulFlow
-        {
-            /// <summary>Processing grid used when haul was generated.</summary>
-            public HaulBuilder.Grid Grid { get; init; } = null!;
-
-            /// <summary>Per-cell transport flow vectors and arrow mask.</summary>
-            public HaulBuilder.FlowField Flow { get; init; } = null!;
-
-            /// <summary>Arrow subsampling stride in grid cells.</summary>
-            public int ArrowStride { get; init; } = DEFAULT_ARROW_STRIDE;
-
-            /// <summary>True when at least one valid cell exposes a flow arrow.</summary>
-            public bool HasVisibleArrows { get; init; }
-        }
 
         private static readonly object CacheLock = new object();
         private static HaulData? CachedData;
         private static ResolvedHaulFlow? CachedResolved;
 
         /// <summary>
-        /// Returns whether the supplied haul session exposes flow arrow data without recomputing the flow field.
+        /// Flow arrows ready to draw.
         /// </summary>
-        /// <param name="Data">Haul payload to inspect.</param>
-        /// <returns>True when flow arrows may be drawn.</returns>
+        public sealed class ResolvedHaulFlow
+        {
+            /// <summary>Grid the arrows sit on.</summary>
+            public HaulGrid Grid { get; init; } = null!;
+
+            /// <summary>Direction in each cell.</summary>
+            public HaulFlowField Flow { get; init; } = null!;
+
+            /// <summary>Cells between drawn arrows.</summary>
+            public int ArrowStride { get; init; } = DEFAULT_ARROW_STRIDE;
+
+            /// <summary>True when at least one arrow can be drawn.</summary>
+            public bool HasVisibleArrows { get; init; }
+        }
+
+        /// <summary>
+        /// Tells whether a plan has flow arrows, without unpacking them.
+        /// </summary>
+        /// <param name="Data">Haul plan, or null.</param>
+        /// <returns>True when arrows can be shown.</returns>
         public static bool HasFlowArrowData
             (
             HaulData? Data
             )
         {
-            if (Data == null || !Data.IsValid)
-                return false;
-
-            if (Data.Result?.Flow != null && Data.Result.Grid != null)
-                return ScanHasVisibleArrows(Data.Result.Grid, Data.Result.Flow);
-
-            if (HaulFlowFieldCodec.HasVisibleArrows(Data.Payload.FlowField))
-                return true;
-
-            // intent: legacy persisted haul reloads without flow cache rebuild arrows lazily on first draw
-            return Data.Payload.FlowField == null;
+            return Data != null && Data.IsValid && HaulFlowFieldCodec.HasVisibleArrows(Data.Payload.FlowField);
         }
 
         /// <summary>
-        /// Returns whether the supplied haul session exposes at least one flow arrow.
+        /// Unpacks the flow arrows of a plan. The last plan is remembered.
         /// </summary>
-        /// <param name="Data">Haul payload to inspect.</param>
-        /// <param name="Project">Open project supplying survey and design when flow must be rebuilt.</param>
-        /// <param name="Settings">Active haul settings for flow recomputation.</param>
-        /// <returns>True when flow arrows can be drawn.</returns>
-        public static bool HasVisibleArrows
-            (
-            HaulData? Data,
-            ProjectDocument? Project,
-            HaulSettings? Settings
-            )
-        {
-            ResolvedHaulFlow? Resolved = TryResolve(Data, Project, Settings);
-            return Resolved?.HasVisibleArrows == true;
-        }
-
-        /// <summary>
-        /// Resolves haul grid and flow field data, reusing an in-memory cache per <see cref="HaulData"/> instance.
-        /// </summary>
-        /// <param name="Data">Haul payload to resolve.</param>
-        /// <param name="Project">Open project supplying survey and design when flow must be rebuilt.</param>
-        /// <param name="Settings">Active haul settings for flow recomputation.</param>
-        /// <returns>Resolved flow overlay data, or null when haul data is missing or invalid.</returns>
+        /// <param name="Data">Haul plan, or null.</param>
+        /// <returns>Arrows, or null when the plan has none.</returns>
         public static ResolvedHaulFlow? TryResolve
             (
-            HaulData? Data,
-            ProjectDocument? Project,
-            HaulSettings? Settings
+            HaulData? Data
             )
         {
             if (Data == null || !Data.IsValid)
@@ -91,72 +58,29 @@ namespace AgGradeDesigner.Core.Haul
 
             lock (CacheLock)
             {
-                if (CachedData == Data && CachedResolved != null)
+                if (ReferenceEquals(CachedData, Data))
                     return CachedResolved;
-            }
 
-            HaulBuilder.Grid? Grid = Data.Result?.Grid;
-            HaulBuilder.FlowField? Flow = Data.Result?.Flow;
-            // intent: the arrow stride is a library constant now, and a saved payload keeps the stride it was drawn with
-            int ArrowStride = Data.Payload.ArrowStride > 0 ? Data.Payload.ArrowStride : DEFAULT_ARROW_STRIDE;
-            // intent: the engine always solves Poisson flow; persisted snapshots keep their own mode label
-            string TransportMode = Data.Payload.FlowField?.Mode ?? "poisson";
-
-            if (Grid == null || Flow == null)
-            {
-                if (HaulFlowFieldCodec.TryDecode(Data.Payload.FlowField, out Grid, out Flow))
+                ResolvedHaulFlow? Resolved = null;
+                if (HaulFlowFieldCodec.TryDecode(Data.Payload.FlowField, out HaulGrid? Grid, out HaulFlowField? Flow))
                 {
-                    // intent: use persisted flow snapshot so project open does not recompute transport field
-                }
-                else if (Project == null || Settings == null || !Project.HasSurvey || !Project.HasDesign)
-                {
-                    return null;
-                }
-                else
-                {
-                    string TempAgd = Path.Combine(Path.GetTempPath(), $"aggrade-haul-flow-{Guid.NewGuid():N}.agd");
-                    try
+                    Resolved = new ResolvedHaulFlow
                     {
-                        AgdService.Export(
-                            TempAgd,
-                            Project.Survey!,
-                            Project.DesignGrid!,
-                            Project.DesignParameters ?? new DesignParameters());
-
-                        HaulBuilder.AgdField Field = HaulBuilder.Agd.Parse(TempAgd);
-                        Grid = Data.ResolveGrid(Field);
-                        Flow = HaulBuilder.FlowFieldSolver.Compute(Grid, TransportMode, 0.0);
-                    }
-                    finally
-                    {
-                        if (File.Exists(TempAgd))
-                            File.Delete(TempAgd);
-                    }
+                        Grid = Grid!,
+                        Flow = Flow!,
+                        ArrowStride = Math.Max(1, Data.Payload.ArrowStride),
+                        HasVisibleArrows = HaulFlowFieldCodec.HasVisibleArrows(Data.Payload.FlowField)
+                    };
                 }
-            }
 
-            if (Grid == null || Flow == null)
-                return null;
-
-            ResolvedHaulFlow Resolved = new ResolvedHaulFlow
-            {
-                Grid = Grid,
-                Flow = Flow,
-                ArrowStride = Math.Max(1, ArrowStride),
-                HasVisibleArrows = ScanHasVisibleArrows(Grid, Flow)
-            };
-
-            lock (CacheLock)
-            {
                 CachedData = Data;
                 CachedResolved = Resolved;
+                return Resolved;
             }
-
-            return Resolved;
         }
 
         /// <summary>
-        /// Drops cached flow resolution so the next resolve rebuilds from current haul state.
+        /// Forgets the remembered arrows.
         /// </summary>
         public static void ClearCache
             (
@@ -167,30 +91,6 @@ namespace AgGradeDesigner.Core.Haul
                 CachedData = null;
                 CachedResolved = null;
             }
-        }
-
-        /// <summary>
-        /// Returns true when any valid grid cell is marked for arrow display.
-        /// </summary>
-        private static bool ScanHasVisibleArrows
-            (
-            HaulBuilder.Grid Grid,
-            HaulBuilder.FlowField Flow
-            )
-        {
-            for (int By = 0; By < Grid.Height; By++)
-            {
-                for (int Bx = 0; Bx < Grid.Width; Bx++)
-                {
-                    if (!Grid.Valid[By, Bx])
-                        continue;
-
-                    if (Flow.HasArrow[By, Bx])
-                        return true;
-                }
-            }
-
-            return false;
         }
     }
 }

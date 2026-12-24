@@ -23,14 +23,15 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Tests settings of the old haul engine. -->
+    <Compile Remove="Haul\HaulFinishingStopTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\DLLs\haul_kdtree.dll">
-      <Link>haul_kdtree.dll</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
     <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="TestFixtures\Traces\*.jsonl" CopyToOutputDirectory="PreserveNewest" Link="Traces\%(Filename)%(Extension)" />
     <ProjectReference Include="..\AgGradeDesigner.Core\AgGradeDesigner.Core.csproj" />

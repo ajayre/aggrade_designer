@@ -101,33 +101,25 @@ namespace AgGradeDesigner.ViewModels
         [ObservableProperty]
         private string _HaulRouteCutCompleteLabel = string.Empty;
 
-        /// <summary>Whether the haul plan statistics panel should show the pivot angle row.</summary>
+        /// <summary>Whether the statistics panel shows how the finished field turns out.</summary>
         [ObservableProperty]
-        private bool _ShowHaulPivotAngle;
+        private bool _ShowHaulFinish;
 
-        /// <summary>Formatted pivot arm angle label for the active route scrub index (0 = north).</summary>
+        /// <summary>Caption naming the grade tolerance.</summary>
         [ObservableProperty]
-        private string _HaulRoutePivotAngleLabel = string.Empty;
+        private string _HaulFinishToleranceCaption = string.Empty;
 
-        /// <summary>Whether the haul panel should show the pan-target miss. The plan is still complete.</summary>
+        /// <summary>Share of the field within the tolerance.</summary>
         [ObservableProperty]
-        private bool _ShowHaulPanTargetMiss;
+        private string _HaulFinishShareLabel = string.Empty;
 
-        /// <summary>Formatted count of pan cells outside the finish tolerance.</summary>
+        /// <summary>Cut left on each acre.</summary>
         [ObservableProperty]
-        private string _HaulPanTargetCountLabel = string.Empty;
+        private string _HaulFinishLeftLabel = string.Empty;
 
-        /// <summary>Formatted worst pan cell, including which side of the target it finished on.</summary>
+        /// <summary>Cut left where the machine cannot drive.</summary>
         [ObservableProperty]
-        private string _HaulPanTargetWorstLabel = string.Empty;
-
-        /// <summary>Formatted bank volume of failing cells that finished above the pan target.</summary>
-        [ObservableProperty]
-        private string _HaulPanTargetAboveLabel = string.Empty;
-
-        /// <summary>Formatted bank volume of failing cells that finished below the pan target.</summary>
-        [ObservableProperty]
-        private string _HaulPanTargetBelowLabel = string.Empty;
+        private string _HaulFinishOutOfReachLabel = string.Empty;
 
         /// <summary>Resolved haul plan summary used for route statistics.</summary>
         private HaulPlanSummary? _HaulPlanSummary;
@@ -367,22 +359,6 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
-        /// Sets the haul center-pivot location from a map context-menu pick.
-        /// </summary>
-        /// <param name="Lat">Pivot latitude in decimal degrees (WGS-84).</param>
-        /// <param name="Lon">Pivot longitude in decimal degrees (WGS-84).</param>
-        public void SetHaulPivotLocation
-            (
-            double Lat,
-            double Lon
-            )
-        {
-            _Project.HaulSettings.PivotLatitudeDeg = Lat;
-            _Project.HaulSettings.PivotLongitudeDeg = Lon;
-            _Project.MarkModified();
-        }
-
-        /// <summary>
         /// Runs haul generation for the active project using persisted haul settings.
         /// </summary>
         private async Task RunHaulGenerationAsync
@@ -395,18 +371,9 @@ namespace AgGradeDesigner.ViewModels
             try
             {
                 HaulSettings Settings = _Project.HaulSettings;
-                using CancellationTokenSource GenerateProgressCts = new CancellationTokenSource();
-                Task GenerateProgressTask = RunDesignProgressPumpAsync(
-                    10,
-                    55,
-                    "Generating haul plan…",
-                    GenerateProgressCts.Token);
-                Progress<HaulBuilder.GuidanceBuildProgress> GuidanceProgress = new Progress<HaulBuilder.GuidanceBuildProgress>(
-                    Snapshot => ReportHaulEngineProgress(Snapshot));
+                Progress<double> PlanProgress = new Progress<double>(ReportHaulEngineProgress);
                 HaulData Data = await Task.Run(
-                    () => HaulEngineService.Generate(_Project, Settings, GuidanceProgress)).ConfigureAwait(true);
-                GenerateProgressCts.Cancel();
-                await GenerateProgressTask.ConfigureAwait(true);
+                    () => HaulEngineService.Generate(_Project, Settings, PlanProgress)).ConfigureAwait(true);
 
                 if (!Data.IsValid)
                 {
@@ -495,9 +462,6 @@ namespace AgGradeDesigner.ViewModels
             OnPropertyChanged(nameof(FieldContentView));
             OnPropertyChanged(nameof(CanSwitchViewerView));
             NotifyHaulThreeDViewAvailability();
-
-            HaulSettings Settings = _Project.HaulSettings;
-            await Task.Run(() => _Project.HaulData.EnsureGuidanceForDisplay(_Project, Settings)).ConfigureAwait(true);
 
             if (!Generated && _HaulScrubController.IsAttachedTo(_Project.HaulData))
             {
@@ -849,17 +813,13 @@ namespace AgGradeDesigner.ViewModels
         /// <param name="Snapshot">Latest engine progress snapshot.</param>
         private void ReportHaulEngineProgress
             (
-            HaulBuilder.GuidanceBuildProgress Snapshot
+            double PlannedShare
             )
         {
             Avalonia.Threading.Dispatcher.UIThread.Post(
                 () =>
                 {
-                    int Percent = 10 + (int)Math.Round(Math.Clamp(Snapshot.PercentComplete, 0.0, 100.0) * 0.45);
-                    string Message = string.IsNullOrWhiteSpace(Snapshot.Phase)
-                        ? "Generating haul plan…"
-                        : $"Generating haul plan — {Snapshot.Phase}…";
-                    SetDesignBusyProgress(Percent, Message);
+                    SetDesignBusyProgress(10 + (int)Math.Round(Math.Clamp(PlannedShare, 0.0, 1.0) * 45.0), "Generating haul plan…");
                 },
                 Avalonia.Threading.DispatcherPriority.Background);
         }
@@ -1054,8 +1014,8 @@ namespace AgGradeDesigner.ViewModels
                 return;
             }
 
-            _HaulCutFillPairs = Data.ResolveCutFillPairsInDriveOrder();
-            HaulGuidanceTimeDto? GuidanceTime = Data.ResolveGuidanceTime();
+            _HaulCutFillPairs = Data.Payload.CutFillPairs;
+            HaulGuidanceTimeDto? GuidanceTime = Data.Payload.GuidanceTime;
             _HaulPlanSummary = HaulPlanStatistics.BuildPlanSummary(
                 _HaulCutFillPairs,
                 GuidanceTime?.TotalSeconds);
@@ -1073,7 +1033,7 @@ namespace AgGradeDesigner.ViewModels
             HaulPlanTotalFillLabel = HaulPlanStatistics.FormatBankVolume(_HaulPlanSummary.TotalFillBcy, Units);
             HaulPlanTotalTimeLabel = HaulPlanStatistics.FormatHours(_HaulPlanSummary.TotalTimeSeconds);
             ApplyHaulDieselCost(Data.Payload.DieselCost);
-            ApplyHaulPanTargetMiss(Data.Payload.PanTargetMiss, Units);
+            ApplyHaulFinish(Data.Payload.Finish, Units);
             RefreshHaulRouteStatistics(RouteScrubIndex);
             OnPropertyChanged(nameof(ShowHaulPlanStatistics));
         }
@@ -1099,35 +1059,24 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
-        /// Fills the haul-panel pan-target rows, or hides them when the pan finished inside the tolerance.
+        /// Shows how close the finished field comes to the design.
         /// </summary>
-        /// <param name="Miss">Persisted miss. Null hides the rows.</param>
-        /// <param name="Units">Active display unit system.</param>
-        private void ApplyHaulPanTargetMiss
+        /// <param name="Finish">What the haul engine measured, or null.</param>
+        /// <param name="Units">Shown units.</param>
+        private void ApplyHaulFinish
             (
-            HaulPanTargetMissDto? Miss,
+            HaulFinishDto? Finish,
             DisplayUnitSystem Units
             )
         {
-            if (Miss == null || Miss.CellCount <= 0)
-            {
-                ShowHaulPanTargetMiss = false;
-                HaulPanTargetCountLabel = string.Empty;
-                HaulPanTargetWorstLabel = string.Empty;
-                HaulPanTargetAboveLabel = string.Empty;
-                HaulPanTargetBelowLabel = string.Empty;
+            ShowHaulFinish = Finish != null;
+            if (Finish == null)
                 return;
-            }
 
-            ShowHaulPanTargetMiss = true;
-            HaulPanTargetCountLabel = HaulPlanStatistics.FormatPanTargetCount(Miss.CellCount);
-            HaulPanTargetWorstLabel = HaulPlanStatistics.FormatPanTargetWorst(
-                Miss.WorstMm,
-                Miss.WorstColumn,
-                Miss.WorstRow,
-                Units);
-            HaulPanTargetAboveLabel = HaulPlanStatistics.FormatBankVolume(Miss.AboveBcy, Units);
-            HaulPanTargetBelowLabel = HaulPlanStatistics.FormatBankVolume(Miss.BelowBcy, Units);
+            HaulFinishToleranceCaption = HaulPlanStatistics.FormatToleranceCaption(Finish.ToleranceMm, Units);
+            HaulFinishShareLabel = HaulPlanStatistics.FormatCutCompletePercent(Finish.FinishedShare);
+            HaulFinishLeftLabel = HaulPlanStatistics.FormatBankVolume(Finish.LeftPerAcreBcy, Units) + "/acre";
+            HaulFinishOutOfReachLabel = HaulPlanStatistics.FormatBankVolume(Finish.OutOfReachBcy, Units);
         }
 
         /// <summary>
@@ -1156,31 +1105,6 @@ namespace AgGradeDesigner.ViewModels
             HaulRouteLoadLabel = HaulPlanStatistics.FormatBankVolume(RouteStats.LoadBcy, Units);
             HaulRouteTimeLabel = HaulPlanStatistics.FormatHours(RouteStats.RouteTimeSeconds);
             HaulRouteCutCompleteLabel = HaulPlanStatistics.FormatCutCompletePercent(RouteStats.CutCompleteFraction);
-            RefreshHaulPivotAngle(RouteScrubIndex);
-        }
-
-        /// <summary>
-        /// Updates the pivot angle label for the supplied scrub index when pivot overlay data is present.
-        /// </summary>
-        /// <param name="RouteScrubIndex">Zero-based route scrub index.</param>
-        private void RefreshHaulPivotAngle
-            (
-            int RouteScrubIndex
-            )
-        {
-            HaulSettings Settings = _Project.HaulSettings;
-            HaulPivotOverlayDto? Overlay = _Project.HaulData?.ResolvePivotOverlay();
-            int PlannerIndex = _Project.HaulData?.PlannerPassIndexForDriveStep(RouteScrubIndex) ?? RouteScrubIndex;
-            if (!HaulPivotOverlay.ShouldDraw(Settings, _Project.HaulData) ||
-                !HaulPivotOverlay.TryResolveBearingDeg(Overlay, PlannerIndex, out double BearingDeg))
-            {
-                ShowHaulPivotAngle = false;
-                HaulRoutePivotAngleLabel = string.Empty;
-                return;
-            }
-
-            ShowHaulPivotAngle = true;
-            HaulRoutePivotAngleLabel = HaulPivotOverlay.FormatBearingLabel(BearingDeg);
         }
 
         /// <summary>
@@ -1215,13 +1139,7 @@ namespace AgGradeDesigner.ViewModels
             HaulRouteLoadLabel = string.Empty;
             HaulRouteTimeLabel = string.Empty;
             HaulRouteCutCompleteLabel = string.Empty;
-            ShowHaulPivotAngle = false;
-            HaulRoutePivotAngleLabel = string.Empty;
-            ShowHaulPanTargetMiss = false;
-            HaulPanTargetCountLabel = string.Empty;
-            HaulPanTargetWorstLabel = string.Empty;
-            HaulPanTargetAboveLabel = string.Empty;
-            HaulPanTargetBelowLabel = string.Empty;
+            ShowHaulFinish = false;
         }
     }
 }

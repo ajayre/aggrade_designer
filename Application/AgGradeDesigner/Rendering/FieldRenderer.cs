@@ -2845,10 +2845,7 @@ namespace AgGradeDesigner.Rendering
                 return;
 
             HaulSettings Settings = Project.HaulSettings;
-            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(
-                Project.HaulData,
-                Project,
-                Settings);
+            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(Project.HaulData);
             if (Resolved == null)
                 return;
 
@@ -2875,10 +2872,7 @@ namespace AgGradeDesigner.Rendering
                 return;
 
             HaulSettings Settings = Project.HaulSettings;
-            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(
-                Project.HaulData,
-                Project,
-                Settings);
+            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(Project.HaulData);
             if (Resolved == null)
                 return;
 

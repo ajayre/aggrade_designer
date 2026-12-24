@@ -26,7 +26,7 @@ namespace AgGradeDesigner.Core.Export
         /// <summary>Progress percent reported when haul routes and paths are written.</summary>
         public const int PROGRESS_HAUL_PERCENT = 80;
 
-        /// <summary>Progress percent reported when flow arrows and pivot tables are written.</summary>
+        /// <summary>Progress percent reported when flow arrows are written.</summary>
         public const int PROGRESS_OVERLAYS_PERCENT = 92;
 
         /// <summary>Progress percent reported when the export file is fully written.</summary>
@@ -67,9 +67,6 @@ namespace AgGradeDesigner.Core.Export
 
         /// <summary>Provenance marker value identifying AgGrade Designer as the producer.</summary>
         public const double DATA_PRODUCER_DESIGNER = 1.0;
-
-        /// <summary>Single-row primary key enforced on <c>PivotConfig</c>.</summary>
-        public const int PIVOT_CONFIG_SINGLE_ROW_ID = 1;
 
         /// <summary>Guidance action token used when resolving pair blade depth from waypoints.</summary>
         public const string GUIDANCE_ACTION_CUT = "CUT";

@@ -1,4 +1,5 @@
 using AgGradeDesigner.Core.Design;
+using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Tests.Ai.Fixtures;
 using AgGradeDesigner.Core.Water;
@@ -69,7 +70,7 @@ namespace AgGradeDesigner.Core.Tests.Water
             const float SouthElevationM = 10f;
             const float NorthElevationM = 99f;
 
-            HaulBuilder.Grid LeveledGrid = CreateLeveledHaulGrid(GridWidth, GridHeight);
+            HaulGrid LeveledGrid = CreateLeveledHaulGrid(GridWidth, GridHeight);
             LeveledGrid.Existing[0, 1] = SouthElevationM;
             LeveledGrid.Existing[GridHeight - 1, 1] = NorthElevationM;
 
@@ -87,7 +88,7 @@ namespace AgGradeDesigner.Core.Tests.Water
         /// <param name="Width">Grid width in cells.</param>
         /// <param name="Height">Grid height in cells.</param>
         /// <returns>Leveled haul grid with south at row 0.</returns>
-        private static HaulBuilder.Grid CreateLeveledHaulGrid
+        private static HaulGrid CreateLeveledHaulGrid
             (
             int Width,
             int Height
@@ -106,7 +107,7 @@ namespace AgGradeDesigner.Core.Tests.Water
                 }
             }
 
-            return new HaulBuilder.Grid(
+            return new HaulGrid(
                 2.0,
                 Width,
                 Height,
@@ -114,15 +115,9 @@ namespace AgGradeDesigner.Core.Tests.Water
                 4000000.0,
                 15,
                 true,
-                36.0,
-                -90.0,
                 Existing,
                 Proposed,
-                Valid,
-                1.0,
-                1.0,
-                50.0,
-                new List<List<(double X, double Y)>>());
+                Valid);
         }
 
         /// <summary>

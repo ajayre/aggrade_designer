@@ -71,22 +71,22 @@ namespace AgGradeDesigner.ViewModels
         private double _TurningCircleDisplay;
 
         /// <summary>Catalogue tooltip for scraper capacity.</summary>
-        public string ScraperCapacityDescription => HaulCatalogueText.Description("ScraperCapacityLcy");
+        public string ScraperCapacityDescription => HaulSettingCatalogue.Description("ScraperCapacityLcy");
 
         /// <summary>Catalogue tooltip for blade width.</summary>
-        public string BladeWidthDescription => HaulCatalogueText.Description("BladeWidthMm");
+        public string BladeWidthDescription => HaulSettingCatalogue.Description("BladeWidthMm");
 
         /// <summary>Catalogue tooltip for maximum depth.</summary>
-        public string MaxDepthDescription => HaulCatalogueText.Description("MaxDepthMm");
+        public string MaxDepthDescription => HaulSettingCatalogue.Description("MaxDepthMm");
 
         /// <summary>Catalogue tooltip for equipment width.</summary>
-        public string EquipmentWidthDescription => HaulCatalogueText.Description("EquipmentWidthFt");
+        public string EquipmentWidthDescription => HaulSettingCatalogue.Description("EquipmentWidthFt");
 
         /// <summary>Catalogue tooltip for equipment length.</summary>
-        public string EquipmentLengthDescription => HaulCatalogueText.Description("EquipmentLengthFt");
+        public string EquipmentLengthDescription => HaulSettingCatalogue.Description("EquipmentLengthFt");
 
         /// <summary>Catalogue tooltip for turning diameter.</summary>
-        public string TurningCircleDescription => HaulCatalogueText.Description("MinimumTurningDiameterFt");
+        public string TurningCircleDescription => HaulSettingCatalogue.Description("MinimumTurningDiameterFt");
 
         /// <summary>
         /// Scraper capacity unit shown beside the box.

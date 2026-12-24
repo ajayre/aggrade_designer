@@ -24,26 +24,11 @@ namespace AgGradeDesigner.Core.Tests.Export
         /// <summary>Synthetic guidance depth in millimetres for haul-plan tests.</summary>
         private const double GUIDANCE_DEPTH_MM = 50.0;
 
-        /// <summary>Synthetic cut-cell depth in metres for haul-plan tests.</summary>
-        private const double CUT_CELL_DEPTH_M = 0.05;
-
         /// <summary>Synthetic load in bank cubic yards for haul-plan tests.</summary>
         private const double LOAD_BCY = 12.5;
 
         /// <summary>Synthetic haul distance in metres for haul-plan tests.</summary>
         private const double HAUL_DISTANCE_M = 40.0;
-
-        /// <summary>Synthetic pivot radius in metres.</summary>
-        private const double PIVOT_RADIUS_M = 120.0;
-
-        /// <summary>Synthetic pivot centre latitude in degrees.</summary>
-        private const double PIVOT_LAT_DEG = 40.1;
-
-        /// <summary>Synthetic pivot centre longitude in degrees.</summary>
-        private const double PIVOT_LON_DEG = -100.2;
-
-        /// <summary>Synthetic held pivot bearing in degrees.</summary>
-        private const double PIVOT_BEARING_DEG = 45.0;
 
         /// <summary>
         /// Appendix A table names that must exist after export.
@@ -292,67 +277,6 @@ namespace AgGradeDesigner.Core.Tests.Export
         }
 
         /// <summary>
-        /// Verifies pivot overlay data is written to PivotConfig, PivotMoves, and PivotPassBearings.
-        /// </summary>
-        [Fact]
-        public void Export_WithPivot_WritesPivotTables
-            (
-            )
-        {
-            ProjectDocument Project = BuildProjectWithDesign();
-            Project.HaulSettings.PivotLatitudeDeg = PIVOT_LAT_DEG;
-            Project.HaulSettings.PivotLongitudeDeg = PIVOT_LON_DEG;
-            HaulData Haul = BuildSyntheticHaulData(Project.DesignGrid!);
-            Haul.Payload.PivotOverlay = new HaulPivotOverlayDto
-            {
-                RadiusM = PIVOT_RADIUS_M,
-                BearingByPassDeg = new[] { PIVOT_BEARING_DEG },
-                Moves =
-                {
-                    new HaulPivotMoveDto
-                    {
-                        Index = 1,
-                        FirstRoute = 1,
-                        LastRoute = 1,
-                        BearingDeg = PIVOT_BEARING_DEG,
-                        MoveDeg = 0.0
-                    }
-                }
-            };
-            Project.HaulData = Haul;
-
-            string Path = TempFile.Write(AgControlConstants.FILE_EXTENSION, string.Empty);
-            try
-            {
-                AgControlExporter.Export(Path, Project);
-
-                using (SqliteConnection Connection = OpenReadOnly(Path))
-                {
-                    Assert.Equal(1, CountRows(Connection, "PivotConfig"));
-                    Assert.Equal(1, CountRows(Connection, "PivotMoves"));
-                    Assert.Equal(1, CountRows(Connection, "PivotPassBearings"));
-
-                    using (SqliteCommand Command = Connection.CreateCommand())
-                    {
-                        Command.CommandText =
-                            "SELECT CenterLatitude, CenterLongitude, RadiusM FROM PivotConfig WHERE PivotConfigID = 1;";
-                        using (SqliteDataReader Reader = Command.ExecuteReader())
-                        {
-                            Assert.True(Reader.Read());
-                            Assert.Equal(PIVOT_LAT_DEG, Reader.GetDouble(0));
-                            Assert.Equal(PIVOT_LON_DEG, Reader.GetDouble(1));
-                            Assert.Equal(PIVOT_RADIUS_M, Reader.GetDouble(2));
-                        }
-                    }
-                }
-            }
-            finally
-            {
-                TempFile.DeleteIfExists(Path);
-            }
-        }
-
-        /// <summary>
         /// Verifies export progress reports reach completion.
         /// </summary>
         [Fact]
@@ -475,12 +399,6 @@ namespace AgGradeDesigner.Core.Tests.Export
                 FillEndX = EastingM + (3 * Grid.BinSizeM),
                 FillEndY = NorthingM
             };
-            Pass.CutCells.Add(new HaulPassCellDto
-            {
-                X = SeedBin.X,
-                Y = SeedBin.Y,
-                Depth = CUT_CELL_DEPTH_M
-            });
 
             HaulData Data = new HaulData();
             Data.Payload.OrderedPasses.Add(Pass);

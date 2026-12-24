@@ -12,12 +12,6 @@ namespace AgGradeDesigner.Core.Export
         /// <summary>Suggested base file name when the project has not been saved.</summary>
         private const string DEFAULT_BASE_NAME = "field";
 
-        /// <summary>Largest exported cell size in metres, which is two feet like the design grid.</summary>
-        private const double MAX_SPACING_M = 0.6096;
-
-        /// <summary>Most cells in an export, which keeps an OBJ file under about 100 MB.</summary>
-        private const int MAX_CELLS = 1_000_000;
-
         /// <summary>Display name of a project that has not been saved.</summary>
         private const string UNTITLED_PROJECT_NAME = "Untitled";
 
@@ -71,7 +65,7 @@ namespace AgGradeDesigner.Core.Export
         /// <param name="RouteScrubIndex">Zero-based route slider position.</param>
         /// <returns>Grid holding the surface in its existing elevations.</returns>
         /// <exception cref="InvalidOperationException">The project has no haul plan.</exception>
-        static internal HaulBuilder.Grid ResolveDisplayedGrid
+        static internal HaulGrid ResolveDisplayedGrid
             (
             ProjectDocument Project,
             int RouteScrubIndex
@@ -81,7 +75,7 @@ namespace AgGradeDesigner.Core.Export
             if (Data == null || !Data.IsValid)
                 throw new InvalidOperationException("Generate a haul plan before exporting the haul surface.");
 
-            return HaulSurfaceBuilder.BuildFineSurface(Data, Project, RouteScrubIndex, MAX_SPACING_M, MAX_CELLS);
+            return HaulSurfaceBuilder.ResolveLeveledGrid(Data, Project, RouteScrubIndex);
         }
 
         /// <summary>
@@ -93,7 +87,7 @@ namespace AgGradeDesigner.Core.Export
         /// <returns>True when the cell belongs to the surface.</returns>
         static internal bool IsOnSurface
             (
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             int Row,
             int Col
             )

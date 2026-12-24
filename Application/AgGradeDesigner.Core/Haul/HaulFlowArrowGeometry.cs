@@ -46,7 +46,7 @@ namespace AgGradeDesigner.Core.Haul
         /// <returns>True when tip and both base corners are on valid cells.</returns>
         public static bool AreAllVerticesInValidCells
             (
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             ArrowTriangleUtm Triangle
             )
         {
@@ -66,8 +66,8 @@ namespace AgGradeDesigner.Core.Haul
         /// <returns>True when the arrow is drawable without crossing invalid cells.</returns>
         public static bool TryBuildDrawableTriangle
             (
-            HaulBuilder.Grid Grid,
-            HaulBuilder.FlowField Flow,
+            HaulGrid Grid,
+            HaulFlowField Flow,
             int Bx,
             int By,
             out ArrowTriangleUtm Triangle
@@ -112,7 +112,7 @@ namespace AgGradeDesigner.Core.Haul
         /// <returns>True when conversion succeeds.</returns>
         public static bool TryGetCellCenterLatLon
             (
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             int Bx,
             int By,
             out double Lat,
@@ -134,7 +134,7 @@ namespace AgGradeDesigner.Core.Haul
         /// <returns>True when conversion succeeds.</returns>
         public static bool TryUtmToLatLon
             (
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             double Easting,
             double Northing,
             out double Lat,
@@ -159,7 +159,7 @@ namespace AgGradeDesigner.Core.Haul
         /// <returns>True when the containing cell exists and is valid.</returns>
         public static bool IsValidUtmPoint
             (
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             double Easting,
             double Northing
             )
@@ -181,7 +181,7 @@ namespace AgGradeDesigner.Core.Haul
         /// <returns>True when the point lies inside the grid extent.</returns>
         public static bool TryGetCellIndex
             (
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             double Easting,
             double Northing,
             out int Bx,
@@ -206,7 +206,7 @@ namespace AgGradeDesigner.Core.Haul
         /// <returns>True when the point is inside the grid extent.</returns>
         public static bool IsInsideGridExtent
             (
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             double Easting,
             double Northing
             )

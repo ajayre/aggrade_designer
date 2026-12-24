@@ -1,3 +1,5 @@
+using AgGradeDesigner.Core.Haul;
+
 using SkiaSharp;
 
 namespace AgGradeDesigner.Core.Tests.Haul
@@ -45,7 +47,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
         /// </summary>
         internal static AlignmentMetrics AnalyzeExteriorValidBoundary
             (
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             byte[] BoundaryPngBytes,
             int PixelsPerBin,
             int SearchRadiusPx = DEFAULT_SEARCH_RADIUS_PX
@@ -113,7 +115,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
 
         private static bool[,] BuildExteriorValidEdgeMask
             (
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             int PixelsPerBin
             )
         {

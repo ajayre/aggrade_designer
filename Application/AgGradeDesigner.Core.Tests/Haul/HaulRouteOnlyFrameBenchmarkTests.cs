@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using AgGradeDesigner.Core.Design;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Tests.Import;
@@ -14,22 +13,21 @@ namespace AgGradeDesigner.Core.Tests.Haul
             )
         {
             ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
-            HaulData Data = HaulEngineService.Generate(Project, new HaulSettings());
-            HaulBuilder.AgdField Field = BuildAgdField(Project);
+            HaulData Data = SharedHaulPlans.Get(Project, new HaulSettings());
 
             int MidIndex = Data.RouteStepCount / 2;
-            HaulScrubFrame Warmup = HaulScrubFrameBuilder.BuildRouteSprite(Data, Field, MidIndex);
+            HaulScrubFrame Warmup = HaulScrubFrameBuilder.BuildRouteSprite(Data, MidIndex);
 
             double SingleMs = MeasureAverageMs(
-                () => HaulScrubFrameBuilder.BuildRouteSprite(Data, Field, MidIndex),
+                () => HaulScrubFrameBuilder.BuildRouteSprite(Data, MidIndex),
                 iterations: 5);
-            HaulScrubFrame Sprite = HaulScrubFrameBuilder.BuildRouteSprite(Data, Field, MidIndex);
+            HaulScrubFrame Sprite = HaulScrubFrameBuilder.BuildRouteSprite(Data, MidIndex);
 
             int ParallelCount = Math.Min(8, Environment.ProcessorCount);
             int StartIndex = Math.Max(1, MidIndex);
             int[] Indices = Enumerable.Range(StartIndex, ParallelCount).ToArray();
             Stopwatch ParallelSw = Stopwatch.StartNew();
-            Parallel.ForEach(Indices, Index => HaulScrubFrameBuilder.BuildRouteSprite(Data, Field, Index));
+            Parallel.ForEach(Indices, Index => HaulScrubFrameBuilder.BuildRouteSprite(Data, Index));
             ParallelSw.Stop();
             double ParallelAvgMs = ParallelSw.ElapsedMilliseconds / (double)ParallelCount;
 
@@ -115,28 +113,6 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 return true;
 
             return Color.Red < 40 && Color.Green < 40 && Color.Blue < 40;
-        }
-
-        private static HaulBuilder.AgdField BuildAgdField
-            (
-            ProjectDocument Project
-            )
-        {
-            string TempAgd = Path.Combine(Path.GetTempPath(), $"aggrade-haul-bench-{Guid.NewGuid():N}.agd");
-            try
-            {
-                AgdService.Export(
-                    TempAgd,
-                    Project.Survey!,
-                    Project.DesignGrid!,
-                    Project.DesignParameters ?? new DesignParameters());
-                return HaulBuilder.Agd.Parse(TempAgd);
-            }
-            finally
-            {
-                if (File.Exists(TempAgd))
-                    File.Delete(TempAgd);
-            }
         }
     }
 }

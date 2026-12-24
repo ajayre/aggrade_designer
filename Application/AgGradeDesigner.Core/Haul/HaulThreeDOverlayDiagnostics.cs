@@ -106,7 +106,7 @@ namespace AgGradeDesigner.Core.Haul
             ProjectDocument Project,
             int RouteScrubIndex,
             FieldSurfaceSampler Sampler,
-            HaulBuilder.Grid LeveledGrid
+            HaulGrid LeveledGrid
             )
         {
             IsActive = false;
@@ -287,7 +287,7 @@ namespace AgGradeDesigner.Core.Haul
             FieldSurfaceSampler Sampler = new FieldSurfaceSampler();
             Sampler.BuildFromProject(Project);
 
-            HaulBuilder.Grid LeveledGrid = HaulSurfaceBuilder.ResolveLeveledGridForDiagnostics(
+            HaulGrid LeveledGrid = HaulSurfaceBuilder.ResolveLeveledGridForDiagnostics(
                 Data,
                 Project,
                 RouteScrubIndex);
@@ -316,7 +316,7 @@ namespace AgGradeDesigner.Core.Haul
             FieldSurfaceSampler Sampler
             )
         {
-            HaulBuilder.Grid LeveledGrid = HaulSurfaceBuilder.ResolveLeveledGridForDiagnostics(
+            HaulGrid LeveledGrid = HaulSurfaceBuilder.ResolveLeveledGridForDiagnostics(
                 Data,
                 Project,
                 RouteScrubIndex);
@@ -367,7 +367,7 @@ namespace AgGradeDesigner.Core.Haul
             ProjectDocument Project,
             int RouteScrubIndex,
             FieldSurfaceSampler Sampler,
-            HaulBuilder.Grid LeveledGrid
+            HaulGrid LeveledGrid
             )
         {
             FieldBounds ProjectBounds = default;
@@ -550,7 +550,7 @@ namespace AgGradeDesigner.Core.Haul
         /// <param name="PerimeterInvalidCellCount">Count of invalid cells adjacent to the grid edge.</param>
         private static void CountHaulGridMask
             (
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             out int ValidCellCount,
             out int PerimeterInvalidCellCount
             )
@@ -654,7 +654,7 @@ namespace AgGradeDesigner.Core.Haul
             (
             HaulThreeDOverlayDiagnosticsCollector Collector,
             FieldSurfaceSampler Sampler,
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             out double MedianDistanceM,
             out double MaxDistanceM,
             out double BorderNorthM,
@@ -730,7 +730,7 @@ namespace AgGradeDesigner.Core.Haul
         /// <returns>Distance in cells from each grid location to the nearest valid cell.</returns>
         private static int[,] BuildDistanceToValidCellMap
             (
-            HaulBuilder.Grid Grid
+            HaulGrid Grid
             )
         {
             int[,] DistanceCells = new int[Grid.Height, Grid.Width];
@@ -804,7 +804,7 @@ namespace AgGradeDesigner.Core.Haul
         /// <returns>Distance in metres.</returns>
         private static double ComputeSampleDistanceToValidHaulCellM
             (
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             int[,] DistanceCells,
             UTM.UTMCoordinate Utm,
             double MaxEasting,

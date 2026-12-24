@@ -1,5 +1,6 @@
 using AgGradeDesigner.Controls;
 using AgGradeDesigner.Core.Haul;
+using AgGradeDesigner.Core.Tests.Haul;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Rendering;
 using AgGradeDesigner.Core.Tests.Import;
@@ -73,7 +74,7 @@ namespace AgGradeDesigner.Core.Tests.Performance
             await HeadlessAvaloniaBootstrap.RunOnUiThreadAsync(async () =>
             {
                 ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
-                HaulData Data = HaulEngineService.Generate(Project, new HaulSettings());
+                HaulData Data = SharedHaulPlans.Get(Project, new HaulSettings());
                 if (Data.RouteStepCount < 1)
                     return true;
 

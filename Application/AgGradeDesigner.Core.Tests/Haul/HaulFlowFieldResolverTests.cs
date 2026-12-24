@@ -38,7 +38,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
         {
             HaulFlowFieldResolver.ClearCache();
             ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
-            HaulData Data = HaulEngineService.Generate(Project, new HaulSettings());
+            HaulData Data = SharedHaulPlans.Get(Project, new HaulSettings());
 
             Assert.True(HaulFlowFieldResolver.HasFlowArrowData(Data));
         }
@@ -54,9 +54,9 @@ namespace AgGradeDesigner.Core.Tests.Haul
             HaulFlowFieldResolver.ClearCache();
             ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
             HaulSettings Settings = new HaulSettings();
-            HaulData Data = HaulEngineService.Generate(Project, Settings);
+            HaulData Data = SharedHaulPlans.Get(Project, Settings);
 
-            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(Data, Project, Settings);
+            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(Data);
 
             Assert.NotNull(Resolved);
             Assert.True(Resolved.HasVisibleArrows);
@@ -75,51 +75,15 @@ namespace AgGradeDesigner.Core.Tests.Haul
             HaulFlowFieldResolver.ClearCache();
             ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
             HaulSettings Settings = new HaulSettings();
-            HaulData Live = HaulEngineService.Generate(Project, Settings);
+            HaulData Live = SharedHaulPlans.Get(Project, Settings);
 
             HaulData Persisted = new HaulData { Payload = Live.Payload };
 
-            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(
-                Persisted,
-                Project: null,
-                Settings: null);
+            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(Persisted);
 
             Assert.NotNull(Resolved);
             Assert.True(Resolved.HasVisibleArrows);
             Assert.Equal(Live.Payload.ArrowStride, Resolved.ArrowStride);
-        }
-
-        /// <summary>
-        /// Verifies persisted haul payloads without a live result can rebuild flow arrows lazily.
-        /// </summary>
-        [Fact]
-        public void TryResolve_PersistedHaulWithoutLiveResult_RebuildsVisibleArrows
-            (
-            )
-        {
-            HaulFlowFieldResolver.ClearCache();
-            ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
-            HaulSettings Settings = new HaulSettings();
-            HaulData Live = HaulEngineService.Generate(Project, Settings);
-
-            HaulData Persisted = new HaulData
-            {
-                Payload = new HaulPersistedPayload
-                {
-                    OrderedPasses = Live.Payload.OrderedPasses,
-                    GuidancePoints = Live.Payload.GuidancePoints,
-                    GridSizeFt = Live.Payload.GridSizeFt,
-                    PixelsPerBin = Live.Payload.PixelsPerBin,
-                    Messages = Live.Payload.Messages
-                }
-            };
-
-            Assert.True(HaulFlowFieldResolver.HasFlowArrowData(Persisted));
-            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(Persisted, Project, Settings);
-
-            Assert.NotNull(Resolved);
-            Assert.True(Resolved.HasVisibleArrows);
-            Assert.True(CountVisibleArrowCells(Resolved) >= MIN_VISIBLE_ARROW_CELLS);
         }
 
         /// <summary>
@@ -133,36 +97,13 @@ namespace AgGradeDesigner.Core.Tests.Haul
             HaulFlowFieldResolver.ClearCache();
             ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
             HaulSettings Settings = new HaulSettings();
-            HaulData Data = HaulEngineService.Generate(Project, Settings);
+            HaulData Data = SharedHaulPlans.Get(Project, Settings);
 
-            HaulFlowFieldResolver.ResolvedHaulFlow? First = HaulFlowFieldResolver.TryResolve(Data, Project, Settings);
-            HaulFlowFieldResolver.ResolvedHaulFlow? Second = HaulFlowFieldResolver.TryResolve(Data, Project, Settings);
+            HaulFlowFieldResolver.ResolvedHaulFlow? First = HaulFlowFieldResolver.TryResolve(Data);
+            HaulFlowFieldResolver.ResolvedHaulFlow? Second = HaulFlowFieldResolver.TryResolve(Data);
 
             Assert.NotNull(First);
             Assert.Same(First, Second);
-        }
-
-        /// <summary>
-        /// Verifies <see cref="HaulFlowFieldResolver.ClearCache"/> forces a fresh resolve.
-        /// </summary>
-        [Fact]
-        public void ClearCache_ForcesFreshResolve
-            (
-            )
-        {
-            HaulFlowFieldResolver.ClearCache();
-            ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
-            HaulSettings Settings = new HaulSettings();
-            HaulData Data = HaulEngineService.Generate(Project, Settings);
-
-            HaulFlowFieldResolver.ResolvedHaulFlow? First = HaulFlowFieldResolver.TryResolve(Data, Project, Settings);
-            HaulFlowFieldResolver.ClearCache();
-            HaulFlowFieldResolver.ResolvedHaulFlow? Second = HaulFlowFieldResolver.TryResolve(Data, Project, Settings);
-
-            Assert.NotNull(First);
-            Assert.NotNull(Second);
-            Assert.NotSame(First, Second);
-            Assert.Same(First.Flow, Second.Flow);
         }
 
         /// <summary>

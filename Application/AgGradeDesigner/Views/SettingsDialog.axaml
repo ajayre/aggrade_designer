@@ -133,10 +133,6 @@
                             <TextBlock Text="Price per gallon ($)" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
                             <TextBox Grid.Column="1" Text="{Binding Diesel.PricePerGallonText}" PlaceholderText="Unset"/>
                         </Grid>
-                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12" ToolTip.Tip="{Binding Diesel.DrawbarDescription}">
-                            <TextBlock Text="Maximum drawbar horsepower (hp)" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                            <TextBox Grid.Column="1" Text="{Binding Diesel.MaxDrawbarHpText}" PlaceholderText="Unset"/>
-                        </Grid>
                     </StackPanel>
 
                     <StackPanel Spacing="16" VerticalAlignment="Top" IsVisible="{Binding IsMiscSectionSelected}">
@@ -150,12 +146,7 @@
                         </Grid>
 
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                            <TextBlock Text="Haul debug output" VerticalAlignment="Center"
-                                       Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding HaulDebugTraceEnabled}"/>
-                        </Grid>
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                            <TextBlock Text="{Binding HaulDebugTraceFolderPath}"
+                            <TextBlock Text="{Binding DebugLogFolderPath}"
                                        VerticalAlignment="Center"
                                        TextWrapping="Wrap"
                                        Foreground="{StaticResource AgTextPrimaryBrush}"/>
@@ -163,7 +154,7 @@
                                     Content="Open"
                                     Classes="dialog-button"
                                     VerticalAlignment="Center"
-                                    Command="{Binding OpenHaulDebugTraceFolderCommand}"/>
+                                    Command="{Binding OpenDebugLogFolderCommand}"/>
                         </Grid>
                     </StackPanel>
                 </Grid>

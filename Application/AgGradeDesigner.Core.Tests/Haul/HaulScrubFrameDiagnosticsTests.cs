@@ -1,4 +1,3 @@
-using AgGradeDesigner.Core.Design;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Tests.Import;
@@ -13,16 +12,15 @@ namespace AgGradeDesigner.Core.Tests.Haul
             )
         {
             ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
-            HaulData Data = HaulEngineService.Generate(Project, new HaulSettings());
+            HaulData Data = SharedHaulPlans.Get(Project, new HaulSettings());
 
-            IReadOnlyList<HaulBuilder.GuidancePoint> Guidance = Data.ResolveGuidancePoints();
+            List<HaulGuidancePointDto> Guidance = Data.Payload.GuidancePoints;
             Assert.True(Guidance.Count >= 2, $"Expected guidance points, got {Guidance.Count}");
 
             int PassOneCount = Guidance.Count(Point => Point.PassNo == 1);
             Assert.True(PassOneCount >= 2, $"Expected pass-1 guidance, got {PassOneCount}");
 
-            HaulBuilder.AgdField Field = BuildAgdField(Project);
-            byte[] Frame = HaulScrubFrameBuilder.BuildFramePng(Data, Field, 0);
+            byte[] Frame = HaulScrubFrameBuilder.BuildFramePng(Data, 0);
 
             AssertRouteColoredPixels(Frame);
         }
@@ -33,13 +31,12 @@ namespace AgGradeDesigner.Core.Tests.Haul
             )
         {
             ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
-            HaulData Data = HaulEngineService.Generate(Project, new HaulSettings());
+            HaulData Data = SharedHaulPlans.Get(Project, new HaulSettings());
             Assert.True(Data.RouteStepCount >= 3, $"Expected multiple routes, got {Data.RouteStepCount}.");
 
-            HaulBuilder.AgdField Field = BuildAgdField(Project);
-            byte[] Frame0 = HaulScrubFrameBuilder.BuildFramePng(Data, Field, 0);
-            byte[] Frame1 = HaulScrubFrameBuilder.BuildFramePng(Data, Field, 1);
-            byte[] Frame2 = HaulScrubFrameBuilder.BuildFramePng(Data, Field, 2);
+            byte[] Frame0 = HaulScrubFrameBuilder.BuildFramePng(Data, 0);
+            byte[] Frame1 = HaulScrubFrameBuilder.BuildFramePng(Data, 1);
+            byte[] Frame2 = HaulScrubFrameBuilder.BuildFramePng(Data, 2);
 
             Assert.False(Frame0.AsSpan().SequenceEqual(Frame1));
             Assert.False(Frame1.AsSpan().SequenceEqual(Frame2));
@@ -52,12 +49,11 @@ namespace AgGradeDesigner.Core.Tests.Haul
             )
         {
             ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
-            HaulData Data = HaulEngineService.Generate(Project, new HaulSettings());
-            HaulBuilder.AgdField Field = BuildAgdField(Project);
-            HaulBuilder.Grid Grid = Data.ResolveGrid(Field);
+            HaulData Data = SharedHaulPlans.Get(Project, new HaulSettings());
+            HaulGrid Grid = Data.Grid;
             int PixelsPerBin = Data.Payload.PixelsPerBin;
 
-            byte[]? Boundary = HaulScrubFrameBuilder.BuildFieldBoundaryPng(Project, Data, Field);
+            byte[]? Boundary = HaulScrubFrameBuilder.BuildFieldBoundaryPng(Project, Data);
 
             Assert.NotNull(Boundary);
 
@@ -100,28 +96,6 @@ namespace AgGradeDesigner.Core.Tests.Haul
             }
 
             Assert.True(Colored > 1000, $"Expected leveled cut/fill base map pixels, got {Colored}.");
-        }
-
-        private static HaulBuilder.AgdField BuildAgdField
-            (
-            ProjectDocument Project
-            )
-        {
-            string TempAgd = Path.Combine(Path.GetTempPath(), $"aggrade-haul-test-{Guid.NewGuid():N}.agd");
-            try
-            {
-                AgdService.Export(
-                    TempAgd,
-                    Project.Survey!,
-                    Project.DesignGrid!,
-                    Project.DesignParameters ?? new DesignParameters());
-                return HaulBuilder.Agd.Parse(TempAgd);
-            }
-            finally
-            {
-                if (File.Exists(TempAgd))
-                    File.Delete(TempAgd);
-            }
         }
 
         private static void AssertRouteColoredPixels

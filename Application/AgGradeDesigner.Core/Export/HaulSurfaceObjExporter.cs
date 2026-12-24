@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 
+using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
 
 namespace AgGradeDesigner.Core.Export
@@ -44,7 +45,7 @@ namespace AgGradeDesigner.Core.Export
             int RouteScrubIndex
             )
         {
-            HaulBuilder.Grid Grid = HaulSurfaceExport.ResolveDisplayedGrid(Project, RouteScrubIndex);
+            HaulGrid Grid = HaulSurfaceExport.ResolveDisplayedGrid(Project, RouteScrubIndex);
 
             // Build the whole model first so a failure leaves any existing file untouched.
             string Model = BuildModel(Grid);
@@ -59,7 +60,7 @@ namespace AgGradeDesigner.Core.Export
         /// <exception cref="InvalidOperationException">The grid has no neighbouring cells with elevations.</exception>
         static internal string BuildModel
             (
-            HaulBuilder.Grid Grid
+            HaulGrid Grid
             )
         {
             if (Grid.Width < MIN_GRID_CELLS || Grid.Height < MIN_GRID_CELLS)
@@ -85,9 +86,9 @@ namespace AgGradeDesigner.Core.Export
                 if (VertexNumbers[Cell.Row, Cell.Col] == 0)
                 {
                     // OBJ has no up axis. Most viewers assume Y is up, which puts north on negative Z.
-                    double X = Grid.CenterX[Cell.Row, Cell.Col] - OriginEasting;
+                    double X = Grid.CellCenterXy(Cell.Col, Cell.Row).X - OriginEasting;
                     double Y = Grid.Existing[Cell.Row, Cell.Col] - OriginElevation;
-                    double Z = OriginNorthing - Grid.CenterY[Cell.Row, Cell.Col];
+                    double Z = OriginNorthing - Grid.CellCenterXy(Cell.Col, Cell.Row).Y;
                     Vertices.Append("v ").Append(Format(X)).Append(' ').Append(Format(Y)).Append(' ').Append(Format(Z)).Append('\n');
                     VertexNumbers[Cell.Row, Cell.Col] = ++VertexCount;
                 }
@@ -142,7 +143,7 @@ namespace AgGradeDesigner.Core.Export
         /// <param name="Corners">Corners found so far for this square.</param>
         static private void AddIfOnSurface
             (
-            HaulBuilder.Grid Grid,
+            HaulGrid Grid,
             int Row,
             int Col,
             List<(int Row, int Col)> Corners
@@ -159,7 +160,7 @@ namespace AgGradeDesigner.Core.Export
         /// <returns>Lowest elevation in metres, or zero when the grid is empty.</returns>
         static private double LowestElevation
             (
-            HaulBuilder.Grid Grid
+            HaulGrid Grid
             )
         {
             double Lowest = double.PositiveInfinity;

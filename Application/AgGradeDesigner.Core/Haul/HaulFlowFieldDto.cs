@@ -29,12 +29,6 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>True when the haul grid lies in the northern hemisphere.</summary>
         public bool IsNorthern { get; set; }
 
-        /// <summary>Mean latitude of the haul grid in decimal degrees.</summary>
-        public double MeanLat { get; set; }
-
-        /// <summary>Mean longitude of the haul grid in decimal degrees.</summary>
-        public double MeanLon { get; set; }
-
         /// <summary>Row-major valid-cell mask (<c>[by * Width + bx]</c>).</summary>
         public bool[] Valid { get; set; } = Array.Empty<bool>();
 
@@ -50,7 +44,7 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>Row-major arrow display mask.</summary>
         public bool[] HasArrow { get; set; } = Array.Empty<bool>();
 
-        /// <summary>Transport mode used when the flow field was computed.</summary>
-        public string Mode { get; set; } = "poisson";
+        /// <summary>Where the directions came from.</summary>
+        public string Mode { get; set; } = "plan";
     }
 }

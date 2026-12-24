@@ -181,6 +181,12 @@ namespace AgGradeDesigner.Controls
         private bool _IsDragging;
         /// <summary>True while the user is right-dragging to pan the orbit pivot.</summary>
         private bool _IsRightDragging;
+        /// <summary>True while waiting to tell a right-click from a right-drag in 3D.</summary>
+        private bool _PendingRightPress;
+        /// <summary>Where the right button was pressed.</summary>
+        private Point _RightPressOrigin;
+        /// <summary>Pointer movement up to this many pixels is a click, not a drag.</summary>
+        private const double CLICK_MOVEMENT_PX = 4.0;
         /// <summary>Last pointer position in control coordinates for drag deltas.</summary>
         private Point _LastPointer;
         /// <summary>True when the surface sampler must be rebuilt before render.</summary>
@@ -6999,7 +7005,8 @@ namespace AgGradeDesigner.Controls
             }
             else if (Props.IsRightButtonPressed)
             {
-                if (!TryBeginPivotContextMenuPress(Position))
+                if (_ImportInputBlocked ||
+                    (ResolveContentView() == FieldContentView.Haul && IsPointerOverHaulScrubChrome?.Invoke(Position) == true))
                 {
                     Args.Handled = true;
                     return;
@@ -7078,7 +7085,7 @@ namespace AgGradeDesigner.Controls
                 double OriginDx = Current.X - _RightPressOrigin.X;
                 double OriginDy = Current.Y - _RightPressOrigin.Y;
                 if ((OriginDx * OriginDx) + (OriginDy * OriginDy) <=
-                    CONTEXT_MENU_DRAG_THRESHOLD_PX * CONTEXT_MENU_DRAG_THRESHOLD_PX)
+                    CLICK_MOVEMENT_PX * CLICK_MOVEMENT_PX)
                 {
                     return;
                 }
@@ -7138,7 +7145,6 @@ namespace AgGradeDesigner.Controls
                 _IsDragging = false;
                 _IsRightDragging = false;
                 _PendingRightPress = false;
-                ClearPivotContextMenuPress();
                 Args.Pointer.Capture(null);
                 Args.Handled = true;
                 if (ViewMode == ViewMode.ThreeD)
@@ -7151,20 +7157,8 @@ namespace AgGradeDesigner.Controls
                 _IsDragging = false;
                 _IsRightDragging = false;
                 _PendingRightPress = false;
-                ClearPivotContextMenuPress();
                 Args.Pointer.Capture(null);
                 Args.Handled = true;
-                if (ViewMode == ViewMode.ThreeD)
-                    EndLayered3DInteractionDefer();
-                return;
-            }
-
-            if (TryShowPivotContextMenuOnRightRelease(Position, Args))
-            {
-                _IsDragging = false;
-                _IsRightDragging = false;
-                _PendingRightPress = false;
-                Args.Pointer.Capture(null);
                 if (ViewMode == ViewMode.ThreeD)
                     EndLayered3DInteractionDefer();
                 return;
@@ -7184,7 +7178,6 @@ namespace AgGradeDesigner.Controls
             _IsDragging = false;
             _IsRightDragging = false;
             _PendingRightPress = false;
-            ClearPivotContextMenuPress();
             Args.Pointer.Capture(null);
             if (ViewMode == ViewMode.ThreeD)
                 EndLayered3DInteractionDefer();

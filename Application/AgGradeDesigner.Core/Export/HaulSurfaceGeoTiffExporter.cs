@@ -1,5 +1,6 @@
 using System.Text;
 
+using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
 
 namespace AgGradeDesigner.Core.Export
@@ -123,7 +124,7 @@ namespace AgGradeDesigner.Core.Export
             int RouteScrubIndex
             )
         {
-            HaulBuilder.Grid Grid = HaulSurfaceExport.ResolveDisplayedGrid(Project, RouteScrubIndex);
+            HaulGrid Grid = HaulSurfaceExport.ResolveDisplayedGrid(Project, RouteScrubIndex);
 
             // Build the whole image first so a failure leaves any existing file untouched.
             byte[] Image = BuildImage(Grid);
@@ -138,7 +139,7 @@ namespace AgGradeDesigner.Core.Export
         /// <exception cref="InvalidOperationException">The grid has no elevations.</exception>
         static internal byte[] BuildImage
             (
-            HaulBuilder.Grid Grid
+            HaulGrid Grid
             )
         {
             byte[] Pixels = BuildPixels(Grid);
@@ -226,7 +227,7 @@ namespace AgGradeDesigner.Core.Export
         /// <exception cref="InvalidOperationException">The grid has no elevations.</exception>
         static private byte[] BuildPixels
             (
-            HaulBuilder.Grid Grid
+            HaulGrid Grid
             )
         {
             bool HasElevation = false;

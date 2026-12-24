@@ -21,7 +21,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             )
         {
             ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
-            HaulData Data = HaulEngineService.Generate(Project, new HaulSettings());
+            HaulData Data = SharedHaulPlans.Get(Project, new HaulSettings());
             Assert.True(Data.RouteStepCount >= 1, $"Expected haul routes, got {Data.RouteStepCount}.");
 
             HaulThreeDOverlayDiagnosticsSnapshot Snapshot =
@@ -55,7 +55,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             )
         {
             ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
-            HaulData Data = HaulEngineService.Generate(Project, new HaulSettings());
+            HaulData Data = SharedHaulPlans.Get(Project, new HaulSettings());
             if (Data.RouteStepCount < 2)
                 return;
 

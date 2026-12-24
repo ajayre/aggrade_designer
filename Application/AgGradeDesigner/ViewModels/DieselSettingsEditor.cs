@@ -17,9 +17,6 @@ namespace AgGradeDesigner.ViewModels
         /// <summary>Full-load fuel rate in gallons per hour, independent of the text box.</summary>
         private double? _MaxFuelGalPerHour;
 
-        /// <summary>Maximum drawbar horsepower, independent of the text box.</summary>
-        private double? _MaxDrawbarHp;
-
         /// <summary>True while the text boxes are being filled from the stored values.</summary>
         private bool _SuppressWrite;
 
@@ -37,18 +34,11 @@ namespace AgGradeDesigner.ViewModels
         [ObservableProperty]
         private string _MaxFuelGalPerHourText = string.Empty;
 
-        /// <summary>Drawbar-horsepower text. Empty means unset.</summary>
-        [ObservableProperty]
-        private string _MaxDrawbarHpText = string.Empty;
-
         /// <summary>Catalogue tooltip for the fuel rate.</summary>
-        public string MaxFuelDescription => HaulCatalogueText.Description("Diesel.MaxFuelGalPerHour");
+        public string MaxFuelDescription => HaulSettingCatalogue.Description("MaxFuelGalPerHour");
 
         /// <summary>Catalogue tooltip for the diesel price.</summary>
-        public string PriceDescription => HaulCatalogueText.Description("Diesel.PricePerGallon");
-
-        /// <summary>Catalogue tooltip for drawbar horsepower.</summary>
-        public string DrawbarDescription => HaulCatalogueText.Description("Diesel.MaxDrawbarHp");
+        public string PriceDescription => HaulSettingCatalogue.Description("PricePerGallon");
 
         /// <summary>
         /// Loads the diesel inputs into the text boxes.
@@ -61,7 +51,6 @@ namespace AgGradeDesigner.ViewModels
         {
             _PricePerGallon = Source.PricePerGallon;
             _MaxFuelGalPerHour = Source.MaxFuelGalPerHour;
-            _MaxDrawbarHp = Source.MaxDrawbarHp;
             _Edited = false;
             PushToDisplay();
         }
@@ -80,7 +69,6 @@ namespace AgGradeDesigner.ViewModels
 
             Target.PricePerGallon = _PricePerGallon;
             Target.MaxFuelGalPerHour = _MaxFuelGalPerHour;
-            Target.MaxDrawbarHp = _MaxDrawbarHp;
         }
 
         /// <summary>
@@ -100,18 +88,6 @@ namespace AgGradeDesigner.ViewModels
         /// </summary>
         /// <param name="Value">New fuel-rate text.</param>
         partial void OnMaxFuelGalPerHourTextChanged
-            (
-            string Value
-            )
-        {
-            MarkEdited();
-        }
-
-        /// <summary>
-        /// Records a user edit of the horsepower box.
-        /// </summary>
-        /// <param name="Value">New horsepower text.</param>
-        partial void OnMaxDrawbarHpTextChanged
             (
             string Value
             )
@@ -140,7 +116,6 @@ namespace AgGradeDesigner.ViewModels
             _SuppressWrite = true;
             PricePerGallonText = DieselInputFormat.Format(_PricePerGallon);
             MaxFuelGalPerHourText = DieselInputFormat.Format(_MaxFuelGalPerHour);
-            MaxDrawbarHpText = DieselInputFormat.Format(_MaxDrawbarHp);
             _SuppressWrite = false;
         }
 
@@ -156,7 +131,6 @@ namespace AgGradeDesigner.ViewModels
 
             _PricePerGallon = DieselInputFormat.Parse(PricePerGallonText, _PricePerGallon);
             _MaxFuelGalPerHour = DieselInputFormat.Parse(MaxFuelGalPerHourText, _MaxFuelGalPerHour);
-            _MaxDrawbarHp = DieselInputFormat.Parse(MaxDrawbarHpText, _MaxDrawbarHp);
         }
     }
 }

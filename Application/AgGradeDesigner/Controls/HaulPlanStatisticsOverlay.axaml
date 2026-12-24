@@ -29,18 +29,16 @@
                            IsVisible="{Binding ShowHaulDieselCost}"/>
             </Grid>
 
-            <StackPanel Spacing="4" IsVisible="{Binding ShowHaulPanTargetMiss}">
+            <StackPanel Spacing="4" IsVisible="{Binding ShowHaulFinish}">
                 <Border Height="1" Background="{StaticResource AgBorderBrush}" Margin="0,2"/>
-                <TextBlock Text="Off the pan" FontWeight="SemiBold"/>
-                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="4">
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Cells" Opacity="0.75"/>
-                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding HaulPanTargetCountLabel}" HorizontalAlignment="Right"/>
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Worst" Opacity="0.75"/>
-                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding HaulPanTargetWorstLabel}" HorizontalAlignment="Right"/>
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Above" Opacity="0.75"/>
-                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding HaulPanTargetAboveLabel}" HorizontalAlignment="Right"/>
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Below" Opacity="0.75"/>
-                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding HaulPanTargetBelowLabel}" HorizontalAlignment="Right"/>
+                <TextBlock Text="Finished field" FontWeight="SemiBold"/>
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="4">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding HaulFinishToleranceCaption}" Opacity="0.75"/>
+                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding HaulFinishShareLabel}" HorizontalAlignment="Right"/>
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Left to cut" Opacity="0.75"/>
+                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding HaulFinishLeftLabel}" HorizontalAlignment="Right"/>
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Out of reach" Opacity="0.75"/>
+                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding HaulFinishOutOfReachLabel}" HorizontalAlignment="Right"/>
                 </Grid>
             </StackPanel>
 
@@ -49,7 +47,7 @@
             <TextBlock Text="{Binding RoutePositionLabel, StringFormat=Route {0}}"
                        FontWeight="SemiBold"/>
 
-            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="4">
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="4">
                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Time before route" Opacity="0.75"/>
                 <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding HaulRouteTimeBeforeLabel}" HorizontalAlignment="Right"/>
                 <TextBlock Grid.Row="1" Grid.Column="0" Text="Cut before route" Opacity="0.75"/>
@@ -62,10 +60,6 @@
                 <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding HaulRouteTimeLabel}" HorizontalAlignment="Right"/>
                 <TextBlock Grid.Row="5" Grid.Column="0" Text="Cut complete" Opacity="0.75"/>
                 <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding HaulRouteCutCompleteLabel}" HorizontalAlignment="Right"/>
-                <TextBlock Grid.Row="6" Grid.Column="0" Text="Pivot angle" Opacity="0.75"
-                           IsVisible="{Binding ShowHaulPivotAngle}"/>
-                <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding HaulRoutePivotAngleLabel}" HorizontalAlignment="Right"
-                           IsVisible="{Binding ShowHaulPivotAngle}"/>
             </Grid>
         </StackPanel>
     </Border>

@@ -13,24 +13,10 @@
         CanResize="True">
     <Window.Resources>
         <DataTemplate x:Key="HaulSettingRowTemplate" x:DataType="vm:HaulSettingRowViewModel">
-            <Grid ColumnDefinitions="*,200" ColumnSpacing="12" Margin="0,2" IsEnabled="{Binding IsEnabled}"
-                  ToolTip.Tip="{Binding Description}">
+            <Grid ColumnDefinitions="*,200" ColumnSpacing="12" Margin="0,2" ToolTip.Tip="{Binding Description}">
                 <TextBlock Text="{Binding Caption}" VerticalAlignment="Center" TextWrapping="Wrap"
                            Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                <TextBox Grid.Column="1" Text="{Binding Text}" PlaceholderText="{Binding Placeholder}"
-                         IsVisible="{Binding IsNumber}" AcceptsReturn="False"/>
-                <ToggleSwitch Grid.Column="1" IsChecked="{Binding Toggle}" HorizontalAlignment="Left"
-                              IsVisible="{Binding IsToggle}"/>
-                <ComboBox Grid.Column="1" ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedChoice}"
-                          HorizontalAlignment="Stretch" IsVisible="{Binding IsChoice}">
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:HaulSettingOptionViewModel">
-                            <TextBlock Text="{Binding DisplayName}"/>
-                        </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
-                <TextBox Grid.Column="1" Text="{Binding Text}" AcceptsReturn="True" Height="64" TextWrapping="Wrap"
-                         IsVisible="{Binding IsMultiline}"/>
+                <TextBox Grid.Column="1" Text="{Binding Text}" AcceptsReturn="False"/>
             </Grid>
         </DataTemplate>
     </Window.Resources>
@@ -62,13 +48,6 @@
                     <StackPanel Spacing="8" VerticalAlignment="Top">
                         <TextBlock Text="{Binding SelectedGroup.Title}" FontSize="16" FontWeight="SemiBold"
                                    Foreground="{StaticResource AgAccentGreenBrush}" Margin="0,0,0,8"/>
-                        <Grid ColumnDefinitions="*,200" ColumnSpacing="12" Margin="0,2,0,8"
-                              IsVisible="{Binding ShowsFinishingStop}"
-                              ToolTip.Tip="Stops chasing small leftover dirt and ends with one drag pass. Sets the six settings below to the tested values. Best on small fields.">
-                            <TextBlock Text="Finishing stop" VerticalAlignment="Center" FontWeight="SemiBold"
-                                       Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding FinishingStop}" HorizontalAlignment="Left"/>
-                        </Grid>
                         <ItemsControl ItemsSource="{Binding SelectedGroup.Rows}"
                                       ItemTemplate="{StaticResource HaulSettingRowTemplate}"/>
                     </StackPanel>

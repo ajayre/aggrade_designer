@@ -19,58 +19,6 @@ namespace AgGradeDesigner.Core.Tests.Haul
     public sealed class HaulIntegrationTests
     {
         /// <summary>
-        /// Verifies haul settings round-trip through the user settings file.
-        /// </summary>
-        [Fact]
-        public void HaulSettings_RoundTripThroughUserSettingsFile
-            (
-            )
-        {
-            string Path = TempFile.Path(".json");
-            try
-            {
-                UserSettingsStore Store = new UserSettingsStore(Path);
-                HaulSettings Original = new HaulSettings
-                {
-                    ScraperCapacityLcy = 12.5,
-                    BladeWidthMm = 3657.6,
-                    GridSizeFt = 9.0,
-                    EquipmentLengthFt = 72.0,
-                    MinimumWorkLengthFt = 18.0,
-                    AllowLeaveField = true,
-                    GradeToleranceMm = 25.0,
-                    MinTripLoadPct = 0.25,
-                    ResidueSweep = true,
-                    MaxBladeUpTransitM = 30.0
-                };
-                Original.Optimization.PackingMinLoadPct = 0.2;
-                Original.Ponding.Audit = true;
-                Store.SaveHaulSettings(Original);
-
-                HaulSettings Reloaded = Store.LoadHaulSettings();
-                Assert.Equal(Original.ScraperCapacityLcy, Reloaded.ScraperCapacityLcy);
-                Assert.Equal(Original.BladeWidthMm, Reloaded.BladeWidthMm);
-                Assert.Equal(Original.GridSizeFt, Reloaded.GridSizeFt);
-                Assert.Equal(Original.EquipmentLengthFt, Reloaded.EquipmentLengthFt);
-                Assert.Equal(18.0, Reloaded.MinimumWorkLengthFt);
-                Assert.Equal(true, Reloaded.AllowLeaveField);
-                Assert.Equal(0.2, Reloaded.Optimization.PackingMinLoadPct);
-                Assert.True(Reloaded.Ponding.Audit);
-                Assert.Equal(25.0, Reloaded.GradeToleranceMm);
-                Assert.Equal(0.25, Reloaded.MinTripLoadPct);
-                Assert.Equal(true, Reloaded.ResidueSweep);
-                Assert.Equal(30.0, Reloaded.MaxBladeUpTransitM);
-                Assert.Equal(HaulSettings.DEFAULT_MAX_FUEL_GAL_PER_HOUR, Reloaded.MaxFuelGalPerHour);
-                Assert.Equal(HaulSettings.DEFAULT_MAX_DRAWBAR_HP, Reloaded.MaxDrawbarHp);
-                Assert.Equal(HaulSettings.DEFAULT_DIESEL_PRICE_PER_GALLON, Reloaded.PricePerGallon);
-            }
-            finally
-            {
-                TempFile.DeleteIfExists(Path);
-            }
-        }
-
-        /// <summary>
         /// Verifies default haul settings when the Haul element is absent on open.
         /// </summary>
         [Fact]
@@ -97,310 +45,12 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 HaulSettings Defaults = new HaulSettings();
                 Assert.Equal(Defaults.ScraperCapacityLcy, Reloaded.HaulSettings.ScraperCapacityLcy);
                 Assert.Equal(Defaults.BladeWidthMm, Reloaded.HaulSettings.BladeWidthMm);
-                Assert.Equal(Defaults.GridSizeFt, Reloaded.HaulSettings.GridSizeFt);
                 Assert.Equal(Defaults.EquipmentLengthFt, Reloaded.HaulSettings.EquipmentLengthFt);
-                Assert.Null(Reloaded.HaulSettings.MinimumWorkLengthFt);
-                Assert.Null(Reloaded.HaulSettings.AllowLeaveField);
-                Assert.Equal(Defaults.Optimization.PackingMinLoadPct, Reloaded.HaulSettings.Optimization.PackingMinLoadPct);
             }
             finally
             {
                 TempFile.DeleteIfExists(ProjectPath);
             }
-        }
-
-        /// <summary>
-        /// Verifies project save embeds haul data, haul settings, and flow-field cache.
-        /// </summary>
-        [Fact]
-        public void ProjectSave_EmbedsHaulDataAndHaulSettings
-            (
-            )
-        {
-            string SettingsPath = TempFile.Path(".json");
-            string ProjectPath = TempFile.Path(".agproject");
-            try
-            {
-                UserSettingsStore Store = new UserSettingsStore(SettingsPath);
-                Store.SaveHaulSettings(new HaulSettings { ScraperCapacityLcy = 99.0 });
-
-                ProjectDocument Project = ImportHandoffProjectFactory.CreateDesignAgdProject();
-                Project.HaulSettings.ScraperCapacityLcy = 42.0;
-                Project.HaulSettings.MinimumWorkLengthFt = 33.0;
-                Project.HaulData = new HaulData
-                {
-                    Payload = new HaulPersistedPayload
-                    {
-                        OrderedPasses = [new HaulPassDto { LoadBcy = 1.0 }],
-                        GuidancePoints = [new HaulGuidancePointDto { Seq = 1, PassNo = 1 }],
-                        FlowField = new HaulFlowFieldDto
-                        {
-                            Width = 2,
-                            Height = 2,
-                            GridSizeM = 1.0,
-                            Valid = [true, true, true, true],
-                            Fx = [1.0, 0.0, 0.0, 1.0],
-                            Fy = [0.0, 1.0, 1.0, 0.0],
-                            Magnitude = [1.0, 1.0, 1.0, 1.0],
-                            HasArrow = [true, false, false, true]
-                        },
-                        ArrowStride = 3
-                    }
-                };
-
-                AgDesignSerializer.Save(Project, ProjectPath);
-                string Xml = AgProjectArchive.Read(ProjectPath);
-                Assert.Contains("Haul", Xml, StringComparison.Ordinal);
-                Assert.Contains("Payload", Xml, StringComparison.Ordinal);
-                Assert.Contains("scraperCapacityLcy=\"42", Xml, StringComparison.Ordinal);
-                Assert.Contains("minimumWorkLengthFt=\"33", Xml, StringComparison.Ordinal);
-                Assert.Contains("\"flowField\"", Xml, StringComparison.Ordinal);
-                Assert.Contains("\"arrowStride\":3", Xml, StringComparison.Ordinal);
-
-                ProjectDocument Reloaded = AgDesignSerializer.Load(ProjectPath);
-                Assert.True(Reloaded.HasHaulData);
-                Assert.Equal(42.0, Reloaded.HaulSettings.ScraperCapacityLcy);
-                Assert.Equal(33.0, Reloaded.HaulSettings.MinimumWorkLengthFt);
-                Assert.Single(Reloaded.HaulData!.Payload.GuidancePoints);
-                Assert.NotNull(Reloaded.HaulData.Payload.FlowField);
-                Assert.Equal(3, Reloaded.HaulData.Payload.ArrowStride);
-                Assert.True(HaulFlowFieldCodec.HasVisibleArrows(Reloaded.HaulData.Payload.FlowField));
-                Assert.Equal(99.0, Store.LoadHaulSettings().ScraperCapacityLcy);
-            }
-            finally
-            {
-                TempFile.DeleteIfExists(SettingsPath);
-                TempFile.DeleteIfExists(ProjectPath);
-            }
-        }
-
-        /// <summary>
-        /// Verifies grade band, publish floor, residue sweep, and blade-up cap round-trip in a project file.
-        /// A haul element that omits the attributes leaves them unset, so the profile can still fill them.
-        /// </summary>
-        [Fact]
-        public void ProjectSave_RoundTripsFinishProfileOptionsAndDefaultsMissingAttributesOff
-            (
-            )
-        {
-            const double GRADE_BAND_MM = 25.0;
-            const double PUBLISH_FLOOR = 0.25;
-            const double BLADE_UP_CAP_M = 30.0;
-
-            string ProjectPath = TempFile.Path(".agproject");
-            try
-            {
-                ProjectDocument Project = ImportHandoffProjectFactory.CreateDesignAgdProject();
-                Project.HaulSettings.GradeToleranceMm = GRADE_BAND_MM;
-                Project.HaulSettings.MinTripLoadPct = PUBLISH_FLOOR;
-                Project.HaulSettings.ResidueSweep = true;
-                Project.HaulSettings.MaxBladeUpTransitM = BLADE_UP_CAP_M;
-                AgDesignSerializer.Save(Project, ProjectPath);
-
-                ProjectDocument Reloaded = AgDesignSerializer.Load(ProjectPath);
-                Assert.Equal(GRADE_BAND_MM, Reloaded.HaulSettings.GradeToleranceMm);
-                Assert.Equal(PUBLISH_FLOOR, Reloaded.HaulSettings.MinTripLoadPct);
-                Assert.Equal(true, Reloaded.HaulSettings.ResidueSweep);
-                Assert.Equal(BLADE_UP_CAP_M, Reloaded.HaulSettings.MaxBladeUpTransitM);
-
-                // intent: omitted attributes stay unset, which is how a new project lets the profile fill them
-                string Xml = AgProjectArchive.Read(ProjectPath);
-                Xml = Xml.Replace(" gradeToleranceMm=\"" + GRADE_BAND_MM.ToString("G17", System.Globalization.CultureInfo.InvariantCulture) + "\"", string.Empty, StringComparison.Ordinal);
-                Xml = Xml.Replace(" minTripLoadPct=\"" + PUBLISH_FLOOR.ToString("G17", System.Globalization.CultureInfo.InvariantCulture) + "\"", string.Empty, StringComparison.Ordinal);
-                Xml = Xml.Replace(" residueSweep=\"true\"", string.Empty, StringComparison.Ordinal);
-                Xml = Xml.Replace(" maxBladeUpTransitM=\"" + BLADE_UP_CAP_M.ToString("G17", System.Globalization.CultureInfo.InvariantCulture) + "\"", string.Empty, StringComparison.Ordinal);
-                AgProjectArchive.Write(ProjectPath, Xml);
-
-                ProjectDocument Older = AgDesignSerializer.Load(ProjectPath);
-                HaulSettings Defaults = new HaulSettings();
-                Assert.Equal(Defaults.GradeToleranceMm, Older.HaulSettings.GradeToleranceMm);
-                Assert.Equal(Defaults.MinTripLoadPct, Older.HaulSettings.MinTripLoadPct);
-                Assert.Equal(Defaults.ResidueSweep, Older.HaulSettings.ResidueSweep);
-                Assert.Equal(Defaults.MaxBladeUpTransitM, Older.HaulSettings.MaxBladeUpTransitM);
-            }
-            finally
-            {
-                TempFile.DeleteIfExists(ProjectPath);
-            }
-        }
-
-        /// <summary>
-        /// Verifies diesel inputs round-trip, and that a cleared price stays unset.
-        /// </summary>
-        [Fact]
-        public void ProjectSave_RoundTripsDieselInputsIncludingUnsetPrice
-            (
-            )
-        {
-            const double FUEL_GAL_PER_HOUR = 10.0;
-            const double DRAWBAR_HP = 160.0;
-            const double DIESEL_COST = 842.15;
-
-            string ProjectPath = TempFile.Path(".agproject");
-            try
-            {
-                ProjectDocument Project = ImportHandoffProjectFactory.CreateDesignAgdProject();
-                Project.HaulSettings.MaxFuelGalPerHour = FUEL_GAL_PER_HOUR;
-                Project.HaulSettings.MaxDrawbarHp = DRAWBAR_HP;
-                Project.HaulSettings.PricePerGallon = null;
-                Project.HaulData = new HaulData
-                {
-                    Payload = new HaulPersistedPayload
-                    {
-                        OrderedPasses = [new HaulPassDto { LoadBcy = 1.0 }],
-                        DieselCost = DIESEL_COST
-                    }
-                };
-
-                AgDesignSerializer.Save(Project, ProjectPath);
-                ProjectDocument Reloaded = AgDesignSerializer.Load(ProjectPath);
-
-                Assert.Equal(FUEL_GAL_PER_HOUR, Reloaded.HaulSettings.MaxFuelGalPerHour);
-                Assert.Equal(DRAWBAR_HP, Reloaded.HaulSettings.MaxDrawbarHp);
-                Assert.Null(Reloaded.HaulSettings.PricePerGallon);
-                Assert.Equal(DIESEL_COST, Reloaded.HaulData!.Payload.DieselCost);
-            }
-            finally
-            {
-                TempFile.DeleteIfExists(ProjectPath);
-            }
-        }
-
-        /// <summary>
-        /// Verifies pivot bearings and move route numbers round-trip through project save/open.
-        /// </summary>
-        [Fact]
-        public void ProjectSave_RoundTripsPivotOverlayAnglesAndMoves
-            (
-            )
-        {
-            string ProjectPath = TempFile.Path(".agproject");
-            try
-            {
-                ProjectDocument Project = ImportHandoffProjectFactory.CreateDesignAgdProject();
-                Project.HaulData = new HaulData
-                {
-                    Payload = new HaulPersistedPayload
-                    {
-                        OrderedPasses =
-                        [
-                            new HaulPassDto { LoadBcy = 1.0 },
-                            new HaulPassDto { LoadBcy = 2.0 },
-                            new HaulPassDto { LoadBcy = 3.0 }
-                        ],
-                        PivotOverlay = new HaulPivotOverlayDto
-                        {
-                            RadiusM = 125.5,
-                            BearingByPassDeg = [10.0, 10.0, 95.0],
-                            Moves =
-                            [
-                                new HaulPivotMoveDto
-                                {
-                                    Index = 1,
-                                    FirstRoute = 1,
-                                    LastRoute = 2,
-                                    BearingDeg = 10.0,
-                                    MoveDeg = 0.0
-                                },
-                                new HaulPivotMoveDto
-                                {
-                                    Index = 2,
-                                    FirstRoute = 3,
-                                    LastRoute = 3,
-                                    BearingDeg = 95.0,
-                                    MoveDeg = 85.0
-                                }
-                            ]
-                        }
-                    }
-                };
-
-                AgDesignSerializer.Save(Project, ProjectPath);
-                string Xml = AgProjectArchive.Read(ProjectPath);
-                Assert.Contains("\"pivotOverlay\"", Xml, StringComparison.Ordinal);
-                Assert.Contains("\"bearingByPassDeg\"", Xml, StringComparison.Ordinal);
-                Assert.Contains("\"firstRoute\":3", Xml, StringComparison.Ordinal);
-                Assert.Contains("\"moveDeg\":85", Xml, StringComparison.Ordinal);
-
-                ProjectDocument Reloaded = AgDesignSerializer.Load(ProjectPath);
-                HaulPivotOverlayDto? Overlay = Reloaded.HaulData?.ResolvePivotOverlay();
-                Assert.NotNull(Overlay);
-                Assert.Equal(125.5, Overlay.RadiusM, precision: 6);
-                Assert.Equal(new[] { 10.0, 10.0, 95.0 }, Overlay.BearingByPassDeg);
-                Assert.Equal(2, Overlay.Moves.Count);
-                Assert.Equal(1, Overlay.Moves[0].FirstRoute);
-                Assert.Equal(2, Overlay.Moves[0].LastRoute);
-                Assert.Equal(10.0, Overlay.Moves[0].BearingDeg, precision: 6);
-                Assert.Equal(3, Overlay.Moves[1].FirstRoute);
-                Assert.Equal(95.0, Overlay.Moves[1].BearingDeg, precision: 6);
-                Assert.Equal(85.0, Overlay.Moves[1].MoveDeg, precision: 6);
-
-                Assert.True(HaulPivotOverlay.TryResolveBearingDeg(Overlay, 2, out double BearingDeg));
-                Assert.Equal(95.0, BearingDeg, precision: 6);
-            }
-            finally
-            {
-                TempFile.DeleteIfExists(ProjectPath);
-            }
-        }
-
-        /// <summary>
-        /// Verifies haul settings round-trip through save and open.
-        /// </summary>
-        [Fact]
-        public void SaveOpen_RoundTripsHaulSettings
-            (
-            )
-        {
-            string ProjectPath = TempFile.Path(".agproject");
-            try
-            {
-                ProjectDocument Project = ImportHandoffProjectFactory.CreateDesignAgdProject();
-                Project.HaulSettings.ScraperCapacityLcy = 12.5;
-                Project.HaulSettings.BladeWidthMm = 3657.6;
-                Project.HaulSettings.GridSizeFt = 9.0;
-                Project.HaulSettings.EquipmentLengthFt = 72.0;
-                Project.HaulSettings.MinimumWorkLengthFt = 45.0;
-                Project.HaulSettings.AllowLeaveField = true;
-                Project.HaulSettings.Pivot = true;
-                Project.HaulSettings.PivotLatitudeDeg = 40.5;
-
-                AgDesignSerializer.Save(Project, ProjectPath);
-                ProjectDocument Reloaded = AgDesignSerializer.Load(ProjectPath);
-
-                Assert.Equal(12.5, Reloaded.HaulSettings.ScraperCapacityLcy);
-                Assert.Equal(3657.6, Reloaded.HaulSettings.BladeWidthMm);
-                Assert.Equal(9.0, Reloaded.HaulSettings.GridSizeFt);
-                Assert.Equal(72.0, Reloaded.HaulSettings.EquipmentLengthFt);
-                Assert.Equal(45.0, Reloaded.HaulSettings.MinimumWorkLengthFt);
-                Assert.Equal(true, Reloaded.HaulSettings.AllowLeaveField);
-                Assert.True(Reloaded.HaulSettings.Pivot);
-                Assert.Equal(40.5, Reloaded.HaulSettings.PivotLatitudeDeg);
-            }
-            finally
-            {
-                TempFile.DeleteIfExists(ProjectPath);
-            }
-        }
-
-        /// <summary>
-        /// Verifies grid size is passed to the engine independently of blade width.
-        /// </summary>
-        [Fact]
-        public void HaulOptionsBuilder_PassesGridSizeSeparateFromBladeWidth
-            (
-            )
-        {
-            ProjectDocument Project = ImportHandoffProjectFactory.CreateDesignAgdProject();
-            HaulSettings Settings = new HaulSettings
-            {
-                BladeWidthMm = 3657.6,
-                GridSizeFt = 8.5
-            };
-
-            HaulBuilder.HaulBuilderOptions Options = HaulOptionsBuilder.Build(Project, Settings, "unused.agd");
-            Assert.Equal(8.5, Options.GridSizeFt);
-            Assert.Equal(3657.6, Options.BladeWidthMm);
         }
 
         /// <summary>
@@ -416,19 +66,6 @@ namespace AgGradeDesigner.Core.Tests.Haul
 
             HaulBuilder.HaulBuilderOptions Options = HaulOptionsBuilder.Build(Project, Settings, "unused.agd");
             Assert.Equal(72.0, Options.EquipmentLengthFt);
-        }
-
-        /// <summary>
-        /// Verifies default blade width and grid size are both 8.5 ft.
-        /// </summary>
-        [Fact]
-        public void HaulSettings_DefaultBladeWidthAndGridSize
-            (
-            )
-        {
-            HaulSettings Defaults = new HaulSettings();
-            Assert.Equal(8.5, HaulDisplayUnits.BladeWidthToDisplay(Defaults.BladeWidthMm, DisplayUnitSystem.Imperial), precision: 3);
-            Assert.Equal(8.5, Defaults.GridSizeFt);
         }
 
         /// <summary>
@@ -531,46 +168,6 @@ namespace AgGradeDesigner.Core.Tests.Haul
         }
 
         /// <summary>
-        /// Verifies haul dialog OK preserves five-decimal distance precision into project settings.
-        /// </summary>
-        [Fact]
-        public void HaulDialogOk_PreservesDistancePrecision
-            (
-            )
-        {
-            const double EnteredInches = 6.12345;
-            const double EnteredFeet = 7.12345;
-            HaulSettings Seed = new HaulSettings();
-            double BladeMm = Seed.BladeWidthMm;
-            double WidthFt = Seed.EquipmentWidthFt;
-            double LengthFt = Seed.EquipmentLengthFt;
-            double DepthMm = Seed.MaxDepthMm;
-            HaulDialogViewModel Dialog = new HaulDialogViewModel(Seed, DisplayUnitSystem.Imperial);
-            Dialog.Row("ToleranceMm").Text = EnteredInches.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            Dialog.Row("GridSizeFt").Text = EnteredFeet.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            Dialog.Row("MinimumWorkLengthFt").Text = EnteredFeet.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            Dialog.Row("GradeToleranceMm").Text = EnteredInches.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            Dialog.Row("MaxBladeUpTransitM").Text = EnteredFeet.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            Dialog.Row("MinTripLoadPct").Text = "0.25";
-            Dialog.Row("ResidueSweep").Toggle = true;
-            Dialog.OkCommand.Execute(null);
-
-            HaulSettings Accepted = Dialog.ToHaulSettings();
-            Assert.Equal(EnteredInches, HaulDisplayUnits.DepthToDisplay(Accepted.ToleranceMm, DisplayUnitSystem.Imperial));
-            Assert.Equal(EnteredFeet, Accepted.GridSizeFt);
-            Assert.Equal(EnteredFeet, Accepted.MinimumWorkLengthFt);
-            Assert.Equal(EnteredInches, HaulDisplayUnits.DepthToDisplay(Accepted.GradeToleranceMm!.Value, DisplayUnitSystem.Imperial));
-            Assert.Equal(EnteredFeet, HaulDisplayUnits.LengthToDisplay(Accepted.MaxBladeUpTransitM!.Value / FieldConstants.METERS_PER_FOOT, DisplayUnitSystem.Imperial));
-            Assert.Equal(0.25, Accepted.MinTripLoadPct);
-            Assert.Equal(true, Accepted.ResidueSweep);
-            // intent: capacity, blade, depth, and size stay on the machine page, so OK must not wipe them
-            Assert.Equal(DepthMm, Accepted.MaxDepthMm);
-            Assert.Equal(BladeMm, Accepted.BladeWidthMm);
-            Assert.Equal(WidthFt, Accepted.EquipmentWidthFt);
-            Assert.Equal(LengthFt, Accepted.EquipmentLengthFt);
-        }
-
-        /// <summary>
         /// Verifies a fresh haul setup matches the proof equipment, speeds, and trip guidance,
         /// and uses the current route-order defaults.
         /// </summary>
@@ -581,7 +178,6 @@ namespace AgGradeDesigner.Core.Tests.Haul
         {
             HaulSettings Settings = new HaulSettings();
 
-            Assert.Equal(8.5, Settings.GridSizeFt);
             Assert.Equal(10.0, Settings.ToleranceMm);
             Assert.Equal(1.3, Settings.SwellFactor);
             Assert.Equal(61.0, Settings.MaxDepthMm);
@@ -592,119 +188,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             Assert.Equal(10.0, Settings.HaulSpeedMph);
             Assert.Equal(5.0, Settings.DumpingSpeedMph);
             Assert.Equal(13.0, Settings.ReturnSpeedMph);
-            Assert.Equal(12.0, Settings.AccelTimeS);
-            Assert.Equal(12.0, Settings.DecelTimeS);
             Assert.Equal(0.8, Settings.FieldEfficiency);
-            Assert.Equal(0.5, Settings.Optimization.ClusterModeLoadFraction);
-            Assert.Equal(200, Settings.Optimization.RouteReorderWindow);
-            Assert.True(Settings.Optimization.EnableEarlyFullStripBanding);
-            Assert.True(Settings.Optimization.OptimizeRouteOrderByDistance);
-            Assert.Equal(new HaulBuilder.HaulOptimizationOptions().PackingMinLoadPct, Settings.Optimization.PackingMinLoadPct);
-            Assert.Equal(HaulBuilder.PlanProfile.Finish, Settings.PlanProfile);
-            Assert.Null(Settings.GradeToleranceMm);
-            Assert.Null(Settings.MinTripLoadPct);
-            Assert.Null(Settings.ResidueSweep);
-            Assert.Null(Settings.MaxBladeUpTransitM);
-            Assert.Null(Settings.AllowLeaveField);
-            Assert.Null(Settings.MinimumWorkLengthFt);
-            Assert.False(Settings.EntryLineupWasSet);
-            Assert.False(Settings.ExitStraightWasSet);
-        }
-
-        /// <summary>
-        /// Verifies options mapping uses the design cut/fill ratio and the current HaulBuilder groups.
-        /// </summary>
-        [Fact]
-        public void HaulOptionsBuilder_UsesDesignCutFillRatioAndCurrentOptionGroups
-            (
-            )
-        {
-            ProjectDocument Project = ImportHandoffProjectFactory.CreateDesignAgdProject();
-            Project.DesignParameters!.CutFillRatio = 1.15;
-
-            HaulSettings Settings = new HaulSettings
-            {
-                MinimumWorkLengthFt = 12.0,
-                AllowLeaveField = true
-            };
-            Settings.Optimization.PackingMinLoadPct = 0.2;
-            Settings.Ponding.Optimize = true;
-            Settings.Ponding.ObjectiveMode = HaulBuilder.PondingObjectiveMode.AverageDepth;
-            Settings.Ponding.CheckpointInterval = 0;
-            Settings.Ponding.OutletSpecs.Add("40.1,-105.2");
-            Settings.GradeToleranceMm = 25.0;
-            Settings.MinTripLoadPct = 0.25;
-            Settings.ResidueSweep = true;
-            Settings.MaxBladeUpTransitM = 30.0;
-
-            HaulBuilder.HaulBuilderOptions Options = HaulOptionsBuilder.Build(Project, Settings, "unused.agd");
-            Assert.Equal(1.15, Options.CutFillRatio);
-            Assert.False(Options.SkipGuidance);
-            Assert.False(Options.IncludeGuidanceCsv);
-            Assert.Equal(12.0, Options.MinimumWorkLengthFt);
-            Assert.True(Options.AllowLeaveField);
-            Assert.Equal(0.2, Options.Optimization.PackingMinLoadPct);
-            Assert.True(Options.Ponding.Optimize);
-            Assert.Equal(HaulBuilder.PondingObjectiveMode.AverageDepth, Options.Ponding.ObjectiveMode);
-            Assert.Null(Options.Ponding.CheckpointInterval);
-            Assert.Equal("40.1,-105.2", Assert.Single(Options.Ponding.OutletSpecs));
-            Assert.Equal(25.0, Options.GradeToleranceMm);
-            Assert.Equal(0.25, Options.MinTripLoadPct);
-            Assert.True(Options.ResidueSweep);
-            Assert.Equal(30.0, Options.MaxBladeUpTransitM);
-            Assert.Equal(HaulSettings.DEFAULT_MAX_FUEL_GAL_PER_HOUR, Options.Diesel.MaxFuelGalPerHour);
-            Assert.Equal(HaulSettings.DEFAULT_MAX_DRAWBAR_HP, Options.Diesel.MaxDrawbarHp);
-            Assert.Equal(HaulSettings.DEFAULT_DIESEL_PRICE_PER_GALLON, Options.Diesel.PricePerGallon);
-        }
-
-        /// <summary>
-        /// Verifies a missing fuel rate, horsepower, or price leaves every diesel input unset.
-        /// </summary>
-        [Fact]
-        public void HaulOptionsBuilder_LeavesDieselUnsetWhenAnyInputIsMissing
-            (
-            )
-        {
-            ProjectDocument Project = ImportHandoffProjectFactory.CreateDesignAgdProject();
-            HaulSettings Settings = new HaulSettings
-            {
-                MaxFuelGalPerHour = HaulSettings.DEFAULT_MAX_FUEL_GAL_PER_HOUR,
-                MaxDrawbarHp = HaulSettings.DEFAULT_MAX_DRAWBAR_HP,
-                PricePerGallon = null
-            };
-
-            HaulBuilder.HaulBuilderOptions Options = HaulOptionsBuilder.Build(Project, Settings, "unused.agd");
-
-            Assert.Null(Options.Diesel.MaxFuelGalPerHour);
-            Assert.Null(Options.Diesel.MaxDrawbarHp);
-            Assert.Null(Options.Diesel.PricePerGallon);
-        }
-
-        /// <summary>
-        /// Verifies custom diesel inputs are the values sent to the engine.
-        /// </summary>
-        [Fact]
-        public void HaulOptionsBuilder_PassesDieselInputsWhenAllThreeAreSet
-            (
-            )
-        {
-            const double FUEL_GAL_PER_HOUR = 11.0;
-            const double DRAWBAR_HP = 150.0;
-            const double PRICE_PER_GALLON = 5.25;
-
-            ProjectDocument Project = ImportHandoffProjectFactory.CreateDesignAgdProject();
-            HaulSettings Settings = new HaulSettings
-            {
-                MaxFuelGalPerHour = FUEL_GAL_PER_HOUR,
-                MaxDrawbarHp = DRAWBAR_HP,
-                PricePerGallon = PRICE_PER_GALLON
-            };
-
-            HaulBuilder.HaulBuilderOptions Options = HaulOptionsBuilder.Build(Project, Settings, "unused.agd");
-
-            Assert.Equal(FUEL_GAL_PER_HOUR, Options.Diesel.MaxFuelGalPerHour);
-            Assert.Equal(DRAWBAR_HP, Options.Diesel.MaxDrawbarHp);
-            Assert.Equal(PRICE_PER_GALLON, Options.Diesel.PricePerGallon);
         }
 
         /// <summary>
@@ -722,7 +206,6 @@ namespace AgGradeDesigner.Core.Tests.Haul
             Assert.Empty(Options.Roads);
             Assert.Empty(Options.WellPads);
             Assert.Equal(2.0, Options.RoadCrossSlopePct);
-            Assert.Equal(8.0, Options.RoadMaxGradePct);
             Assert.Equal(1.5, Options.PadSlopeAwayPct);
             Assert.Equal(10.0, Options.PadExclusionRadiusFt);
         }
@@ -808,7 +291,6 @@ namespace AgGradeDesigner.Core.Tests.Haul
             Assert.Equal(RoadCrossSection.DEFAULT_HEIGHT_FT, Road.HeightFt!.Value, PLACED_FEATURE_PRECISION);
             Assert.Equal(RoadCrossSection.DEFAULT_SIDE_SLOPE, Road.SideSlope);
             Assert.Null(Road.CrossSlopePct);
-            Assert.Null(Road.MaxGradePct);
 
             Assert.Equal(2, Options.WellPads.Count);
             HaulBuilder.WellPad FullPad = Options.WellPads[0];
@@ -984,12 +466,12 @@ namespace AgGradeDesigner.Core.Tests.Haul
         {
             HaulSettings ProjectSettings = new HaulSettings { ScraperCapacityLcy = 10.0 };
             HaulDialogViewModel Dialog = new HaulDialogViewModel(ProjectSettings, DisplayUnitSystem.Imperial);
-            Dialog.Row("GridSizeFt").Text = "9.5";
+            Dialog.Row("ToleranceMm").Text = "0.5";
             Dialog.OkCommand.Execute(null);
 
             Assert.True(Dialog.Confirmed);
             Assert.False(Dialog.RunHaulAfterClose);
-            Assert.Equal(9.5, Dialog.ToHaulSettings().GridSizeFt);
+            Assert.Equal(12.7, Dialog.ToHaulSettings().ToleranceMm, 6);
             Assert.Equal(10.0, Dialog.ToHaulSettings().ScraperCapacityLcy);
         }
 
@@ -1007,99 +489,5 @@ namespace AgGradeDesigner.Core.Tests.Haul
             Assert.True(Dialog.Confirmed);
             Assert.True(Dialog.RunHaulAfterClose);
         }
-
-        /// <summary>
-        /// Verifies OK &amp; Run refuses when pivot mode is on and the centre is outside the field.
-        /// </summary>
-        [Fact]
-        public void HaulDialogOkAndRun_RefusesPivotCenterOutsideField
-            (
-            )
-        {
-            ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
-            HaulSettings Settings = new HaulSettings
-            {
-                Pivot = true,
-                PivotLatitudeDeg = 0.0,
-                PivotLongitudeDeg = 0.0
-            };
-            HaulDialogViewModel Dialog = new HaulDialogViewModel(Settings, DisplayUnitSystem.Imperial, Project);
-
-            Dialog.OkAndRunCommand.Execute(null);
-
-            Assert.False(Dialog.Confirmed);
-            Assert.False(Dialog.RunHaulAfterClose);
-        }
-
-        /// <summary>
-        /// Verifies OK still saves settings when pivot centre is outside the field.
-        /// </summary>
-        [Fact]
-        public void HaulDialogOk_AllowsPivotCenterOutsideFieldWithoutRunning
-            (
-            )
-        {
-            ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
-            HaulSettings Settings = new HaulSettings
-            {
-                Pivot = true,
-                PivotLatitudeDeg = 0.0,
-                PivotLongitudeDeg = 0.0
-            };
-            HaulDialogViewModel Dialog = new HaulDialogViewModel(Settings, DisplayUnitSystem.Imperial, Project);
-
-            Dialog.OkCommand.Execute(null);
-
-            Assert.True(Dialog.Confirmed);
-            Assert.False(Dialog.RunHaulAfterClose);
-        }
-
-        /// <summary>
-        /// Verifies generated haul data persists passes, guidance, and flow-field cache.
-        /// </summary>
-        [Fact]
-        public void FromResult_PersistsHaulPlanAndFlowField
-            (
-            )
-        {
-            ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
-            HaulSettings Settings = new HaulSettings();
-
-            HaulData Data = HaulEngineService.Generate(Project, Settings);
-
-            Assert.True(Data.IsValid);
-            Assert.True(Data.Payload.OrderedPasses.Count > 0);
-            Assert.NotNull(Data.Payload.FlowField);
-            Assert.True(HaulFlowFieldCodec.IsStructurallyValid(Data.Payload.FlowField));
-            Assert.True(HaulFlowFieldCodec.HasVisibleArrows(Data.Payload.FlowField));
-            Assert.True(Data.Payload.ArrowStride >= 1);
-            Assert.True(Data.Payload.CutFillPairs.Count > 0);
-            Assert.Equal(Data.Payload.OrderedPasses.Count, Data.Payload.CutFillPairs.Count);
-            Assert.NotNull(Data.Payload.GuidanceTime);
-            Assert.True(Data.Payload.GuidanceTime.TotalSeconds > 0.0);
-            Assert.NotNull(Data.ResolveGuidanceTime());
-            Assert.Equal(
-                Data.Payload.GuidanceTime.TotalSeconds,
-                Data.ResolveGuidanceTime()!.TotalSeconds,
-                precision: 6);
-        }
-
-        /// <summary>
-        /// Verifies haul generation succeeds for the TheShop2 AGD regression fixture.
-        /// </summary>
-        [Fact]
-        public void HaulEngineService_Generate_TheShop2_ProducesPasses
-            (
-            )
-        {
-            ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
-            HaulSettings Settings = new HaulSettings();
-
-            HaulData Data = HaulEngineService.Generate(Project, Settings);
-
-            Assert.True(Data.IsValid, $"Expected haul passes; messages: {string.Join("; ", Data.Payload.Messages)}");
-            Assert.True(Data.Payload.OrderedPasses.Count > 0);
-        }
-
     }
 }

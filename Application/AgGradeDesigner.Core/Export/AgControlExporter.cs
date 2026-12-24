@@ -136,7 +136,6 @@ namespace AgGradeDesigner.Core.Export
                         ReportProgress(Progress, AgControlConstants.PROGRESS_HAUL_PERCENT);
 
                         WriteFlowArrows(Connection, Transaction, Grid, Project);
-                        WritePivotTables(Connection, Transaction, Project);
                         ReportProgress(Progress, AgControlConstants.PROGRESS_OVERLAYS_PERCENT);
                     }
 
@@ -403,21 +402,22 @@ namespace AgGradeDesigner.Core.Export
             )
         {
             IReadOnlyList<HaulPassDto> Passes = Haul.Payload.OrderedPasses;
-            IReadOnlyList<HaulCutFillPairDto> Pairs = Haul.ResolveCutFillPairs();
+            IReadOnlyList<HaulCutFillPairDto> Pairs = Haul.Payload.CutFillPairs;
             IReadOnlyList<HaulGuidancePointDto> Guidance = Haul.Payload.GuidancePoints;
+
+            Dictionary<int, double> DeepestCutMm = Guidance
+                .Where(Point => string.Equals(Point.Action, AgControlConstants.GUIDANCE_ACTION_CUT, StringComparison.OrdinalIgnoreCase))
+                .GroupBy(Point => Point.PassNo)
+                .ToDictionary(Group => Group.Key, Group => Group.Max(Point => Point.DepthMm));
 
             for (int RouteIndex = 0; RouteIndex < Passes.Count; RouteIndex++)
             {
                 int HaulPath = RouteIndex + 1;
                 HaulPassDto Pass = Passes[RouteIndex];
-                // intent: the drag coverage has no guidance path, so the controller must not list it as a route
-                if (Pass.DragCoverage)
-                    continue;
-
                 HaulCutFillPairDto? Pair = FindPair(Pairs, HaulPath);
 
                 ResolveCutStartBin(Grid, Pass.CutStartX, Pass.CutStartY, out int CutStartBinX, out int CutStartBinY);
-                double BladeDepthMm = ResolveBladeDepthMm(HaulPath, Pass, Guidance);
+                DeepestCutMm.TryGetValue(HaulPath, out double BladeDepthMm);
 
                 InsertHaulRoute(
                     Connection,
@@ -478,42 +478,6 @@ namespace AgGradeDesigner.Core.Export
             double BinSizeM = Grid.BinSizeM > 0 ? Grid.BinSizeM : FieldConstants.BIN_SIZE_M;
             BinX = (int)Math.Floor((EastingM - Grid.OriginEastingM) / BinSizeM);
             BinY = (int)Math.Floor((NorthingM - Grid.OriginNorthingM) / BinSizeM);
-        }
-
-        /// <summary>
-        /// Resolves the pair blade depth from CUT guidance, else max cut-cell depth in mm.
-        /// </summary>
-        /// <param name="HaulPath">1-based route id.</param>
-        /// <param name="Pass">Pass geometry and cut cells.</param>
-        /// <param name="Guidance">All guidance waypoints.</param>
-        /// <returns>Blade depth in millimetres.</returns>
-        static private double ResolveBladeDepthMm
-            (
-            int HaulPath,
-            HaulPassDto Pass,
-            IReadOnlyList<HaulGuidancePointDto> Guidance
-            )
-        {
-            foreach (HaulGuidancePointDto Point in Guidance)
-            {
-                if (Point.PassNo != HaulPath)
-                    continue;
-
-                if (!string.Equals(Point.Action, AgControlConstants.GUIDANCE_ACTION_CUT, StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                if (Point.DepthMm > 0)
-                    return Point.DepthMm;
-            }
-
-            double MaxDepthM = 0.0;
-            foreach (HaulPassCellDto Cell in Pass.CutCells)
-            {
-                if (Cell.Depth > MaxDepthM)
-                    MaxDepthM = Cell.Depth;
-            }
-
-            return MaxDepthM * AgControlConstants.MM_PER_METRE;
         }
 
         /// <summary>
@@ -658,16 +622,13 @@ namespace AgGradeDesigner.Core.Export
             ProjectDocument Project
             )
         {
-            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(
-                Project.HaulData,
-                Project,
-                Project.HaulSettings);
+            HaulFlowFieldResolver.ResolvedHaulFlow? Resolved = HaulFlowFieldResolver.TryResolve(Project.HaulData);
 
             if ((Resolved == null) || !Resolved.HasVisibleArrows)
                 return;
 
-            HaulBuilder.Grid HaulGrid = Resolved.Grid;
-            HaulBuilder.FlowField Flow = Resolved.Flow;
+            HaulGrid HaulGrid = Resolved.Grid;
+            HaulFlowField Flow = Resolved.Flow;
             int ArrowStride = Math.Max(1, Resolved.ArrowStride);
 
             const string Sql =
@@ -739,128 +700,6 @@ namespace AgGradeDesigner.Core.Export
                 Normalized += FieldConstants.DEGREES_FULL_CIRCLE;
 
             return Normalized;
-        }
-
-        /// <summary>
-        /// Writes pivot config, moves, and per-pass bearings when pivot overlay data exists (EXPORT-SPEC §6.2).
-        /// </summary>
-        /// <param name="Connection">Open SQLite connection.</param>
-        /// <param name="Transaction">Active write transaction.</param>
-        /// <param name="Project">Project supplying haul overlay and pivot settings.</param>
-        static private void WritePivotTables
-            (
-            SqliteConnection Connection,
-            SqliteTransaction Transaction,
-            ProjectDocument Project
-            )
-        {
-            HaulPivotOverlayDto? Overlay = Project.HaulData?.ResolvePivotOverlay();
-            if ((Overlay == null) || (Overlay.RadiusM <= 0.0))
-                return;
-
-            HaulSettings Settings = Project.HaulSettings;
-            InsertPivotConfig(
-                Connection,
-                Transaction,
-                Settings.PivotLatitudeDeg,
-                Settings.PivotLongitudeDeg,
-                Overlay.RadiusM);
-
-            foreach (HaulPivotMoveDto Move in Overlay.Moves)
-            {
-                InsertPivotMove(Connection, Transaction, Move);
-            }
-
-            for (int Index = 0; Index < Overlay.BearingByPassDeg.Length; Index++)
-            {
-                int HaulPath = Index + 1;
-                InsertPivotPassBearing(Connection, Transaction, HaulPath, Overlay.BearingByPassDeg[Index]);
-            }
-        }
-
-        /// <summary>
-        /// Inserts the single <c>PivotConfig</c> row.
-        /// </summary>
-        /// <param name="Connection">Open SQLite connection.</param>
-        /// <param name="Transaction">Active write transaction.</param>
-        /// <param name="CenterLatitude">Pivot centre latitude in degrees.</param>
-        /// <param name="CenterLongitude">Pivot centre longitude in degrees.</param>
-        /// <param name="RadiusM">Pivot arm radius in metres.</param>
-        static private void InsertPivotConfig
-            (
-            SqliteConnection Connection,
-            SqliteTransaction Transaction,
-            double CenterLatitude,
-            double CenterLongitude,
-            double RadiusM
-            )
-        {
-            using (SqliteCommand Command = Connection.CreateCommand())
-            {
-                Command.Transaction = Transaction;
-                Command.CommandText =
-                    "INSERT INTO PivotConfig (PivotConfigID, CenterLatitude, CenterLongitude, RadiusM) " +
-                    "VALUES ($Id, $Lat, $Lon, $Radius);";
-                Command.Parameters.AddWithValue("$Id", AgControlConstants.PIVOT_CONFIG_SINGLE_ROW_ID);
-                Command.Parameters.AddWithValue("$Lat", CenterLatitude);
-                Command.Parameters.AddWithValue("$Lon", CenterLongitude);
-                Command.Parameters.AddWithValue("$Radius", RadiusM);
-                Command.ExecuteNonQuery();
-            }
-        }
-
-        /// <summary>
-        /// Inserts one <c>PivotMoves</c> schedule row.
-        /// </summary>
-        /// <param name="Connection">Open SQLite connection.</param>
-        /// <param name="Transaction">Active write transaction.</param>
-        /// <param name="Move">Pivot move DTO.</param>
-        static private void InsertPivotMove
-            (
-            SqliteConnection Connection,
-            SqliteTransaction Transaction,
-            HaulPivotMoveDto Move
-            )
-        {
-            using (SqliteCommand Command = Connection.CreateCommand())
-            {
-                Command.Transaction = Transaction;
-                Command.CommandText =
-                    "INSERT INTO PivotMoves (MoveIndex, FirstRoute, LastRoute, BearingDeg, MoveDeg) " +
-                    "VALUES ($MoveIndex, $FirstRoute, $LastRoute, $BearingDeg, $MoveDeg);";
-                Command.Parameters.AddWithValue("$MoveIndex", Move.Index);
-                Command.Parameters.AddWithValue("$FirstRoute", Move.FirstRoute);
-                Command.Parameters.AddWithValue("$LastRoute", Move.LastRoute);
-                Command.Parameters.AddWithValue("$BearingDeg", Move.BearingDeg);
-                Command.Parameters.AddWithValue("$MoveDeg", Move.MoveDeg);
-                Command.ExecuteNonQuery();
-            }
-        }
-
-        /// <summary>
-        /// Inserts one <c>PivotPassBearings</c> row for a haul path.
-        /// </summary>
-        /// <param name="Connection">Open SQLite connection.</param>
-        /// <param name="Transaction">Active write transaction.</param>
-        /// <param name="HaulPath">1-based route id.</param>
-        /// <param name="BearingDeg">Held bearing in degrees.</param>
-        static private void InsertPivotPassBearing
-            (
-            SqliteConnection Connection,
-            SqliteTransaction Transaction,
-            int HaulPath,
-            double BearingDeg
-            )
-        {
-            using (SqliteCommand Command = Connection.CreateCommand())
-            {
-                Command.Transaction = Transaction;
-                Command.CommandText =
-                    "INSERT INTO PivotPassBearings (HaulPath, BearingDeg) VALUES ($HaulPath, $BearingDeg);";
-                Command.Parameters.AddWithValue("$HaulPath", HaulPath);
-                Command.Parameters.AddWithValue("$BearingDeg", BearingDeg);
-                Command.ExecuteNonQuery();
-            }
         }
 
         /// <summary>

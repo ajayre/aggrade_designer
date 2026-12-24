@@ -33,7 +33,7 @@ namespace AgGradeDesigner.Core.Haul
         private HaulData? _Data;
 
         /// <summary>Parsed AGD field rebuilt from the open project.</summary>
-        private HaulBuilder.AgdField? _Field;
+        private bool _Ready;
 
         /// <summary>Session frame cache.</summary>
         private readonly HaulScrubFrameCache _Cache = new HaulScrubFrameCache();
@@ -153,19 +153,8 @@ namespace AgGradeDesigner.Core.Haul
                 _LiveRouteScrubIndex = 0;
             }
 
-            HaulBuilder.AgdField Field = await Task.Run(
-                () =>
-                {
-                    HaulBuilder.AgdField ParsedField = BuildAgdField(Project);
-                    HaulBuilder.Grid Grid = Data.ResolveGrid(ParsedField);
-                    Data.FieldBoundaryPngBytes = HaulScrubFrameBuilder.BuildFieldBoundaryPng(
-                        Project,
-                        Data,
-                        ParsedField);
-                    Data.FieldBoundaryBounds = HaulScrubFrameBuilder.ComputeGridBounds(Grid);
-
-                    return ParsedField;
-                },
+            await Task.Run(
+                () => DrawFieldBoundary(Project, Data),
                 CancellationToken).ConfigureAwait(false);
 
             lock (_Lock)
@@ -173,7 +162,7 @@ namespace AgGradeDesigner.Core.Haul
                 if (_Data != Data)
                     return;
 
-                _Field = Field;
+                _Ready = true;
             }
 
             CommitFrame(RouteScrubIndex, Immediate: true);
@@ -227,7 +216,7 @@ namespace AgGradeDesigner.Core.Haul
 
             lock (_Lock)
             {
-                return ReferenceEquals(_Data, Data) && _Field != null && RouteStepCount > 0;
+                return ReferenceEquals(_Data, Data) && _Ready && RouteStepCount > 0;
             }
         }
 
@@ -279,7 +268,7 @@ namespace AgGradeDesigner.Core.Haul
                     return;
 
                 _SuspendedForThreeDView = false;
-                if (_Data == null || _Field == null || RouteStepCount <= 0)
+                if (_Data == null || !_Ready || RouteStepCount <= 0)
                     return;
             }
 
@@ -297,7 +286,7 @@ namespace AgGradeDesigner.Core.Haul
             int Index;
             lock (_Lock)
             {
-                if (_Data == null || _Field == null || RouteStepCount <= 0)
+                if (_Data == null || !_Ready || RouteStepCount <= 0)
                     return;
 
                 _SliderInteractionActive = false;
@@ -323,15 +312,10 @@ namespace AgGradeDesigner.Core.Haul
         {
             lock (_Lock)
             {
-                if (_Data == null || _Field == null)
+                if (_Data == null || !_Ready)
                     return;
 
-                HaulBuilder.Grid Grid = _Data.ResolveGrid(_Field);
-                _Data.FieldBoundaryPngBytes = HaulScrubFrameBuilder.BuildFieldBoundaryPng(
-                    Project,
-                    _Data,
-                    _Field);
-                _Data.FieldBoundaryBounds = HaulScrubFrameBuilder.ComputeGridBounds(Grid);
+                DrawFieldBoundary(Project, _Data);
             }
         }
 
@@ -457,31 +441,18 @@ namespace AgGradeDesigner.Core.Haul
         }
 
         /// <summary>
-        /// Builds a parsed AGD field from the current project for grid reconstruction.
+        /// Draws the field outline shown while the slider is dragged.
         /// </summary>
-        private static HaulBuilder.AgdField BuildAgdField
+        /// <param name="Project">Project with the survey boundary.</param>
+        /// <param name="Data">Haul plan that receives the picture.</param>
+        private static void DrawFieldBoundary
             (
-            ProjectDocument Project
+            ProjectDocument Project,
+            HaulData Data
             )
         {
-            if (!Project.HasSurvey || !Project.HasDesign || Project.Survey == null || Project.DesignGrid == null)
-                throw new InvalidOperationException("Survey and design are required for haul scrub rendering.");
-
-            string TempAgd = Path.Combine(Path.GetTempPath(), $"aggrade-haul-scrub-{Guid.NewGuid():N}.agd");
-            try
-            {
-                AgdService.Export(
-                    TempAgd,
-                    Project.Survey,
-                    Project.DesignGrid,
-                    Project.DesignParameters ?? new DesignParameters());
-                return HaulBuilder.Agd.Parse(TempAgd);
-            }
-            finally
-            {
-                if (File.Exists(TempAgd))
-                    File.Delete(TempAgd);
-            }
+            Data.FieldBoundaryPngBytes = HaulScrubFrameBuilder.BuildFieldBoundaryPng(Project, Data);
+            Data.FieldBoundaryBounds = HaulScrubFrameBuilder.ComputeGridBounds(Data.Grid);
         }
 
         /// <summary>
@@ -494,16 +465,16 @@ namespace AgGradeDesigner.Core.Haul
             )
         {
             HaulData? Data;
-            HaulBuilder.AgdField? Field;
+            bool Ready;
             lock (_Lock)
             {
                 Data = _Data;
-                Field = _Field;
+                Ready = _Ready;
                 RouteScrubIndex = Index;
                 _LiveRouteScrubIndex = Index;
             }
 
-            if (Data == null || Field == null || RouteStepCount <= 0)
+            if (Data == null || !Ready || RouteStepCount <= 0)
             {
                 RaiseFrameChanged(null);
                 return;
@@ -545,7 +516,7 @@ namespace AgGradeDesigner.Core.Haul
                     try
                     {
                         Thread.CurrentThread.Priority = ThreadPriority.Normal;
-                        HaulScrubFrame Frame = HaulScrubFrameBuilder.BuildCompleteFrame(Data, Field, TargetIndex);
+                        HaulScrubFrame Frame = HaulScrubFrameBuilder.BuildCompleteFrame(Data, TargetIndex);
                         long BuildMs = Environment.TickCount64 - BuildStarted;
                         if (Token.IsCancellationRequested)
                         {
@@ -594,7 +565,6 @@ namespace AgGradeDesigner.Core.Haul
             _PrefetchCts = new CancellationTokenSource();
             CancellationToken Token = _PrefetchCts.Token;
             HaulData Data = _Data!;
-            HaulBuilder.AgdField Field = _Field!;
             int CurrentIndex = RouteScrubIndex;
             int StepCount = RouteStepCount;
 
@@ -642,7 +612,7 @@ namespace AgGradeDesigner.Core.Haul
                                 continue;
 
                             long BuildStarted = Environment.TickCount64;
-                            HaulScrubFrame Frame = HaulScrubFrameBuilder.BuildCompleteFrame(Data, Field, Index);
+                            HaulScrubFrame Frame = HaulScrubFrameBuilder.BuildCompleteFrame(Data, Index);
                             long BuildMs = Environment.TickCount64 - BuildStarted;
                             if (Token.IsCancellationRequested || TryGetPrefetchPauseReason(out _) || _Cache.IsCached(Index))
                                 break;
@@ -876,7 +846,7 @@ namespace AgGradeDesigner.Core.Haul
                     return true;
                 }
 
-                if (_Data == null || _Field == null || RouteStepCount <= 0)
+                if (_Data == null || !_Ready || RouteStepCount <= 0)
                 {
                     Reason = "noData";
                     return true;
@@ -999,7 +969,7 @@ namespace AgGradeDesigner.Core.Haul
         {
             lock (_Lock)
             {
-                if (!_SliderInteractionActive || _Data == null || _Field == null || RouteStepCount <= 0)
+                if (!_SliderInteractionActive || _Data == null || !_Ready || RouteStepCount <= 0)
                     return;
 
                 if (_PartialPumpRunning)
@@ -1017,19 +987,17 @@ namespace AgGradeDesigner.Core.Haul
             )
         {
             HaulData Data;
-            HaulBuilder.AgdField Field;
             lock (_Lock)
             {
                 if (_SuspendedForThreeDView ||
                     !_SliderInteractionActive ||
                     _Data == null ||
-                    _Field == null ||
+                    !_Ready ||
                     RouteStepCount <= 0 ||
                     _PartialPumpRunning)
                     return;
 
                 Data = _Data;
-                Field = _Field;
             }
 
             StopPartialFrameGeneration();
@@ -1040,7 +1008,7 @@ namespace AgGradeDesigner.Core.Haul
                 "PartialPumpStart",
                 $"live={_LiveRouteScrubIndex} displayed={_LastDisplayedPartialIndex}");
 
-            Task.Run(() => RunPartialFramePump(Data, Field, Token), Token);
+            Task.Run(() => RunPartialFramePump(Data, Token), Token);
         }
 
         /// <summary>
@@ -1050,7 +1018,6 @@ namespace AgGradeDesigner.Core.Haul
         private void RunPartialFramePump
             (
             HaulData Data,
-            HaulBuilder.AgdField Field,
             CancellationToken Token
             )
         {
@@ -1087,7 +1054,7 @@ namespace AgGradeDesigner.Core.Haul
                     HaulScrubFrame Frame;
                     try
                     {
-                        Frame = HaulScrubFrameBuilder.BuildRouteSprite(Data, Field, TargetIndex);
+                        Frame = HaulScrubFrameBuilder.BuildRouteSprite(Data, TargetIndex);
                     }
                     catch
                     {
@@ -1164,7 +1131,7 @@ namespace AgGradeDesigner.Core.Haul
             StopPrefetchWorker();
             _Cache.Clear();
             _Data = null;
-            _Field = null;
+            _Ready = false;
             _InitialPrefetchComplete = false;
             _DeferredSequentialNextIndex = 1;
             _SequentialPrefetchCursor = 1;

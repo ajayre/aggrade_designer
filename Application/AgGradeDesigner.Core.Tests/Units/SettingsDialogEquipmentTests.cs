@@ -140,13 +140,10 @@ namespace AgGradeDesigner.Core.Tests.Units
 
                 Assert.Contains(Dialog.Sections, Section => Section.Title == "Diesel");
                 Assert.Equal(
-                    DieselInputFormat.Format(HaulSettings.DEFAULT_MAX_FUEL_GAL_PER_HOUR),
+                    DieselInputFormat.Format(new HaulSettings().MaxFuelGalPerHour),
                     Dialog.Diesel.MaxFuelGalPerHourText);
                 Assert.Equal(
-                    DieselInputFormat.Format(HaulSettings.DEFAULT_MAX_DRAWBAR_HP),
-                    Dialog.Diesel.MaxDrawbarHpText);
-                Assert.Equal(
-                    DieselInputFormat.Format(HaulSettings.DEFAULT_DIESEL_PRICE_PER_GALLON),
+                    DieselInputFormat.Format(new HaulSettings().PricePerGallon),
                     Dialog.Diesel.PricePerGallonText);
             }
             finally
@@ -167,7 +164,6 @@ namespace AgGradeDesigner.Core.Tests.Units
             try
             {
                 const double FUEL_GAL_PER_HOUR = 9.5;
-                const double DRAWBAR_HP = 140.0;
                 const double PRICE_PER_GALLON = 5.10;
                 const double USER_HAUL_SPEED_MPH = 4.0;
 
@@ -179,16 +175,13 @@ namespace AgGradeDesigner.Core.Tests.Units
                 HaulSettings Project = new HaulSettings { HaulSpeedMph = 9.0 };
                 SettingsDialogViewModel Dialog = new SettingsDialogViewModel(Service, Project);
                 Dialog.Diesel.MaxFuelGalPerHourText = DieselInputFormat.Format(FUEL_GAL_PER_HOUR);
-                Dialog.Diesel.MaxDrawbarHpText = DieselInputFormat.Format(DRAWBAR_HP);
                 Dialog.Diesel.PricePerGallonText = DieselInputFormat.Format(PRICE_PER_GALLON);
                 Dialog.OkCommand.Execute(null);
 
                 Assert.Equal(FUEL_GAL_PER_HOUR, Project.MaxFuelGalPerHour);
-                Assert.Equal(DRAWBAR_HP, Project.MaxDrawbarHp);
                 Assert.Equal(PRICE_PER_GALLON, Project.PricePerGallon);
                 HaulSettings Saved = Store.LoadHaulSettings();
                 Assert.Equal(FUEL_GAL_PER_HOUR, Saved.MaxFuelGalPerHour);
-                Assert.Equal(DRAWBAR_HP, Saved.MaxDrawbarHp);
                 Assert.Equal(PRICE_PER_GALLON, Saved.PricePerGallon);
                 Assert.Equal(USER_HAUL_SPEED_MPH, Saved.HaulSpeedMph);
             }
@@ -218,8 +211,7 @@ namespace AgGradeDesigner.Core.Tests.Units
                 Dialog.OkCommand.Execute(null);
 
                 Assert.Null(Project.PricePerGallon);
-                Assert.Equal(HaulSettings.DEFAULT_MAX_FUEL_GAL_PER_HOUR, Project.MaxFuelGalPerHour);
-                Assert.Equal(HaulSettings.DEFAULT_MAX_DRAWBAR_HP, Project.MaxDrawbarHp);
+                Assert.Equal(new HaulSettings().MaxFuelGalPerHour, Project.MaxFuelGalPerHour);
                 Assert.Null(Store.LoadHaulSettings().PricePerGallon);
             }
             finally
