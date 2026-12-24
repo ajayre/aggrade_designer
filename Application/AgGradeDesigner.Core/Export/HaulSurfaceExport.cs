@@ -37,6 +37,9 @@ namespace AgGradeDesigner.Core.Export
             }
 
             // The slider label counts from one, so the file name does too.
+            if (Project.HaulData?.LandplanePassAt(RouteScrubIndex) is int Pass)
+                return $"{BaseName} landplane {Pass + 1}{Extension}";
+
             return $"{BaseName} route {RouteScrubIndex + 1}{Extension}";
         }
 

@@ -428,7 +428,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
         /// </summary>
         /// <param name="FileName">AGD file name.</param>
         /// <returns>Project with the field.</returns>
-        private static ProjectDocument OpenAgd
+        internal static ProjectDocument OpenAgd
             (
             string FileName
             )
@@ -450,7 +450,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
         /// <param name="FirstLon">Start longitude.</param>
         /// <param name="LastLat">End latitude.</param>
         /// <param name="LastLon">End longitude.</param>
-        private static void AddRoad
+        internal static void AddRoad
             (
             ProjectDocument Project,
             double FirstLat,

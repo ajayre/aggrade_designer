@@ -40,6 +40,12 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>Tightest circle the machine can drive, as a diameter in feet.</summary>
         public double TurningCircleFt { get; set; } = EngineDefaults.MinimumTurningDiameterFt;
 
+        /// <summary>Length of the landplane in feet. Zero leaves the landplane out.</summary>
+        public double LandplaneLengthFt { get; set; } = 60.0;
+
+        /// <summary>Width of the landplane in feet. Zero leaves the landplane out.</summary>
+        public double LandplaneWidthFt { get; set; } = 10.0;
+
         /// <summary>Share of the working day spent driving, 0 to 1.</summary>
         public double FieldEfficiency { get; set; } = EngineDefaults.FieldEfficiency;
 
@@ -118,6 +124,8 @@ namespace AgGradeDesigner.Core.Haul
             EquipmentWidthFt = Source.EquipmentWidthFt;
             EquipmentLengthFt = Source.EquipmentLengthFt;
             TurningCircleFt = Source.TurningCircleFt;
+            LandplaneLengthFt = Source.LandplaneLengthFt;
+            LandplaneWidthFt = Source.LandplaneWidthFt;
             MaxFuelGalPerHour = Source.MaxFuelGalPerHour;
         }
 
@@ -137,6 +145,8 @@ namespace AgGradeDesigner.Core.Haul
                 (EquipmentWidthFt == Other.EquipmentWidthFt) &&
                 (EquipmentLengthFt == Other.EquipmentLengthFt) &&
                 (TurningCircleFt == Other.TurningCircleFt) &&
+                (LandplaneLengthFt == Other.LandplaneLengthFt) &&
+                (LandplaneWidthFt == Other.LandplaneWidthFt) &&
                 (MaxFuelGalPerHour == Other.MaxFuelGalPerHour);
         }
 

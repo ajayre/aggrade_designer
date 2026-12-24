@@ -70,6 +70,14 @@ namespace AgGradeDesigner.ViewModels
         [ObservableProperty]
         private double _TurningCircleDisplay;
 
+        /// <summary>Landplane length shown in the dialog.</summary>
+        [ObservableProperty]
+        private double _LandplaneLengthDisplay;
+
+        /// <summary>Landplane width shown in the dialog.</summary>
+        [ObservableProperty]
+        private double _LandplaneWidthDisplay;
+
         /// <summary>Catalogue tooltip for scraper capacity.</summary>
         public string ScraperCapacityDescription => HaulSettingCatalogue.Description("ScraperCapacityLcy");
 
@@ -87,6 +95,12 @@ namespace AgGradeDesigner.ViewModels
 
         /// <summary>Catalogue tooltip for turning diameter.</summary>
         public string TurningCircleDescription => HaulSettingCatalogue.Description("MinimumTurningDiameterFt");
+
+        /// <summary>Catalogue tooltip for landplane length.</summary>
+        public string LandplaneLengthDescription => HaulSettingCatalogue.Description("LandplaneLengthFt");
+
+        /// <summary>Catalogue tooltip for landplane width.</summary>
+        public string LandplaneWidthDescription => HaulSettingCatalogue.Description("LandplaneWidthFt");
 
         /// <summary>
         /// Scraper capacity unit shown beside the box.
@@ -239,6 +253,30 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
+        /// Notes that the user changed the landplane length.
+        /// </summary>
+        /// <param name="Value">New value in display units.</param>
+        partial void OnLandplaneLengthDisplayChanged
+            (
+            double Value
+            )
+        {
+            MarkEdited();
+        }
+
+        /// <summary>
+        /// Notes that the user changed the landplane width.
+        /// </summary>
+        /// <param name="Value">New value in display units.</param>
+        partial void OnLandplaneWidthDisplayChanged
+            (
+            double Value
+            )
+        {
+            MarkEdited();
+        }
+
+        /// <summary>
         /// Marks the section edited unless the boxes are being filled from stored values.
         /// </summary>
         private void MarkEdited
@@ -263,6 +301,8 @@ namespace AgGradeDesigner.ViewModels
             EquipmentWidthDisplay = HaulDisplayUnits.LengthToDisplay(_Canonical.EquipmentWidthFt, _Units);
             EquipmentLengthDisplay = HaulDisplayUnits.LengthToDisplay(_Canonical.EquipmentLengthFt, _Units);
             TurningCircleDisplay = HaulDisplayUnits.LengthToDisplay(_Canonical.TurningCircleFt, _Units);
+            LandplaneLengthDisplay = HaulDisplayUnits.LengthToDisplay(_Canonical.LandplaneLengthFt, _Units);
+            LandplaneWidthDisplay = HaulDisplayUnits.LengthToDisplay(_Canonical.LandplaneWidthFt, _Units);
             _SuppressWrite = false;
             NotifyUnitSuffixes();
         }
@@ -283,6 +323,8 @@ namespace AgGradeDesigner.ViewModels
             _Canonical.EquipmentWidthFt = HaulDisplayUnits.LengthFtFromDisplay(EquipmentWidthDisplay, _Units);
             _Canonical.EquipmentLengthFt = HaulDisplayUnits.LengthFtFromDisplay(EquipmentLengthDisplay, _Units);
             _Canonical.TurningCircleFt = HaulDisplayUnits.LengthFtFromDisplay(TurningCircleDisplay, _Units);
+            _Canonical.LandplaneLengthFt = HaulDisplayUnits.LengthFtFromDisplay(LandplaneLengthDisplay, _Units);
+            _Canonical.LandplaneWidthFt = HaulDisplayUnits.LengthFtFromDisplay(LandplaneWidthDisplay, _Units);
         }
 
         /// <summary>

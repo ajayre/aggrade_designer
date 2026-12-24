@@ -177,8 +177,12 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>True when there is at least one haul.</summary>
         public bool IsValid => Payload.OrderedPasses.Count > 0;
 
-        /// <summary>Number of hauls, which is the number of slider steps.</summary>
-        public int RouteStepCount => Payload.OrderedPasses.Count;
+        /// <summary>What the landplane does after the last haul, or null without one. Worked out again when the plan is opened.</summary>
+        [JsonIgnore]
+        public LandplaneResult? Landplane { get; set; }
+
+        /// <summary>Number of slider steps: one for each haul, then one for each landplane pass.</summary>
+        public int RouteStepCount => Payload.OrderedPasses.Count + (Landplane?.Passes.Count ?? 0);
 
         /// <summary>Ground before the first haul.</summary>
         public HaulGrid Grid => Payload.Grid
@@ -186,21 +190,54 @@ namespace AgGradeDesigner.Core.Haul
 
         /// <summary>
         /// Lists the hauls whose work shows on the ground at a slider step.
-        /// A step shows the ground its own haul starts from. The last step shows the finished field.
+        /// A step shows the ground its own haul starts from. The last haul's step shows the ground after it.
+        /// A landplane step shows the ground after its own pass.
         /// </summary>
         /// <param name="StepIndex">Slider step, from 0.</param>
-        /// <returns>Hauls already driven.</returns>
+        /// <returns>Hauls and landplane passes already driven.</returns>
         public IReadOnlyList<HaulPassDto> PassesShownAtStep
             (
             int StepIndex
             )
         {
-            if (StepIndex >= RouteStepCount - 1)
+            int Planed = StepIndex - Payload.OrderedPasses.Count + 1;
+            if (Planed > 0 && Landplane != null)
+                return Payload.OrderedPasses.Concat(Landplane.Passes.Take(Planed).Select(Pass => Pass.Change)).ToList();
+            if (Planed >= 0)
                 return Payload.OrderedPasses;
             if (StepIndex <= 0)
                 return Array.Empty<HaulPassDto>();
 
             return Payload.OrderedPasses.GetRange(0, StepIndex);
+        }
+
+        /// <summary>
+        /// Finds the landplane pass of a slider step.
+        /// </summary>
+        /// <param name="StepIndex">Slider step, from 0.</param>
+        /// <returns>Pass number from 0, or null when the step is a haul.</returns>
+        public int? LandplanePassAt
+            (
+            int StepIndex
+            )
+        {
+            int Pass = StepIndex - Payload.OrderedPasses.Count;
+            return Landplane != null && Pass >= 0 && Pass < Landplane.Passes.Count ? Pass : null;
+        }
+
+        /// <summary>
+        /// Names a slider step.
+        /// </summary>
+        /// <param name="StepIndex">Slider step, from 0.</param>
+        /// <returns>The haul or landplane pass, and how many there are.</returns>
+        public string StepLabel
+            (
+            int StepIndex
+            )
+        {
+            return LandplanePassAt(StepIndex) is int Pass
+                ? $"Plane {Pass + 1}/{Landplane!.Passes.Count}"
+                : $"{StepIndex + 1}/{Payload.OrderedPasses.Count}";
         }
 
         /// <summary>

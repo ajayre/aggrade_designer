@@ -2680,6 +2680,7 @@ namespace AgGradeDesigner.ViewModels
 
             Features.ApplyBladeWidthToFollowingRoad();
             InvalidateViewerVisual?.Invoke();
+            await ApplyLandplaneSettingsAsync().ConfigureAwait(true);
         }
 
         /// <summary>

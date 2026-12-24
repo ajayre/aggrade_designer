@@ -44,10 +44,24 @@
 
             <Border Height="1" Background="{StaticResource AgBorderBrush}" Margin="0,2"/>
 
+            <StackPanel Spacing="6" IsVisible="{Binding ShowLandplanePass}">
+                <TextBlock Text="{Binding LandplanePassTitle}" FontWeight="SemiBold"/>
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="4">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Text="{Binding LandplaneCloseCaption}" Opacity="0.75"
+                               TextWrapping="Wrap" MaxWidth="220" HorizontalAlignment="Left"/>
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="After the last haul" Opacity="0.75"/>
+                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding LandplaneBeforeLabel}" HorizontalAlignment="Right"/>
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="After this pass" Opacity="0.75"/>
+                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding LandplaneAfterLabel}" HorizontalAlignment="Right"/>
+                </Grid>
+            </StackPanel>
+
             <TextBlock Text="{Binding RoutePositionLabel, StringFormat=Route {0}}"
+                       IsVisible="{Binding !ShowLandplanePass}"
                        FontWeight="SemiBold"/>
 
-            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="4">
+            <Grid IsVisible="{Binding !ShowLandplanePass}"
+                  ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="4">
                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Time before route" Opacity="0.75"/>
                 <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding HaulRouteTimeBeforeLabel}" HorizontalAlignment="Right"/>
                 <TextBlock Grid.Row="1" Grid.Column="0" Text="Cut before route" Opacity="0.75"/>

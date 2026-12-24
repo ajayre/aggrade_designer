@@ -13,6 +13,43 @@ namespace AgGradeDesigner.Core.Tests.Units
     public sealed class SettingsDialogEquipmentTests
     {
         /// <summary>
+        /// Landplane sizes typed in metres are stored in feet, on the project and as the user's default.
+        /// </summary>
+        [Fact]
+        public void Ok_PersistsLandplaneSize
+            (
+            )
+        {
+            string Path = TempFile.Path(".json");
+            try
+            {
+                UserSettingsStore Store = new UserSettingsStore(Path);
+                Store.SaveDisplayUnitsSettings(new DisplayUnitsSettings { System = DisplayUnitSystem.Imperial });
+                UserSettingsService Service = new UserSettingsService(Store);
+                HaulSettings Project = new HaulSettings();
+                HaulSettings Before = Project.Clone();
+                SettingsDialogViewModel Dialog = new SettingsDialogViewModel(Service, Project);
+                Assert.Equal(60.0, Dialog.Equipment.LandplaneLengthDisplay);
+                Assert.Equal(10.0, Dialog.Equipment.LandplaneWidthDisplay);
+
+                Dialog.SelectedDisplayUnitOption = Dialog.DisplayUnitOptions.First(O => O.System == DisplayUnitSystem.Metric);
+                Dialog.Equipment.LandplaneLengthDisplay = 12.192;
+                Dialog.Equipment.LandplaneWidthDisplay = 4.2672;
+                Dialog.OkCommand.Execute(null);
+
+                Assert.Equal(40.0, Project.LandplaneLengthFt, 6);
+                Assert.Equal(14.0, Project.LandplaneWidthFt, 6);
+                Assert.Equal(40.0, Store.LoadHaulSettings().LandplaneLengthFt, 6);
+                Assert.Equal(14.0, Store.LoadHaulSettings().LandplaneWidthFt, 6);
+                Assert.False(Project.HasSameEquipment(Before));
+            }
+            finally
+            {
+                TempFile.DeleteIfExists(Path);
+            }
+        }
+
+        /// <summary>
         /// Verifies OK writes equipment onto the open project and the user defaults,
         /// and leaves travel speeds on each copy alone.
         /// </summary>

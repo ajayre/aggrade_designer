@@ -120,6 +120,16 @@
                             <TextBlock Text="{Binding Equipment.LengthUnitSuffix, StringFormat=Turning diameter ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
                             <TextBox Grid.Column="1" Text="{Binding Equipment.TurningCircleDisplay}"/>
                         </Grid>
+                        <TextBlock Text="Landplane" FontSize="16" FontWeight="SemiBold"
+                                   Foreground="{StaticResource AgAccentGreenBrush}" Margin="0,16,0,8"/>
+                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12" ToolTip.Tip="{Binding Equipment.LandplaneLengthDescription}">
+                            <TextBlock Text="{Binding Equipment.LengthUnitSuffix, StringFormat=Length ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                            <TextBox Grid.Column="1" Text="{Binding Equipment.LandplaneLengthDisplay}"/>
+                        </Grid>
+                        <Grid ColumnDefinitions="*,160" ColumnSpacing="12" ToolTip.Tip="{Binding Equipment.LandplaneWidthDescription}">
+                            <TextBlock Text="{Binding Equipment.LengthUnitSuffix, StringFormat=Width ({0})}" VerticalAlignment="Center" Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                            <TextBox Grid.Column="1" Text="{Binding Equipment.LandplaneWidthDisplay}"/>
+                        </Grid>
                     </StackPanel>
 
                     <StackPanel Spacing="8" VerticalAlignment="Top" IsVisible="{Binding IsDieselSectionSelected}">

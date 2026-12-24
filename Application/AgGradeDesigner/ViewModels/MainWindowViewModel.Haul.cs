@@ -101,6 +101,26 @@ namespace AgGradeDesigner.ViewModels
         [ObservableProperty]
         private string _HaulRouteCutCompleteLabel = string.Empty;
 
+        /// <summary>Whether the slider is on a landplane pass instead of a haul.</summary>
+        [ObservableProperty]
+        private bool _ShowLandplanePass;
+
+        /// <summary>Number and direction of the landplane pass.</summary>
+        [ObservableProperty]
+        private string _LandplanePassTitle = string.Empty;
+
+        /// <summary>Caption saying which ground the landplane shares count.</summary>
+        [ObservableProperty]
+        private string _LandplaneCloseCaption = string.Empty;
+
+        /// <summary>Share of the ground close to the design before planing.</summary>
+        [ObservableProperty]
+        private string _LandplaneBeforeLabel = string.Empty;
+
+        /// <summary>Share of the ground close to the design after the landplane pass.</summary>
+        [ObservableProperty]
+        private string _LandplaneAfterLabel = string.Empty;
+
         /// <summary>Whether the statistics panel shows how the finished field turns out.</summary>
         [ObservableProperty]
         private bool _ShowHaulFinish;
@@ -425,6 +445,47 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
+        /// Works out the landplane passes again when the plan or the landplane size has changed.
+        /// </summary>
+        /// <param name="Project">Project whose haul is planed.</param>
+        /// <returns>True when the passes changed.</returns>
+        private async Task<bool> RefreshLandplaneAsync
+            (
+            ProjectDocument Project
+            )
+        {
+            HaulData? Data = Project.HaulData;
+            HaulSettings Settings = Project.HaulSettings.Clone();
+            if (Data == null || LandplaneService.IsCurrent(Data, Settings))
+                return false;
+
+            LandplaneResult? Result = await Task.Run(
+                () => LandplaneService.Simulate(Project, Data, Settings)).ConfigureAwait(true);
+            // Frames being drawn in the background still count the old steps, so they are stopped first.
+            if (_HaulScrubController.IsAttachedTo(Data))
+                _HaulScrubController.Clear();
+            Data.Landplane = Result;
+            if (ReferenceEquals(Project.HaulData, Data))
+                WaterLayerInvalidation.DiscardHaulCaches(Project);
+            return true;
+        }
+
+        /// <summary>
+        /// Shows a new landplane size at once when the haul is on screen. Otherwise it is picked up when the haul is next shown.
+        /// </summary>
+        private async Task ApplyLandplaneSettingsAsync
+            (
+            )
+        {
+            if (!IsHaulActive || _Project.HaulData == null || LandplaneService.IsCurrent(_Project.HaulData, _Project.HaulSettings))
+                return;
+
+            int StepBefore = RouteScrubIndex;
+            await ActivateHaulViewAsync(Generated: false).ConfigureAwait(true);
+            StepHaulRouteScrub(StepBefore);
+        }
+
+        /// <summary>
         /// Activates the haul view, forces 2D mode, and attaches scrub state.
         /// </summary>
         /// <param name="Generated">True when activation follows a fresh haul generation run.</param>
@@ -446,7 +507,12 @@ namespace AgGradeDesigner.ViewModels
                 "HaulView.Activate.Start",
                 FormatViewerLifecycleState($"generated={Generated}"));
 
-            if (Generated)
+            bool Planed = await RefreshLandplaneAsync(_Project).ConfigureAwait(true);
+            // intent: the project can be closed or planned again while the landplane is worked out
+            if (_Project.HaulData == null)
+                return;
+
+            if (Generated || Planed)
             {
                 _HaulScrubController.Clear();
                 HaulSurfaceBuilder.InvalidateLeveledGridCache();
@@ -463,7 +529,7 @@ namespace AgGradeDesigner.ViewModels
             OnPropertyChanged(nameof(CanSwitchViewerView));
             NotifyHaulThreeDViewAvailability();
 
-            if (!Generated && _HaulScrubController.IsAttachedTo(_Project.HaulData))
+            if (!Generated && !Planed && _HaulScrubController.IsAttachedTo(_Project.HaulData))
             {
                 _HaulScrubController.ResumeAfterFieldViewSwitch();
                 _HaulScrubController.RefreshFieldBoundary(_Project);
@@ -613,9 +679,9 @@ namespace AgGradeDesigner.ViewModels
 
             _HaulRouteScrubDragging = true;
             RouteScrubIndex = Value;
-            RoutePositionLabel = _HaulScrubController.RouteStepCount <= 0
+            RoutePositionLabel = _HaulScrubController.RouteStepCount <= 0 || _Project.HaulData == null
                 ? "0/0"
-                : $"{Value + 1}/{_HaulScrubController.RouteStepCount}";
+                : _Project.HaulData.StepLabel(Value);
             RefreshHaulRouteStatistics(Value);
             _HaulScrubController.NotifySliderDrag(Value);
         }
@@ -872,7 +938,9 @@ namespace AgGradeDesigner.ViewModels
                 {
                     _HaulFrameProgressCts?.Cancel();
                     _HaulFrameProgressCts = new CancellationTokenSource();
-                    string Message = $"Rendering route {RouteScrubIndex + 1}…";
+                    string Message = _Project.HaulData?.LandplanePassAt(RouteScrubIndex) is int Pass
+                        ? $"Rendering landplane pass {Pass + 1}…"
+                        : $"Rendering route {RouteScrubIndex + 1}…";
                     BeginViewerBusy(Message, 10);
                     _ = RunHaulFrameProgressPumpAsync(Message, _HaulFrameProgressCts.Token);
                 },
@@ -1080,6 +1148,34 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
+        /// Shows what a landplane pass does, when the slider is on one.
+        /// </summary>
+        /// <param name="StepIndex">Slider step, from 0.</param>
+        private void RefreshLandplanePass
+            (
+            int StepIndex
+            )
+        {
+            HaulData? Data = _Project.HaulData;
+            if (Data?.Landplane is not LandplaneResult Landplane || Data.LandplanePassAt(StepIndex) is not int Number)
+            {
+                ShowLandplanePass = false;
+                return;
+            }
+
+            DisplayUnitSystem Units = UserSettingsService.Instance.ActiveDisplayUnitsSettings.System;
+            LandplanePass Pass = Landplane.Passes[Number];
+            string Edge = HaulDisplayUnits.LengthToDisplay(Landplane.LengthFt, Units).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)
+                + (Units == DisplayUnitSystem.Metric ? " m" : " ft");
+            LandplanePassTitle = $"Landplane pass {Number + 1} of {Landplane.Passes.Count}, {Pass.Direction}";
+            LandplaneCloseCaption = HaulPlanStatistics.FormatToleranceCaption(LandplaneSimulator.CLOSE_MM, Units)
+                + $" of design, over {Edge} from the edge";
+            LandplaneBeforeLabel = HaulPlanStatistics.FormatCutCompletePercent(Landplane.CloseShareBefore);
+            LandplaneAfterLabel = HaulPlanStatistics.FormatCutCompletePercent(Pass.CloseShare);
+            ShowLandplanePass = true;
+        }
+
+        /// <summary>
         /// Updates route-scoped haul statistics for the supplied scrub index.
         /// </summary>
         /// <param name="RouteScrubIndex">Zero-based route scrub index.</param>
@@ -1091,6 +1187,7 @@ namespace AgGradeDesigner.ViewModels
             if (_HaulPlanSummary == null || _HaulCutFillPairs.Count == 0)
                 return;
 
+            RefreshLandplanePass(RouteScrubIndex);
             HaulRouteStatistics? RouteStats = HaulPlanStatistics.BuildRouteStatistics(
                 _HaulCutFillPairs,
                 RouteScrubIndex,
@@ -1139,6 +1236,7 @@ namespace AgGradeDesigner.ViewModels
             HaulRouteLoadLabel = string.Empty;
             HaulRouteTimeLabel = string.Empty;
             HaulRouteCutCompleteLabel = string.Empty;
+            ShowLandplanePass = false;
             ShowHaulFinish = false;
         }
     }

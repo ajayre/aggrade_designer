@@ -105,9 +105,9 @@ namespace AgGradeDesigner.Core.Haul
 
         /// <summary>Read-only route position label in <c>{current}/{total}</c> form.</summary>
         public string RoutePositionLabel =>
-            RouteStepCount <= 0
+            RouteStepCount <= 0 || _Data is not HaulData Data
                 ? "0/0"
-                : $"{(GetDisplayedRouteScrubIndex() + 1)}/{RouteStepCount}";
+                : Data.StepLabel(GetDisplayedRouteScrubIndex());
 
         /// <summary>Session frame cache exposed for tick-mark queries.</summary>
         public HaulScrubFrameCache Cache => _Cache;

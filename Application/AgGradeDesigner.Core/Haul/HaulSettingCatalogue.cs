@@ -55,6 +55,11 @@ namespace AgGradeDesigner.Core.Haul
             new HaulSettingEntry("EquipmentLengthFt", ELSEWHERE, "Equipment length", "ft",
                 "Length of the tractor and scraper. The machine drives straight for this far before and after each cut and fill."),
             new HaulSettingEntry("MinimumTurningDiameterFt", ELSEWHERE, "Turning diameter", "ft", "Tightest circle the machine can drive."),
+            new HaulSettingEntry("LandplaneLengthFt", ELSEWHERE, "Landplane length", "ft",
+                "Length from the front wheels to the back wheels, with the blade halfway. A longer plane levels wider humps and hollows. "
+                + "The landplane is shown after the last haul. It does not change the haul. Zero leaves it out."),
+            new HaulSettingEntry("LandplaneWidthFt", ELSEWHERE, "Landplane width", "ft",
+                "Width of the landplane blade. Zero leaves the landplane out."),
             new HaulSettingEntry("MaxFuelGalPerHour", ELSEWHERE, "Full-load fuel rate", "gal/hr",
                 "Diesel burned at full load. The planner uses it to choose the cheapest hauls. Left unset, 12.5 is used."),
             new HaulSettingEntry("PricePerGallon", ELSEWHERE, "Price per gallon", "$",

@@ -405,6 +405,8 @@ namespace AgGradeDesigner.Core.Persistence
                 new XAttribute("turnSpeedMph", Settings.TurnSpeedMph.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("gradeSpeedMph", Settings.GradeSpeedMph.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("turningCircleFt", Settings.TurningCircleFt.ToString("G17", CultureInfo.InvariantCulture)),
+                new XAttribute("landplaneLengthFt", Settings.LandplaneLengthFt.ToString("G17", CultureInfo.InvariantCulture)),
+                new XAttribute("landplaneWidthFt", Settings.LandplaneWidthFt.ToString("G17", CultureInfo.InvariantCulture)),
                 NullableAttr("maxFuelGalPerHour", Settings.MaxFuelGalPerHour),
                 NullableAttr("pricePerGallon", Settings.PricePerGallon));
         }
@@ -525,6 +527,8 @@ namespace AgGradeDesigner.Core.Persistence
             Settings.TurnSpeedMph = ParseAttrDouble(El, "turnSpeedMph", Defaults.TurnSpeedMph);
             Settings.GradeSpeedMph = ParseAttrDouble(El, "gradeSpeedMph", Defaults.GradeSpeedMph);
             Settings.TurningCircleFt = ParseAttrDouble(El, "turningCircleFt", Defaults.TurningCircleFt);
+            Settings.LandplaneLengthFt = ParseAttrDouble(El, "landplaneLengthFt", Defaults.LandplaneLengthFt);
+            Settings.LandplaneWidthFt = ParseAttrDouble(El, "landplaneWidthFt", Defaults.LandplaneWidthFt);
             Settings.MaxFuelGalPerHour = ParseAttrNullableDouble(El, "maxFuelGalPerHour", Defaults.MaxFuelGalPerHour);
             Settings.PricePerGallon = ParseAttrNullableDouble(El, "pricePerGallon", Defaults.PricePerGallon);
         }
