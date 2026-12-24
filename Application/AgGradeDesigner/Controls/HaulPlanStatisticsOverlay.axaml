@@ -56,6 +56,23 @@
                 </Grid>
             </StackPanel>
 
+            <StackPanel Spacing="4" IsVisible="{Binding ShowFillSpots}">
+                <TextBlock Text="Fill these before planing" FontWeight="SemiBold"/>
+                <ItemsControl ItemsSource="{Binding FillSpotRows}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:FillSpotRow">
+                            <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="8" Margin="0,1">
+                                <TextBlock Grid.Column="0" Text="{Binding Number}" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Yards}" HorizontalAlignment="Right"/>
+                                <TextBlock Grid.Column="2" Text="{Binding Depth}" Opacity="0.75" HorizontalAlignment="Right"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border Height="1" Background="{StaticResource AgBorderBrush}" Margin="0,2"
+                        IsVisible="{Binding !ShowLandplanePass}"/>
+            </StackPanel>
+
             <TextBlock Text="{Binding RoutePositionLabel, StringFormat=Route {0}}"
                        IsVisible="{Binding !ShowLandplanePass}"
                        FontWeight="SemiBold"/>

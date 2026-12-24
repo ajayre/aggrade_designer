@@ -95,6 +95,27 @@ namespace AgGradeDesigner.Core.Tests.Haul
         }
 
         [Fact]
+        public void DeepHoleIsListed_ShallowAndEdgeHolesAreNot
+            (
+            )
+        {
+            // Holes thirty feet square: twelve inches deep, two inches deep, and twelve inches deep at the field edge.
+            const int SIZE = 300;
+            HaulGrid Field = Flat(SIZE, SIZE, (Row, Col) =>
+                Row is >= 140 and < 155 && Col is >= 100 and < 118 and not (>= 108 and < 110) ? -0.30
+                : Row is >= 140 and < 155 && Col is >= 200 and < 215 ? -0.05
+                : Row < 15 && Col is >= 100 and < 115 ? -0.30
+                : 0.0);
+            LandplaneResult Result = LandplaneSimulator.Run(Field, new bool[SIZE, SIZE], LENGTH_FT, WIDTH_FT, WEST_DEG);
+            // The deep one is in two halves with a level strip between them, and still counts as one place.
+            FillSpot Spot = Assert.Single(Result.FillFirst);
+            Assert.Equal(109.0 * CELL_M, Spot.X, 3);
+            Assert.Equal(147.5 * CELL_M, Spot.Y, 3);
+            Assert.Equal(0.30, Spot.DepthM, 3);
+            Assert.Equal(15 * 16 * CELL_M * CELL_M * 0.30 * 1.30795, Spot.Yards, 2);
+        }
+
+        [Fact]
         public void KeepOffGround_IsNotTouched
             (
             )
@@ -148,6 +169,18 @@ namespace AgGradeDesigner.Core.Tests.Haul
             Assert.Equal(Hauls + 4, Data.PassesShownAtStep(Hauls + 3).Count);
             Assert.EndsWith($" route {Hauls}.tif", HaulSurfaceExport.SuggestFileName(Project, Hauls - 1, ".tif"));
             Assert.EndsWith(" landplane 4.tif", HaulSurfaceExport.SuggestFileName(Project, Hauls + 3, ".tif"));
+
+            foreach (FillSpot Spot in Plane.FillFirst)
+                _Output.WriteLine($"{Spot.X - Data.Grid.MinX:F1} {Spot.Y - Data.Grid.MinY:F1} m  {Spot.Yards:F1} yd  {Spot.DepthM * 1000.0:F0} mm  radius {Spot.RadiusM:F1} m");
+            Assert.InRange(Plane.FillFirst.Count, 3, 12);
+            Assert.InRange(Plane.FillFirst[0].Yards, 40.0, 50.0);
+            Assert.InRange(Plane.FillFirst[0].DepthM, 0.40, 0.45);
+            Assert.Empty(Data.FillSpotsAtStep(Hauls - 2));
+            Assert.Equal(Plane.FillFirst.Count, Data.FillSpotsAtStep(Hauls - 1).Count);
+
+            string Picture = Environment.GetEnvironmentVariable("AGGRADE_LANDPLANE_PNG") ?? string.Empty;
+            if (Picture.Length > 0)
+                File.WriteAllBytes(Picture, HaulScrubFrameBuilder.BuildFramePng(Data, Hauls + 3));
 
             byte[] Haul = HaulScrubFrameBuilder.BuildFramePng(Data, Hauls - 1);
             byte[] Planed = HaulScrubFrameBuilder.BuildFramePng(Data, Hauls + 3);

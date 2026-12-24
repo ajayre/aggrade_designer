@@ -105,6 +105,14 @@ namespace AgGradeDesigner.ViewModels
         [ObservableProperty]
         private bool _ShowLandplanePass;
 
+        /// <summary>Whether the panel lists low spots to fill before planing.</summary>
+        [ObservableProperty]
+        private bool _ShowFillSpots;
+
+        /// <summary>Low spots to fill before planing, numbered as on the map.</summary>
+        [ObservableProperty]
+        private IReadOnlyList<FillSpotRow> _FillSpotRows = Array.Empty<FillSpotRow>();
+
         /// <summary>Number and direction of the landplane pass.</summary>
         [ObservableProperty]
         private string _LandplanePassTitle = string.Empty;
@@ -1148,6 +1156,36 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
+        /// Lists the low spots to fill before planing, once the slider is past the hauling.
+        /// </summary>
+        /// <param name="Data">Haul plan, or null.</param>
+        /// <param name="StepIndex">Slider step, from 0.</param>
+        private void RefreshFillSpots
+            (
+            HaulData? Data,
+            int StepIndex
+            )
+        {
+            IReadOnlyList<FillSpot> Spots = Data?.FillSpotsAtStep(StepIndex) ?? Array.Empty<FillSpot>();
+            ShowFillSpots = Spots.Count > 0;
+            if (Spots.Count == 0)
+                return;
+
+            DisplayUnitSystem Units = UserSettingsService.Instance.ActiveDisplayUnitsSettings.System;
+            // Dirt packs down, so a yard of fill takes more than a yard of cut. Loads are counted the same way.
+            double CutPerFill = (_Project.DesignParameters ?? new DesignParameters()).CutFillRatio;
+            FillSpotRows = Spots
+                .Select((Spot, Index) => new FillSpotRow(
+                    (Index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    HaulPlanStatistics.FormatBankVolume(Spot.Yards * CutPerFill, Units),
+                    HaulDisplayUnits.DepthToDisplay(Spot.DepthM * 1000.0, Units).ToString(
+                        Units == DisplayUnitSystem.Metric ? "0" : "0.0",
+                        System.Globalization.CultureInfo.InvariantCulture)
+                        + (Units == DisplayUnitSystem.Metric ? " mm deep" : " in deep")))
+                .ToList();
+        }
+
+        /// <summary>
         /// Shows what a landplane pass does, when the slider is on one.
         /// </summary>
         /// <param name="StepIndex">Slider step, from 0.</param>
@@ -1157,6 +1195,7 @@ namespace AgGradeDesigner.ViewModels
             )
         {
             HaulData? Data = _Project.HaulData;
+            RefreshFillSpots(Data, StepIndex);
             if (Data?.Landplane is not LandplaneResult Landplane || Data.LandplanePassAt(StepIndex) is not int Number)
             {
                 ShowLandplanePass = false;
@@ -1237,6 +1276,7 @@ namespace AgGradeDesigner.ViewModels
             HaulRouteTimeLabel = string.Empty;
             HaulRouteCutCompleteLabel = string.Empty;
             ShowLandplanePass = false;
+            ShowFillSpots = false;
             ShowHaulFinish = false;
         }
     }

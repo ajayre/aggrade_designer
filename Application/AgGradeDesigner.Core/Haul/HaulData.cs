@@ -226,6 +226,21 @@ namespace AgGradeDesigner.Core.Haul
         }
 
         /// <summary>
+        /// Lists the low spots to show at a slider step. They show once the hauling is done.
+        /// </summary>
+        /// <param name="StepIndex">Slider step, from 0.</param>
+        /// <returns>Spots to fill before planing, empty during the haul.</returns>
+        public IReadOnlyList<FillSpot> FillSpotsAtStep
+            (
+            int StepIndex
+            )
+        {
+            return Landplane != null && StepIndex >= Payload.OrderedPasses.Count - 1
+                ? Landplane.FillFirst
+                : Array.Empty<FillSpot>();
+        }
+
+        /// <summary>
         /// Names a slider step.
         /// </summary>
         /// <param name="StepIndex">Slider step, from 0.</param>

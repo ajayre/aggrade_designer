@@ -31,6 +31,9 @@ namespace AgGradeDesigner.Core.Haul
 
         /// <summary>Share of the ground away from the edges that is close to the design before planing, 0 to 1.</summary>
         public required double CloseShareBefore { get; init; }
+
+        /// <summary>Low spots to fill with the scraper before planing, the biggest first.</summary>
+        public required IReadOnlyList<FillSpot> FillFirst { get; init; }
     }
 
     /// <summary>
@@ -109,6 +112,7 @@ namespace AgGradeDesigner.Core.Haul
             double LengthM = LengthFt * FieldConstants.METERS_PER_FOOT;
             bool[] Judged = AwayFromEdges(Finished, LengthM);
             double Before = CloseShare(Ground, Target, Judged);
+            double[] Hauled = (double[])Ground.Clone();
             List<LandplanePass> Passes = new List<LandplanePass>();
             foreach (int Heading in PassOrder(FallDeg))
             {
@@ -128,7 +132,8 @@ namespace AgGradeDesigner.Core.Haul
                 LengthFt = LengthFt,
                 WidthFt = WidthFt,
                 Passes = Passes,
-                CloseShareBefore = Before
+                CloseShareBefore = Before,
+                FillFirst = FillSpotFinder.Find(Finished, Hauled, Ground, Target, Judged)
             };
         }
 

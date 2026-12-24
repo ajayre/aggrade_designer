@@ -32,6 +32,9 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>Extra padding around route bounds in grid cells.</summary>
         private const int RouteBoundsPaddingCells = 2;
 
+        /// <summary>Radius of a fill spot's number badge, as a share of the longer picture edge.</summary>
+        private const float FillSpotBadgeShare = 0.012f;
+
         /// <summary>Maximum pixels-per-bin used for fast scrub route sprites.</summary>
         private const int RouteSpriteMaxPixelsPerBin = 16;
 
@@ -543,6 +546,7 @@ namespace AgGradeDesigner.Core.Haul
                 Canvas.Scale(CanvasSize.DrawScale);
                 Canvas.Translate(-CanvasSize.OriginX, -CanvasSize.OriginY);
                 DrawRouteSymbology(Canvas, Grid, Visible, PixelsPerBin, 0.0f, 0.0f, SwathWidthPx);
+                DrawFillSpots(Canvas, Grid, Data.FillSpotsAtStep(Index), PixelsPerBin);
             }
 
             return new RouteOverlayImage(
@@ -663,6 +667,7 @@ namespace AgGradeDesigner.Core.Haul
                 BasePng,
                 Grid,
                 Data.GuidanceAtStep(Index),
+                Data.FillSpotsAtStep(Index),
                 PixelsPerBin,
                 SwathStrokeWidth(Data, PixelsPerBin));
         }
@@ -693,6 +698,7 @@ namespace AgGradeDesigner.Core.Haul
         /// <param name="BasePng">BasePng</param>
         /// <param name="Grid">Grid</param>
         /// <param name="Visible">Guidance points for the route, in drive order.</param>
+        /// <param name="FillSpots">Low spots to mark.</param>
         /// <param name="PixelsPerBin">Pixels drawn for one grid cell.</param>
         /// <param name="SwathWidthPx">Width of the drawn cut and fill strips in pixels.</param>
         private static byte[] OverlayRouteSymbology
@@ -700,6 +706,7 @@ namespace AgGradeDesigner.Core.Haul
             byte[] BasePng,
             HaulGrid Grid,
             IReadOnlyList<HaulGuidancePointDto> Visible,
+            IReadOnlyList<FillSpot> FillSpots,
             int PixelsPerBin,
             float SwathWidthPx
             )
@@ -710,6 +717,7 @@ namespace AgGradeDesigner.Core.Haul
             using SKBitmap Composited = Base.Copy();
             using SKCanvas Canvas = new SKCanvas(Composited);
             DrawRouteSymbology(Canvas, Grid, Visible, PixelsPerBin, 0.0f, 0.0f, SwathWidthPx);
+            DrawFillSpots(Canvas, Grid, FillSpots, PixelsPerBin);
             return EncodePng(Composited);
         }
 
@@ -970,6 +978,54 @@ namespace AgGradeDesigner.Core.Haul
                     PixelOffsetY);
                 Canvas.DrawCircle(Pixel.X, Pixel.Y, VertexRadius + 1.0f, OutlinePaint);
                 Canvas.DrawCircle(Pixel.X, Pixel.Y, VertexRadius, FillPaint);
+            }
+        }
+
+        /// <summary>
+        /// Circles and numbers the low spots to fill before planing. The numbers match the list in the statistics panel.
+        /// </summary>
+        /// <param name="Canvas">Canvas in haul-grid pixels.</param>
+        /// <param name="Grid">Haul grid.</param>
+        /// <param name="Spots">Spots, in list order.</param>
+        /// <param name="PixelsPerBin">Picture pixels along one grid cell.</param>
+        private static void DrawFillSpots
+            (
+            SKCanvas Canvas,
+            HaulGrid Grid,
+            IReadOnlyList<FillSpot> Spots,
+            int PixelsPerBin
+            )
+        {
+            if (Spots.Count == 0)
+                return;
+
+            float Badge = Math.Max(Grid.Width, Grid.Height) * PixelsPerBin * FillSpotBadgeShare;
+            using SKPaint Halo = new SKPaint { Color = TrackOutlineColor, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = Badge * 0.45f };
+            using SKPaint Ring = new SKPaint { Color = TrackColor, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = Badge * 0.18f };
+            using SKPaint Disc = new SKPaint { Color = TrackOutlineColor, IsAntialias = true, Style = SKPaintStyle.Fill };
+            using SKPaint Ink = new SKPaint { Color = TrackColor, IsAntialias = true, Style = SKPaintStyle.Fill };
+            using SKTypeface Face = SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Bold);
+            using SKFont Font = new SKFont(Face, Badge * 1.3f);
+            for (int Index = 0; Index < Spots.Count; Index++)
+            {
+                FillSpot Spot = Spots[Index];
+                (float X, float Y) = ProjectToPixel(Grid, Spot.X, Spot.Y, PixelsPerBin, 0.0f, 0.0f);
+                float Radius = Math.Max(Badge, (float)(Spot.RadiusM / Grid.GridSizeM * PixelsPerBin)) + (Badge * 0.4f);
+                Canvas.DrawCircle(X, Y, Radius, Halo);
+                Canvas.DrawCircle(X, Y, Radius, Ring);
+
+                // The badge sits on the ring at the upper right, so the hole itself stays visible.
+                float BadgeX = X + (Radius * 0.7071f) + (Badge * 0.5f);
+                float BadgeY = Y - (Radius * 0.7071f) - (Badge * 0.5f);
+                Canvas.DrawCircle(BadgeX, BadgeY, Badge, Disc);
+                Canvas.DrawCircle(BadgeX, BadgeY, Badge, Ring);
+                Canvas.DrawText(
+                    (Index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    BadgeX,
+                    BadgeY + (Badge * 0.46f),
+                    SKTextAlign.Center,
+                    Font,
+                    Ink);
             }
         }
 
