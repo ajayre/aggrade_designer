@@ -167,7 +167,13 @@ namespace AgGradeDesigner.ViewModels
         private bool _DebugLogEnabled;
 
         /// <summary>
-        /// Folder where Designer debug logs are written.
+        /// Whether each haul calculation writes a debug file, for the current application session.
+        /// </summary>
+        [ObservableProperty]
+        private bool _HaulDebugTraceEnabled;
+
+        /// <summary>
+        /// Folder where Designer debug logs and haul debug files are written.
         /// </summary>
         public string DebugLogFolderPath => ImportDiagnosticsLog.FolderPath;
 
@@ -280,6 +286,7 @@ namespace AgGradeDesigner.ViewModels
             _SettingsService.SaveAiSettings(_SessionAiSettings);
             _SettingsService.SaveDisplayUnitsSettings(_SessionDisplayUnitsSettings);
             ImportDiagnosticsLog.SetEnabled(_SessionDebugLogEnabled, "Settings");
+            HaulDebugTraceSession.SetEnabled(HaulDebugTraceEnabled);
 
             // intent: equipment and the diesel price are shared by haul and the next new project, without rewriting travel or guidance
             HaulSettings UserHaul = _SettingsService.LoadHaulSettingsForDialog();
@@ -379,10 +386,11 @@ namespace AgGradeDesigner.ViewModels
 
             _SessionDebugLogEnabled = ImportDiagnosticsLog.IsEnabled;
             DebugLogEnabled = _SessionDebugLogEnabled;
+            HaulDebugTraceEnabled = HaulDebugTraceSession.IsEnabled;
         }
 
         /// <summary>
-        /// Opens the haul debug output folder in Windows Explorer.
+        /// Opens the debug output folder in Windows Explorer.
         /// The folder is created when it is missing.
         /// </summary>
         [RelayCommand]

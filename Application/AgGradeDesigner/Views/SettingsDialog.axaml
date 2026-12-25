@@ -155,6 +155,13 @@
                             <ToggleSwitch Grid.Column="1" IsChecked="{Binding DebugLogEnabled}"/>
                         </Grid>
 
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12"
+                              ToolTip.Tip="Writes a text file for each haul calculation: the settings, each haul as it was chosen, why hauling stopped, and any route faults.">
+                            <TextBlock Text="Haul debug output" VerticalAlignment="Center"
+                                       Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding HaulDebugTraceEnabled}"/>
+                        </Grid>
+
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                             <TextBlock Text="{Binding DebugLogFolderPath}"
                                        VerticalAlignment="Center"

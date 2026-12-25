@@ -57,24 +57,32 @@ namespace AgGradeDesigner.Core.Tests.Haul
 
             // Every saved waypoint, measured against the arm where it is parked for that haul.
             double KeepM = (7.0 + 25.0 + 7.0) * 0.3048;
+            double KeepFromPointM = (10.0 + 7.0) * 0.3048;
             double NearestM = double.MaxValue;
+            double NearestPointM = double.MaxValue;
             foreach (HaulGuidancePointDto Point in Data.Payload.GuidancePoints)
             {
                 (double Sin, double Cos) = Math.SinCos(Pivot.Stops[Pivot.StopOf(Point.PassNo)].BearingDeg * Math.PI / 180.0);
                 double Dx = Point.X - PIVOT_EAST;
                 double Dy = Point.Y - PIVOT_NORTH;
-                double Along = Math.Clamp((Dx * Sin) + (Dy * Cos), 0.0, Pivot.ArmM);
+                NearestPointM = Math.Min(NearestPointM, Math.Sqrt((Dx * Dx) + (Dy * Dy)));
+                double Along = (Dx * Sin) + (Dy * Cos);
+                if (Along < 0.0)
+                    continue;
+
+                Along = Math.Min(Along, Pivot.ArmM);
                 NearestM = Math.Min(NearestM, Math.Sqrt(Math.Pow(Dx - (Along * Sin), 2.0) + Math.Pow(Dy - (Along * Cos), 2.0)));
             }
 
             _Output.WriteLine($"nearest {NearestM:F2} m of {KeepM:F2} m");
             Assert.True(NearestM > KeepM - 0.75, NearestM.ToString());
+            Assert.True(NearestPointM > KeepFromPointM - 0.75, NearestPointM.ToString());
 
             LandplaneResult Plane = LandplaneService.Simulate(Project, Data, Settings)!;
             Assert.DoesNotContain(Plane.Passes.SelectMany(Pass => Pass.Change.Cells), Cell =>
             {
                 (double X, double Y) = Data.Grid.CellCenterXy(Cell % Data.Grid.Width, Cell / Data.Grid.Width);
-                return Math.Pow(X - PIVOT_EAST, 2.0) + Math.Pow(Y - PIVOT_NORTH, 2.0) < Math.Pow(9.0, 2.0);
+                return Math.Pow(X - PIVOT_EAST, 2.0) + Math.Pow(Y - PIVOT_NORTH, 2.0) < Math.Pow(3.0, 2.0);
             });
 
             Project.HaulData = Data;

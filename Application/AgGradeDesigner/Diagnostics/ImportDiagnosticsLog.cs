@@ -32,8 +32,8 @@ namespace AgGradeDesigner.Diagnostics
         /// <summary>Path to the companion AI tool trace JSONL file, if any.</summary>
         public static string? ToolTraceJsonlPath { get; private set; }
 
-        /// <summary>Folder that holds the debug logs.</summary>
-        public static string FolderPath => Path.Combine(Path.GetTempPath(), "haulbuilder");
+        /// <summary>Folder that holds the debug logs, and the haul debug files.</summary>
+        public static string FolderPath => HaulDebugTraceSession.FolderPath;
 
         /// <summary>
         /// Creates the debug log folder when it is missing.

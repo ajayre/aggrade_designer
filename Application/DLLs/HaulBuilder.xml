@@ -288,6 +288,133 @@
         <member name="F:HaulBuilder.Constants.M2_PER_ACRE">
             <summary>Square metres in an acre.</summary>
         </member>
+        <member name="T:HaulBuilder.Miss">
+            <summary>Why a trip the planner looked at came to nothing.</summary>
+        </member>
+        <member name="F:HaulBuilder.Miss.NoWayToCut">
+            <summary>The machine cannot drive from where it is to the start of the cut.</summary>
+        </member>
+        <member name="F:HaulBuilder.Miss.NoDump">
+            <summary>No dump with room to turn could be reached from the cut.</summary>
+        </member>
+        <member name="F:HaulBuilder.Miss.NoRoomInDump">
+            <summary>The dumps had room for none of the load.</summary>
+        </member>
+        <member name="F:HaulBuilder.Miss.NotWorthIt">
+            <summary>It cost more diesel than the dirt is worth moving for.</summary>
+        </member>
+        <member name="F:HaulBuilder.Miss.TooSmall">
+            <summary>The load was smaller than the smallest allowed.</summary>
+        </member>
+        <member name="F:HaulBuilder.Miss.CannotJoin">
+            <summary>One of the drives that join the runs does not fit.</summary>
+        </member>
+        <member name="T:HaulBuilder.DebugTrace">
+            <summary>
+            Writes down what the planner does, for finding out why a plan came out the way it did.
+            It only watches. The plan is the same with or without it.
+            Every line goes to the file at once, so a run that hangs or fails still leaves its trace behind.
+            </summary>
+        </member>
+        <member name="F:HaulBuilder.DebugTrace.MOST_FAULTS">
+            <summary>Faults of one kind written out in full. The totals are always given.</summary>
+        </member>
+        <member name="M:HaulBuilder.DebugTrace.#ctor(System.String)">
+            <summary>Starts the file, replacing any that is there. Its folder is made if need be.</summary>
+        </member>
+        <member name="T:HaulBuilder.DebugTrace.Search">
+            <summary>What one look for the next haul found. Money is in dollars of diesel.</summary>
+            <param name="Cuts">Cuts that could be started.</param>
+            <param name="Paying">Cuts that looked worth making, before a dump was found.</param>
+            <param name="Dumps">Dumps that could be started.</param>
+            <param name="Turnable">Dumps with room to turn round afterwards.</param>
+            <param name="Trips">Whole trips built.</param>
+            <param name="Score">Score of the trip chosen. The most negative wins.</param>
+            <param name="Next">Score of the best trip not chosen. Zero when there was none.</param>
+            <param name="DriveIn">Diesel to reach the cut, part of the score.</param>
+            <param name="Wander">Charge for leaving the area being worked, part of the score.</param>
+        </member>
+        <member name="M:HaulBuilder.DebugTrace.Search.#ctor(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Double,System.Double,System.Double,System.Double)">
+            <summary>What one look for the next haul found. Money is in dollars of diesel.</summary>
+            <param name="Cuts">Cuts that could be started.</param>
+            <param name="Paying">Cuts that looked worth making, before a dump was found.</param>
+            <param name="Dumps">Dumps that could be started.</param>
+            <param name="Turnable">Dumps with room to turn round afterwards.</param>
+            <param name="Trips">Whole trips built.</param>
+            <param name="Score">Score of the trip chosen. The most negative wins.</param>
+            <param name="Next">Score of the best trip not chosen. Zero when there was none.</param>
+            <param name="DriveIn">Diesel to reach the cut, part of the score.</param>
+            <param name="Wander">Charge for leaving the area being worked, part of the score.</param>
+        </member>
+        <member name="P:HaulBuilder.DebugTrace.Search.Cuts">
+            <summary>Cuts that could be started.</summary>
+        </member>
+        <member name="P:HaulBuilder.DebugTrace.Search.Paying">
+            <summary>Cuts that looked worth making, before a dump was found.</summary>
+        </member>
+        <member name="P:HaulBuilder.DebugTrace.Search.Dumps">
+            <summary>Dumps that could be started.</summary>
+        </member>
+        <member name="P:HaulBuilder.DebugTrace.Search.Turnable">
+            <summary>Dumps with room to turn round afterwards.</summary>
+        </member>
+        <member name="P:HaulBuilder.DebugTrace.Search.Trips">
+            <summary>Whole trips built.</summary>
+        </member>
+        <member name="P:HaulBuilder.DebugTrace.Search.Score">
+            <summary>Score of the trip chosen. The most negative wins.</summary>
+        </member>
+        <member name="P:HaulBuilder.DebugTrace.Search.Next">
+            <summary>Score of the best trip not chosen. Zero when there was none.</summary>
+        </member>
+        <member name="P:HaulBuilder.DebugTrace.Search.DriveIn">
+            <summary>Diesel to reach the cut, part of the score.</summary>
+        </member>
+        <member name="P:HaulBuilder.DebugTrace.Search.Wander">
+            <summary>Charge for leaving the area being worked, part of the score.</summary>
+        </member>
+        <member name="M:HaulBuilder.DebugTrace.Say(System.FormattableString)">
+            <summary>Writes one line, with the seconds since the start.</summary>
+        </member>
+        <member name="M:HaulBuilder.DebugTrace.Begin(HaulBuilder.HaulBuilderOptions)">
+            <summary>Writes which build is running and everything it was asked to do.</summary>
+        </member>
+        <member name="M:HaulBuilder.DebugTrace.Input(System.String)">
+            <summary>Writes a fingerprint of the survey file, to tell whether two runs had the same input.</summary>
+        </member>
+        <member name="M:HaulBuilder.DebugTrace.Columns">
+            <summary>Starts the list of hauls as they are chosen.</summary>
+        </member>
+        <member name="M:HaulBuilder.DebugTrace.Look">
+            <summary>Clears the counts before the next haul is looked for.</summary>
+        </member>
+        <member name="M:HaulBuilder.DebugTrace.Missed(HaulBuilder.Miss)">
+            <summary>Counts a trip that came to nothing. Safe to call from any thread.</summary>
+        </member>
+        <member name="M:HaulBuilder.DebugTrace.Chose(System.Int32,HaulBuilder.Haul,System.Double,System.Double)">
+            <summary>Writes the haul just chosen.</summary>
+        </member>
+        <member name="M:HaulBuilder.DebugTrace.NoHaul(System.Double)">
+            <summary>Writes why there was no next haul.</summary>
+        </member>
+        <member name="M:HaulBuilder.DebugTrace.Planned(System.String)">
+            <summary>Totals every trip that came to nothing, with the arm trials that were thrown away.</summary>
+        </member>
+        <member name="M:HaulBuilder.DebugTrace.Fault(System.String,System.Int32,System.Double,System.Double,System.Double)">
+            <summary>Writes where a route fault is.</summary>
+        </member>
+        <member name="M:HaulBuilder.DebugTrace.Finish(HaulBuilder.HaulBuilderResult,HaulBuilder.Machine)">
+            <summary>Writes the finished plan.</summary>
+        </member>
+        <member name="M:HaulBuilder.DebugTrace.Fail(System.Exception)">
+            <summary>Writes why the run ended without a plan. Never throws, so the real problem is the one reported.</summary>
+        </member>
+        <member name="M:HaulBuilder.DebugTrace.WriteHauls(HaulBuilder.HaulBuilderResult,HaulBuilder.Machine)">
+            <summary>One line for each haul, measured from the finished route.</summary>
+        </member>
+        <member name="M:HaulBuilder.DebugTrace.WriteObject(System.Object,System.Int32)">
+            <summary>Writes every public property under its own name, so a new option is never left out.</summary>
+        </member>
         <member name="T:HaulBuilder.DirtGuide">
             <summary>
             Works out where each yard of cut should go for the least total carrying distance over the whole field.
@@ -398,6 +525,9 @@
             True when the machine can drive straight off the end of a lane here, going the given way, and still
             has room to turn. By symmetry it can also come in from there.
             </summary>
+        </member>
+        <member name="M:HaulBuilder.FieldLanes.Describe(HaulBuilder.DebugTrace)">
+            <summary>Writes which lanes run where, to make sense of the lane numbers in the trace.</summary>
         </member>
         <member name="M:HaulBuilder.FieldLanes.Resurvey">
             <summary>Finds again where the machine can work, after the room has changed.</summary>
@@ -577,6 +707,9 @@
             <param name="Cancel">Stops the run.</param>
             <returns>The plan. It has been driven over the original survey and measured.</returns>
         </member>
+        <member name="M:HaulBuilder.HaulBuilderEngine.Traced(HaulBuilder.HaulBuilderOptions,System.Func{HaulBuilder.DebugTrace,HaulBuilder.AgdField},System.IProgress{System.Double},System.Threading.CancellationToken)">
+            <summary>Makes the plan, with a debug trace when one is asked for. A run that fails is traced as well.</summary>
+        </member>
         <member name="T:HaulBuilder.HaulBuilderOptions">
             <summary>
             Everything the planner needs to know about the job, the field, the machine and the fuel.
@@ -615,6 +748,12 @@
         </member>
         <member name="P:HaulBuilder.HaulBuilderOptions.WellPads">
             <summary>Gets the well pads to build.</summary>
+        </member>
+        <member name="P:HaulBuilder.HaulBuilderOptions.DebugTracePath">
+            <summary>
+            Gets or sets the text file to write a debug trace to. Empty writes none.
+            The plan is the same either way.
+            </summary>
         </member>
         <member name="P:HaulBuilder.HaulBuilderOptions.ScraperCapacityLcy">
             <summary>Gets or sets the bowl capacity in loose cubic yards.</summary>
@@ -912,7 +1051,8 @@
         <member name="M:HaulBuilder.HaulPlanner.MoveArm(System.Collections.Generic.List{HaulBuilder.Haul})">
             <summary>
             Moves the pivot arm for as long as that is worth it. Each time, every haul is planned with the arm in several
-            places, and the place where the most dirt gets moved is kept.
+            places, and the place where the most dirt gets moved is kept. For the roads and pads alone it is moved once at
+            most, and only when it has not been moved yet. After one move every place has been clear of the arm for a while.
             </summary>
         </member>
         <member name="M:HaulBuilder.HaulPlanner.Park(System.Double,HaulBuilder.DirtGuide)">
@@ -944,6 +1084,9 @@
         </member>
         <member name="M:HaulBuilder.HaulPlanner.Complete(HaulBuilder.Run,System.Double,System.Collections.Generic.List{HaulBuilder.Run},System.Collections.Generic.List{HaulBuilder.Run})">
             <summary>Builds the best whole trip that starts with one cut. The haul is null when there is none.</summary>
+        </member>
+        <member name="M:HaulBuilder.HaulPlanner.Nothing(HaulBuilder.Miss)">
+            <summary>No trip, and why.</summary>
         </member>
         <member name="M:HaulBuilder.HaulPlanner.Join(System.Collections.Generic.List{HaulBuilder.Run},System.Collections.Generic.List{HaulBuilder.Run})">
             <summary>Joins every run of a trip. Null when any part of it cannot be driven.</summary>
@@ -1019,6 +1162,9 @@
         <member name="P:HaulBuilder.CenterPivot.ClearanceFt">
             <summary>Gets or sets the space to leave between the machine and the arm.</summary>
         </member>
+        <member name="P:HaulBuilder.CenterPivot.PointClearanceFt">
+            <summary>Gets or sets the space to leave between the machine and the pivot point. The point never moves, so it needs less.</summary>
+        </member>
         <member name="T:HaulBuilder.PivotStop">
             <summary>Where the pivot arm is parked for a stretch of hauls.</summary>
             <param name="FirstHaul">First haul driven with the arm here, from 1.</param>
@@ -1051,8 +1197,14 @@
         <member name="P:HaulBuilder.PivotArm.KeepAway">
             <summary>Distance from the middle of the arm to the middle of the machine.</summary>
         </member>
+        <member name="P:HaulBuilder.PivotArm.KeepFromPoint">
+            <summary>Distance from the pivot point to the middle of the machine, wherever the arm is.</summary>
+        </member>
         <member name="M:HaulBuilder.PivotArm.Room(System.Double,System.Double,System.Double)">
-            <summary>Metres of room beside the arm. Below zero the machine is too close.</summary>
+            <summary>
+            Metres of room beside the arm. Below zero the machine is too close.
+            Behind the pivot point there is no arm, so there the machine only has to stay out of the strip the arm needs.
+            </summary>
         </member>
         <member name="T:HaulBuilder.RoadCentreline">
             <summary>
@@ -1228,10 +1380,16 @@
         <member name="F:HaulBuilder.RouteCheck.MAP_SLACK_M">
             <summary>The planner reads the room off a map with half-metre cells.</summary>
         </member>
-        <member name="M:HaulBuilder.RouteCheck.CountTight(System.Collections.Generic.IReadOnlyList{HaulBuilder.RoutePoint},System.Double)">
+        <member name="F:HaulBuilder.RouteCheck.WORST_RUN_BCY">
+            <summary>A run this far from its planned yards is a fault.</summary>
+        </member>
+        <member name="M:HaulBuilder.RouteCheck.GaitFor(HaulBuilder.Machine,HaulBuilder.RoutePoint@)">
+            <summary>How the machine drives the step that ends at a point.</summary>
+        </member>
+        <member name="M:HaulBuilder.RouteCheck.CountTight(System.Collections.Generic.IReadOnlyList{HaulBuilder.RoutePoint},System.Double,HaulBuilder.DebugTrace)">
             <summary>Measures the turn over every four metres of route from the positions alone.</summary>
         </member>
-        <member name="M:HaulBuilder.RouteCheck.MoveDirt(System.Collections.Generic.IReadOnlyList{HaulBuilder.RoutePoint},System.Collections.Generic.IReadOnlyList{HaulBuilder.RouteRun},HaulBuilder.Ground,HaulBuilder.Machine,HaulBuilder.RouteReport)">
+        <member name="M:HaulBuilder.RouteCheck.MoveDirt(System.Collections.Generic.IReadOnlyList{HaulBuilder.RoutePoint},System.Collections.Generic.IReadOnlyList{HaulBuilder.RouteRun},HaulBuilder.Ground,HaulBuilder.Machine,HaulBuilder.RouteReport,HaulBuilder.DebugTrace)">
             <summary>Cuts and fills the survey under each run and weighs what moved.</summary>
         </member>
         <member name="T:HaulBuilder.RoutePhase">

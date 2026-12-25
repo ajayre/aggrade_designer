@@ -28,9 +28,6 @@ namespace AgGradeDesigner.Core.Haul
         /// <param name="Settings">Persisted user haul defaults.</param>
         /// <param name="AgdPath">Temporary AGD file path passed to the engine.</param>
         /// <returns>Configured options ready for <see cref="HaulBuilder.HaulBuilderEngine.Run"/>.</returns>
-        /// <exception cref="ArgumentException">
-        /// Haul debug tracing is on and the new trace path is empty or names a folder.
-        /// </exception>
         public static HaulBuilder.HaulBuilderOptions Build
             (
             ProjectDocument Project,
@@ -44,6 +41,7 @@ namespace AgGradeDesigner.Core.Haul
             HaulBuilder.HaulBuilderOptions Options = new HaulBuilder.HaulBuilderOptions
             {
                 AgdPath = AgdPath,
+                DebugTracePath = HaulDebugTraceSession.NextFilePath(),
                 ToleranceMm = Settings.ToleranceMm,
                 StopBcyPerAcre = Settings.StopBcyPerAcre,
                 SmallestLoadPct = Settings.SmallestLoadPct,
