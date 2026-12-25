@@ -69,6 +69,27 @@ namespace AgGradeDesigner.Core.Haul
             HaulFlowField Flow = BuildFlow(Grid, Payload.OrderedPasses, out HaulGrid ArrowGrid);
             Payload.FlowField = HaulFlowFieldCodec.Encode(ArrowGrid, Flow);
             Payload.DieselCost = Result.DieselCost;
+            if (Result.Options.Pivot is CenterPivot Pivot)
+            {
+                UTM.ToLatLon(Grid.Zone, Grid.IsNorthern, Pivot.X, Pivot.Y, out double Latitude, out double Longitude);
+                Payload.Pivot = new HaulPivotDto
+                {
+                    Latitude = Latitude,
+                    Longitude = Longitude,
+                    ArmM = Result.PivotArmM,
+                    KeepAwayM = ((Pivot.ArmWidthFt * 0.5) + Pivot.ClearanceFt) * FieldConstants.METERS_PER_FOOT,
+                    Stops = Result.PivotStops
+                        .Select(Stop => new HaulPivotStopDto
+                        {
+                            FirstHaul = Stop.FirstHaul,
+                            LastHaul = Stop.LastHaul,
+                            BearingDeg = Stop.BearingDeg,
+                            TurnDeg = Stop.TurnDeg
+                        })
+                        .ToList()
+                };
+            }
+
             Payload.Finish = new HaulFinishDto
             {
                 ToleranceMm = Result.Options.ToleranceMm,

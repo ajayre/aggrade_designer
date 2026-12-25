@@ -478,6 +478,9 @@ namespace AgGradeDesigner
 
             Viewer.HaulRouteScrubStepRequested += (Delta, Multiply) =>
                 Vm.StepHaulRouteScrub(Delta, Multiply);
+
+            Viewer.PivotSetRequested += (Lat, Lon) => Vm.SetPivot(Lat, Lon);
+            Viewer.PivotRemoveRequested += Vm.RemovePivot;
         }
 
         /// <summary>

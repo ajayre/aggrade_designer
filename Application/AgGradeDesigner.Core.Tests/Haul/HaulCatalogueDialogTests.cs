@@ -10,7 +10,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
     public sealed class HaulCatalogueDialogTests
     {
         /// <summary>
-        /// Verifies the sidebar lists Plan, Field, Machine, Optimization, Pivot, and Ponding,
+        /// Verifies the sidebar lists Plan, Speeds and Pivot,
         /// Plan starts selected, and every tooltip is the catalogue sentence.
         /// </summary>
         [Fact]
@@ -21,7 +21,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             HaulDialogViewModel Dialog = new HaulDialogViewModel(new HaulSettings(), DisplayUnitSystem.Imperial);
             string[] Titles = Dialog.Groups.Select(Group => Group.Title).ToArray();
             Assert.Equal(
-                new[] { "Plan", "Speeds" },
+                new[] { "Plan", "Speeds", "Pivot" },
                 Titles);
 
             Assert.Same(Dialog.Groups[0], Dialog.SelectedGroup);

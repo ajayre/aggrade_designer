@@ -1,3 +1,4 @@
+using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Models;
 
 namespace AgGradeDesigner.Core.Haul
@@ -49,7 +50,7 @@ namespace AgGradeDesigner.Core.Haul
 
             return LandplaneSimulator.Run(
                 HaulGridLeveling.BuildAfterPasses(Data.Grid, Data.Payload.OrderedPasses),
-                FindRaised(Data.Grid, Project.DesignGrid),
+                FindKeepOff(Data.Grid, Project.DesignGrid, Data.Payload.Pivot),
                 Settings.LandplaneLengthFt,
                 Settings.LandplaneWidthFt,
                 (Project.DesignParameters ?? new DesignParameters()).MainSlopeDirectionDeg);
@@ -69,21 +70,21 @@ namespace AgGradeDesigner.Core.Haul
         }
 
         /// <summary>
-        /// Finds the roads and well pads. The haul grades them higher than the design surface.
+        /// Finds the roads and well pads, which the haul grades higher than the design surface, and the pivot point.
         /// </summary>
         /// <param name="Grid">Haul grid.</param>
         /// <param name="Design">Design without roads and pads, or null.</param>
-        /// <returns>True for each cell of a road or pad, by row and column.</returns>
-        private static bool[,] FindRaised
+        /// <param name="Pivot">Center pivot, or null.</param>
+        /// <returns>True for each cell the landplane lifts over, by row and column.</returns>
+        private static bool[,] FindKeepOff
             (
             HaulGrid Grid,
-            DesignGrid? Design
+            DesignGrid? Design,
+            HaulPivotDto? Pivot
             )
         {
-            bool[,] Raised = new bool[Grid.Height, Grid.Width];
-            if (Design == null)
-                return Raised;
-
+            bool[,] KeepOff = new bool[Grid.Height, Grid.Width];
+            UTM.UTMCoordinate Hub = Pivot == null ? default : UTM.FromLatLon(Pivot.Latitude, Pivot.Longitude);
             for (int Row = 0; Row < Grid.Height; Row++)
             {
                 for (int Col = 0; Col < Grid.Width; Col++)
@@ -92,14 +93,24 @@ namespace AgGradeDesigner.Core.Haul
                         continue;
 
                     (double X, double Y) = Grid.CellCenterXy(Col, Row);
+                    if (Pivot != null)
+                    {
+                        double Dx = X - Hub.Easting;
+                        double Dy = Y - Hub.Northing;
+                        KeepOff[Row, Col] = (Dx * Dx) + (Dy * Dy) < Pivot.KeepAwayM * Pivot.KeepAwayM;
+                    }
+
+                    if (Design == null)
+                        continue;
+
                     int BinX = (int)Math.Floor((X - Design.OriginEastingM) / Design.BinSizeM);
                     int BinY = (int)Math.Floor((Y - Design.OriginNorthingM) / Design.BinSizeM);
-                    Raised[Row, Col] = Design.TryGetValidBin(BinX, BinY, out GridBinData Bin) &&
+                    KeepOff[Row, Col] |= Design.TryGetValidBin(BinX, BinY, out GridBinData Bin) &&
                         Grid.Target[Row, Col] - Bin.ProposedM > RAISED_M;
                 }
             }
 
-            return Raised;
+            return KeepOff;
         }
     }
 }

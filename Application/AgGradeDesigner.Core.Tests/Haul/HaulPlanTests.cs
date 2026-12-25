@@ -101,7 +101,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 Xml = Regex.Replace(
                     Xml,
                     "(<Haul [^>]*?) ?/>",
-                    "$1 planProfile=\"Finish\" gridSizeFt=\"8.5\" pivot=\"true\" maxDrawbarHp=\"176\" allowLeaveField=\"true\">"
+                    "$1 planProfile=\"Finish\" gridSizeFt=\"8.5\" maxDrawbarHp=\"176\" allowLeaveField=\"true\">"
                     + "<Optimization stopHaulingBcyPerAcre=\"0\"/><Ponding optimize=\"true\"/>"
                     + "<Payload>{\"version\":1,\"orderedPasses\":[{\"cutCells\":[{\"x\":1,\"y\":1,\"depth\":0.06}],\"stage\":0,\"loadBcy\":5}],\"driveOrder\":[0]}</Payload></Haul>");
                 Assert.Contains("driveOrder", Xml, StringComparison.Ordinal);
@@ -136,7 +136,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 HaulSettings Changed = new HaulSettings();
                 double Value = 1.5;
                 foreach (System.Reflection.PropertyInfo Property in typeof(HaulSettings).GetProperties())
-                    Property.SetValue(Changed, Value++);
+                    Property.SetValue(Changed, Property.PropertyType == typeof(bool) ? true : Value++);
                 ProjectDocument Project = ImportHandoffProjectFactory.CreateDesignAgdProject();
                 Project.HaulSettings.CopyFrom(Changed);
                 AgDesignSerializer.Save(Project, ProjectPath);

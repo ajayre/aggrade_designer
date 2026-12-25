@@ -56,6 +56,28 @@
                 </Grid>
             </StackPanel>
 
+            <StackPanel Spacing="4" IsVisible="{Binding ShowPivotStops}">
+                <Border Height="1" Background="{StaticResource AgBorderBrush}" Margin="0,2"
+                        IsVisible="{Binding ShowLandplanePass}"/>
+                <TextBlock Text="Pivot arm" FontWeight="SemiBold"/>
+                <ItemsControl ItemsSource="{Binding PivotStopRows}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PivotStopRow">
+                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" Margin="0,1">
+                                <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Text="{Binding Turn}" IsVisible="{Binding HasTurn}" Opacity="0.75"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Hauls}" FontWeight="{Binding Weight}"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Bearing}" FontWeight="{Binding Weight}" HorizontalAlignment="Right"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border Background="#FFF3CD" CornerRadius="3" Padding="6,4" IsVisible="{Binding ShowPivotMoveNow}">
+                    <TextBlock Text="{Binding PivotMoveNowLabel}" TextWrapping="Wrap" MaxWidth="220" HorizontalAlignment="Left" FontWeight="SemiBold"/>
+                </Border>
+                <Border Height="1" Background="{StaticResource AgBorderBrush}" Margin="0,2"
+                        IsVisible="{Binding !ShowLandplanePass}"/>
+            </StackPanel>
+
             <StackPanel Spacing="4" IsVisible="{Binding ShowFillSpots}">
                 <TextBlock Text="Fill these before planing" FontWeight="SemiBold"/>
                 <ItemsControl ItemsSource="{Binding FillSpotRows}">

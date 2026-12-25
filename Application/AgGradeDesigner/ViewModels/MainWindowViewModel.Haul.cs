@@ -105,6 +105,22 @@ namespace AgGradeDesigner.ViewModels
         [ObservableProperty]
         private bool _ShowLandplanePass;
 
+        /// <summary>Whether the panel lists where to park the pivot arm.</summary>
+        [ObservableProperty]
+        private bool _ShowPivotStops;
+
+        /// <summary>Where to park the pivot arm, in order.</summary>
+        [ObservableProperty]
+        private IReadOnlyList<PivotStopRow> _PivotStopRows = Array.Empty<PivotStopRow>();
+
+        /// <summary>Whether the pivot arm has to be moved after the haul on the slider.</summary>
+        [ObservableProperty]
+        private bool _ShowPivotMoveNow;
+
+        /// <summary>How to move the pivot arm after the haul on the slider.</summary>
+        [ObservableProperty]
+        private string _PivotMoveNowLabel = string.Empty;
+
         /// <summary>Whether the panel lists low spots to fill before planing.</summary>
         [ObservableProperty]
         private bool _ShowFillSpots;
@@ -382,6 +398,7 @@ namespace AgGradeDesigner.ViewModels
 
             _Project.HaulSettings.CopyFrom(Result.ToHaulSettings());
             _Project.MarkModified();
+            InvalidateViewerVisual?.Invoke();
             if (Result.RunHaulAfterClose)
                 await RunHaulGenerationAsync().ConfigureAwait(true);
         }
@@ -1156,6 +1173,70 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
+        /// Places the pivot. The hauls have to be planned again to work around it.
+        /// </summary>
+        /// <param name="Latitude">Latitude in degrees.</param>
+        /// <param name="Longitude">Longitude in degrees.</param>
+        public void SetPivot
+            (
+            double Latitude,
+            double Longitude
+            )
+        {
+            _Project.HaulSettings.Pivot = true;
+            _Project.HaulSettings.PivotLatitudeDeg = Latitude;
+            _Project.HaulSettings.PivotLongitudeDeg = Longitude;
+            _Project.MarkModified();
+            RefreshTitle();
+            InvalidateViewerVisual?.Invoke();
+        }
+
+        /// <summary>
+        /// Takes the pivot out of the project. A haul already planned around it keeps showing it until it is planned again.
+        /// </summary>
+        public void RemovePivot
+            (
+            )
+        {
+            _Project.HaulSettings.Pivot = false;
+            _Project.MarkModified();
+            RefreshTitle();
+            InvalidateViewerVisual?.Invoke();
+        }
+
+        /// <summary>
+        /// Lists where to park the pivot arm, and says when the haul on the slider is the last before a move.
+        /// </summary>
+        /// <param name="Pivot">Pivot of the plan, or null.</param>
+        /// <param name="StepIndex">Slider step, from 0.</param>
+        private void RefreshPivotStops
+            (
+            HaulPivotDto? Pivot,
+            int StepIndex
+            )
+        {
+            ShowPivotStops = Pivot != null && Pivot.Stops.Count > 0;
+            int Now = Pivot?.StopOf(StepIndex + 1) ?? -1;
+            ShowPivotMoveNow = Now >= 0 && Now + 1 < Pivot!.Stops.Count && StepIndex + 1 == Pivot.Stops[Now].LastHaul;
+            if (ShowPivotMoveNow)
+            {
+                HaulPivotStopDto Next = Pivot!.Stops[Now + 1];
+                PivotMoveNowLabel = $"After this haul, {HaulPlanStatistics.FormatPivotTurn(Next).ToLowerInvariant()} to {HaulPlanStatistics.FormatBearing(Next.BearingDeg)}.";
+            }
+
+            if (Pivot == null)
+                return;
+
+            PivotStopRows = Pivot.Stops
+                .Select((Stop, Index) => new PivotStopRow(
+                    Stop.FirstHaul == Stop.LastHaul ? $"Haul {Stop.FirstHaul}" : $"Hauls {Stop.FirstHaul} to {Stop.LastHaul}",
+                    HaulPlanStatistics.FormatBearing(Stop.BearingDeg),
+                    Index == 0 ? string.Empty : HaulPlanStatistics.FormatPivotTurn(Stop),
+                    Index == Now ? Avalonia.Media.FontWeight.Bold : Avalonia.Media.FontWeight.Normal))
+                .ToList();
+        }
+
+        /// <summary>
         /// Lists the low spots to fill before planing, once the slider is past the hauling.
         /// </summary>
         /// <param name="Data">Haul plan, or null.</param>
@@ -1195,6 +1276,7 @@ namespace AgGradeDesigner.ViewModels
             )
         {
             HaulData? Data = _Project.HaulData;
+            RefreshPivotStops(Data?.Payload.Pivot, StepIndex);
             RefreshFillSpots(Data, StepIndex);
             if (Data?.Landplane is not LandplaneResult Landplane || Data.LandplanePassAt(StepIndex) is not int Number)
             {
@@ -1277,6 +1359,8 @@ namespace AgGradeDesigner.ViewModels
             HaulRouteCutCompleteLabel = string.Empty;
             ShowLandplanePass = false;
             ShowFillSpots = false;
+            ShowPivotStops = false;
+            ShowPivotMoveNow = false;
             ShowHaulFinish = false;
         }
     }

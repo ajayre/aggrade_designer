@@ -69,6 +69,17 @@ namespace AgGradeDesigner.Core.Haul
             if (Settings.PricePerGallon is double PricePerGallon)
                 Options.DieselPricePerGallon = PricePerGallon;
 
+            if (Settings.Pivot)
+            {
+                (double Easting, double Northing) = ToProjectMetres(Settings.PivotLatitudeDeg, Settings.PivotLongitudeDeg);
+                Options.Pivot = new HaulBuilder.CenterPivot(Easting, Northing)
+                {
+                    ArmLengthFt = Settings.PivotArmLengthFt,
+                    ArmWidthFt = Settings.PivotWheelbaseFt,
+                    ClearanceFt = Settings.PivotClearanceFt
+                };
+            }
+
             // intent: only features the user saved are built; an empty list leaves the field without a road or pad
             ApplyFieldFeatures(Options, Project);
             return Options;

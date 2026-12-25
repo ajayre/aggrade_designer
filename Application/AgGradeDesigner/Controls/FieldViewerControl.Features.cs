@@ -1073,6 +1073,7 @@ namespace AgGradeDesigner.Controls
             if ((Width <= 0) || (Height <= 0) || (Project == null) || !Project.HasSurvey)
                 return;
 
+            DrawPivot(Context, Width, Height);
             FieldFeatureSet Features = Project.Features;
             FeatureEditSession? Session = FeatureEditSession;
             bool HasDraft = (Session != null) && Session.HasDraftGeometry;

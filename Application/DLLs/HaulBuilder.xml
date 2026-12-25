@@ -234,6 +234,24 @@
         <member name="F:HaulBuilder.Clearance.EDGE_SLACK_M">
             <summary>The outer lane may sit this far off square with the field edge.</summary>
         </member>
+        <member name="F:HaulBuilder.Clearance._Bare">
+            <summary>Room with nothing parked in the field.</summary>
+        </member>
+        <member name="F:HaulBuilder.Clearance._Edge">
+            <summary>Distance to the field edge.</summary>
+        </member>
+        <member name="F:HaulBuilder.Clearance._Room">
+            <summary>Room now, beside the pivot arm where it is parked.</summary>
+        </member>
+        <member name="M:HaulBuilder.Clearance.ToEdge(System.Double,System.Double)">
+            <summary>Metres from a place in the field to its edge.</summary>
+        </member>
+        <member name="M:HaulBuilder.Clearance.Park(HaulBuilder.PivotArm,System.Double)">
+            <summary>Takes the room beside the pivot arm out of the map, with the arm at one bearing.</summary>
+        </member>
+        <member name="M:HaulBuilder.Clearance.Unpark">
+            <summary>Forgets the pivot arm.</summary>
+        </member>
         <member name="M:HaulBuilder.Clearance.At(System.Double,System.Double)">
             <summary>Metres of room at a place. Below zero the machine may not be there.</summary>
         </member>
@@ -280,13 +298,16 @@
         <member name="P:HaulBuilder.DirtGuide.AverageCarryM">
             <summary>Metres the average yard would be carried in the best possible plan.</summary>
         </member>
+        <member name="P:HaulBuilder.DirtGuide.Trips">
+            <summary>Where the best possible plan carries dirt from and to, and how many yards.</summary>
+        </member>
         <member name="M:HaulBuilder.DirtGuide.Cut(System.Double,System.Double)">
             <summary>Worth of digging here, in metres of carrying.</summary>
         </member>
         <member name="M:HaulBuilder.DirtGuide.Fill(System.Double,System.Double)">
             <summary>Worth of dumping here, in metres of carrying.</summary>
         </member>
-        <member name="M:HaulBuilder.DirtGuide.Match(System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double,System.Double}},System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double,System.Double}})">
+        <member name="M:HaulBuilder.DirtGuide.Match(System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double,System.Double}},System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double,System.Double}},System.Action{System.Int32,System.Int32,System.Double})">
             <summary>
             Exact least-carry matching by shortest augmenting paths.
             Returns worths U and V with U[i] + V[j] never above the distance from i to j.
@@ -377,6 +398,9 @@
             True when the machine can drive straight off the end of a lane here, going the given way, and still
             has room to turn. By symmetry it can also come in from there.
             </summary>
+        </member>
+        <member name="M:HaulBuilder.FieldLanes.Resurvey">
+            <summary>Finds again where the machine can work, after the room has changed.</summary>
         </member>
         <member name="M:HaulBuilder.FieldLanes.SameSet(System.Int32,System.Int32)">
             <summary>Same direction of travel, whichever way along it.</summary>
@@ -586,6 +610,9 @@
         <member name="P:HaulBuilder.HaulBuilderOptions.Roads">
             <summary>Gets the roads to build.</summary>
         </member>
+        <member name="P:HaulBuilder.HaulBuilderOptions.Pivot">
+            <summary>Gets or sets the center pivot to work around, or null when there is none.</summary>
+        </member>
         <member name="P:HaulBuilder.HaulBuilderOptions.WellPads">
             <summary>Gets the well pads to build.</summary>
         </member>
@@ -776,6 +803,12 @@
         <member name="P:HaulBuilder.HaulBuilderResult.FieldLoweredM">
             <summary>Gets how far the field design was lowered to supply the roads and pads.</summary>
         </member>
+        <member name="P:HaulBuilder.HaulBuilderResult.PivotStops">
+            <summary>Gets where to park the pivot arm, in order. Empty without a pivot.</summary>
+        </member>
+        <member name="P:HaulBuilder.HaulBuilderResult.PivotArmM">
+            <summary>Gets the length of the pivot arm in metres. Zero without a pivot.</summary>
+        </member>
         <member name="P:HaulBuilder.HaulBuilderResult.StopReason">
             <summary>Gets why hauling stopped.</summary>
         </member>
@@ -842,6 +875,21 @@
         <member name="F:HaulBuilder.HaulPlanner.RAISED_LOAD">
             <summary>The loads that finish a road or pad may be this share of the smallest load allowed elsewhere.</summary>
         </member>
+        <member name="F:HaulBuilder.HaulPlanner.LEAST_LOADS_PER_STOP">
+            <summary>The pivot arm is only moved when at least this many full loads are waiting on it.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulPlanner.PLACES_TRIED">
+            <summary>Places tried for the pivot arm each time it has to move.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulPlanner.HOLD_BACK">
+            <summary>
+            The arm is moved while this many times the yards needed under it are still to be cut. Some of that dirt goes
+            elsewhere, and the machine also needs room to turn beside the arm. Much more than this takes extra moves.
+            </summary>
+        </member>
+        <member name="F:HaulBuilder.HaulPlanner.NEWLY_CLEAR">
+            <summary>Yards that the arm was in the way of count this many times over when it moves.</summary>
+        </member>
         <member name="F:HaulBuilder.HaulPlanner._Turnround">
             <summary>
             How the machine turns round past each station, for each direction. It depends only on the field, so it
@@ -850,6 +898,46 @@
         </member>
         <member name="P:HaulBuilder.HaulPlanner.StopReason">
             <summary>Why hauling stopped.</summary>
+        </member>
+        <member name="P:HaulBuilder.HaulPlanner.Stops">
+            <summary>Where the pivot arm is parked, in order. Empty without a pivot.</summary>
+        </member>
+        <member name="M:HaulBuilder.HaulPlanner.Work(System.Collections.Generic.List{HaulBuilder.Haul},System.Boolean)">
+            <summary>
+            Makes the best haul there is, over and over, until the stop point or until none is worth making.
+            With <paramref name="HoldBack"/> it also stops while there is still enough dirt to fill the ground the pivot
+            arm is parked on. Otherwise that ground comes last, and whatever the field is short of ends up as one deep strip there.
+            </summary>
+        </member>
+        <member name="M:HaulBuilder.HaulPlanner.MoveArm(System.Collections.Generic.List{HaulBuilder.Haul})">
+            <summary>
+            Moves the pivot arm for as long as that is worth it. Each time, every haul is planned with the arm in several
+            places, and the place where the most dirt gets moved is kept.
+            </summary>
+        </member>
+        <member name="M:HaulBuilder.HaulPlanner.Park(System.Double,HaulBuilder.DirtGuide)">
+            <summary>
+            Parks the pivot arm and finds again where the machine can work. The arm then stays put until every haul
+            worth making beside it has been made. That is what keeps the moves few.
+            </summary>
+        </member>
+        <member name="M:HaulBuilder.HaulPlanner.UnderArm">
+            <summary>Yards still needed on the ground the parked arm keeps the machine off.</summary>
+        </member>
+        <member name="M:HaulBuilder.HaulPlanner.Places(HaulBuilder.DirtGuide,System.Nullable{System.Double})">
+            <summary>
+            Places to park the arm, the best first. A place is as good as the yards the arm leaves clear there,
+            and yards that were in its way at <paramref name="Before"/> count more.
+            </summary>
+        </member>
+        <member name="M:HaulBuilder.HaulPlanner.PlacesToTry(HaulBuilder.DirtGuide)">
+            <summary>The most promising places to move the arm to, well apart from each other, and clear of the machine where it stands.</summary>
+        </member>
+        <member name="M:HaulBuilder.HaulPlanner.EndStop(System.Int32)">
+            <summary>Notes the hauls made with the arm in one place.</summary>
+        </member>
+        <member name="M:HaulBuilder.HaulPlanner.Turn(System.Double,System.Double)">
+            <summary>Degrees to turn the arm, clockwise when positive: the short way round, unless the machine is standing in it.</summary>
         </member>
         <member name="M:HaulBuilder.HaulPlanner.OrdinaryYard(System.Double)">
             <summary>Diesel for one yard of a full load that is dug, carried and dumped without trouble.</summary>
@@ -907,6 +995,64 @@
         </member>
         <member name="P:HaulBuilder.Machine.Lead">
             <summary>Straight driven before the blade drops and after it lifts.</summary>
+        </member>
+        <member name="T:HaulBuilder.CenterPivot">
+            <summary>A center pivot that stays in the field while it is leveled. The arm can be parked at any angle.</summary>
+        </member>
+        <member name="M:HaulBuilder.CenterPivot.#ctor(System.Double,System.Double)">
+            <summary>Initializes a new instance of the <see cref="T:HaulBuilder.CenterPivot"/> class.</summary>
+            <param name="X">Easting of the pivot point in project metres.</param>
+            <param name="Y">Northing of the pivot point in project metres.</param>
+        </member>
+        <member name="P:HaulBuilder.CenterPivot.X">
+            <summary>Gets the easting of the pivot point.</summary>
+        </member>
+        <member name="P:HaulBuilder.CenterPivot.Y">
+            <summary>Gets the northing of the pivot point.</summary>
+        </member>
+        <member name="P:HaulBuilder.CenterPivot.ArmLengthFt">
+            <summary>Gets or sets the length of the arm. Zero makes it as long as fits in the field.</summary>
+        </member>
+        <member name="P:HaulBuilder.CenterPivot.ArmWidthFt">
+            <summary>Gets or sets the width of the arm, over its wheels.</summary>
+        </member>
+        <member name="P:HaulBuilder.CenterPivot.ClearanceFt">
+            <summary>Gets or sets the space to leave between the machine and the arm.</summary>
+        </member>
+        <member name="T:HaulBuilder.PivotStop">
+            <summary>Where the pivot arm is parked for a stretch of hauls.</summary>
+            <param name="FirstHaul">First haul driven with the arm here, from 1.</param>
+            <param name="LastHaul">Last haul driven with the arm here.</param>
+            <param name="BearingDeg">Compass direction the arm points.</param>
+            <param name="TurnDeg">How far to turn the arm to get here, clockwise when positive. Zero for the first place.</param>
+        </member>
+        <member name="M:HaulBuilder.PivotStop.#ctor(System.Int32,System.Int32,System.Double,System.Double)">
+            <summary>Where the pivot arm is parked for a stretch of hauls.</summary>
+            <param name="FirstHaul">First haul driven with the arm here, from 1.</param>
+            <param name="LastHaul">Last haul driven with the arm here.</param>
+            <param name="BearingDeg">Compass direction the arm points.</param>
+            <param name="TurnDeg">How far to turn the arm to get here, clockwise when positive. Zero for the first place.</param>
+        </member>
+        <member name="P:HaulBuilder.PivotStop.FirstHaul">
+            <summary>First haul driven with the arm here, from 1.</summary>
+        </member>
+        <member name="P:HaulBuilder.PivotStop.LastHaul">
+            <summary>Last haul driven with the arm here.</summary>
+        </member>
+        <member name="P:HaulBuilder.PivotStop.BearingDeg">
+            <summary>Compass direction the arm points.</summary>
+        </member>
+        <member name="P:HaulBuilder.PivotStop.TurnDeg">
+            <summary>How far to turn the arm to get here, clockwise when positive. Zero for the first place.</summary>
+        </member>
+        <member name="T:HaulBuilder.PivotArm">
+            <summary>The pivot in field coordinates, for the planner.</summary>
+        </member>
+        <member name="P:HaulBuilder.PivotArm.KeepAway">
+            <summary>Distance from the middle of the arm to the middle of the machine.</summary>
+        </member>
+        <member name="M:HaulBuilder.PivotArm.Room(System.Double,System.Double,System.Double)">
+            <summary>Metres of room beside the arm. Below zero the machine is too close.</summary>
         </member>
         <member name="T:HaulBuilder.RoadCentreline">
             <summary>
@@ -1046,6 +1192,9 @@
         <member name="P:HaulBuilder.RouteReport.NoRoom">
             <summary>Gets points where the machine has no room: past the field limit, at a well, or in a keep-out area. Any at all is a fault.</summary>
         </member>
+        <member name="P:HaulBuilder.RouteReport.NearPivot">
+            <summary>Gets points closer to the pivot arm than allowed, where it was parked at the time. Any at all is a fault.</summary>
+        </member>
         <member name="P:HaulBuilder.RouteReport.Unbalanced">
             <summary>Gets hauls whose cut and dump differ by more than a tenth of a yard. Any at all is a fault.</summary>
         </member>
@@ -1075,6 +1224,9 @@
         </member>
         <member name="F:HaulBuilder.RouteCheck.RADIUS_SLACK">
             <summary>A curve sampled every half metre reads a little tight. This allows for it.</summary>
+        </member>
+        <member name="F:HaulBuilder.RouteCheck.MAP_SLACK_M">
+            <summary>The planner reads the room off a map with half-metre cells.</summary>
         </member>
         <member name="M:HaulBuilder.RouteCheck.CountTight(System.Collections.Generic.IReadOnlyList{HaulBuilder.RoutePoint},System.Double)">
             <summary>Measures the turn over every four metres of route from the positions alone.</summary>

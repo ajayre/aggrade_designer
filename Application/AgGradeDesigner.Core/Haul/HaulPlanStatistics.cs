@@ -231,5 +231,37 @@ namespace AgGradeDesigner.Core.Haul
                 ? string.Format(CultureInfo.InvariantCulture, "Within {0:0.#} mm", ToleranceMm)
                 : string.Format(CultureInfo.InvariantCulture, "Within {0:0.##} in", ToleranceMm / MM_PER_INCH);
         }
+
+        /// <summary>
+        /// Formats a compass direction, such as "280° W".
+        /// </summary>
+        /// <param name="BearingDeg">Degrees clockwise from north.</param>
+        /// <returns>Degrees and the nearest of eight compass points.</returns>
+        public static string FormatBearing
+            (
+            double BearingDeg
+            )
+        {
+            string[] Points = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+            int Whole = (((int)Math.Round(BearingDeg) % 360) + 360) % 360;
+            return string.Format(CultureInfo.InvariantCulture, "{0}° {1}", Whole, Points[(int)Math.Round(Whole / 45.0) % Points.Length]);
+        }
+
+        /// <summary>
+        /// Says how to turn the pivot arm to a new place.
+        /// </summary>
+        /// <param name="Stop">The new place.</param>
+        /// <returns>Text such as "Turn the arm 140° counterclockwise".</returns>
+        public static string FormatPivotTurn
+            (
+            HaulPivotStopDto Stop
+            )
+        {
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                "Turn the arm {0:0}° {1}",
+                Math.Abs(Stop.TurnDeg),
+                Stop.TurnDeg >= 0.0 ? "clockwise" : "counterclockwise");
+        }
     }
 }

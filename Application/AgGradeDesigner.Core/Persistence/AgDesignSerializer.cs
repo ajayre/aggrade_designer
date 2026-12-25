@@ -407,6 +407,12 @@ namespace AgGradeDesigner.Core.Persistence
                 new XAttribute("turningCircleFt", Settings.TurningCircleFt.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("landplaneLengthFt", Settings.LandplaneLengthFt.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("landplaneWidthFt", Settings.LandplaneWidthFt.ToString("G17", CultureInfo.InvariantCulture)),
+                new XAttribute("pivot", Settings.Pivot ? "true" : "false"),
+                new XAttribute("pivotLatitudeDeg", Settings.PivotLatitudeDeg.ToString("G17", CultureInfo.InvariantCulture)),
+                new XAttribute("pivotLongitudeDeg", Settings.PivotLongitudeDeg.ToString("G17", CultureInfo.InvariantCulture)),
+                new XAttribute("pivotArmLengthFt", Settings.PivotArmLengthFt.ToString("G17", CultureInfo.InvariantCulture)),
+                new XAttribute("pivotWheelbaseFt", Settings.PivotWheelbaseFt.ToString("G17", CultureInfo.InvariantCulture)),
+                new XAttribute("pivotClearanceFt", Settings.PivotClearanceFt.ToString("G17", CultureInfo.InvariantCulture)),
                 NullableAttr("maxFuelGalPerHour", Settings.MaxFuelGalPerHour),
                 NullableAttr("pricePerGallon", Settings.PricePerGallon));
         }
@@ -529,6 +535,13 @@ namespace AgGradeDesigner.Core.Persistence
             Settings.TurningCircleFt = ParseAttrDouble(El, "turningCircleFt", Defaults.TurningCircleFt);
             Settings.LandplaneLengthFt = ParseAttrDouble(El, "landplaneLengthFt", Defaults.LandplaneLengthFt);
             Settings.LandplaneWidthFt = ParseAttrDouble(El, "landplaneWidthFt", Defaults.LandplaneWidthFt);
+            Settings.PivotLatitudeDeg = ParseAttrDouble(El, "pivotLatitudeDeg", Defaults.PivotLatitudeDeg);
+            Settings.PivotLongitudeDeg = ParseAttrDouble(El, "pivotLongitudeDeg", Defaults.PivotLongitudeDeg);
+            // intent: an older project can have the pivot switched on without a place for it
+            Settings.Pivot = ParseBoolAttr(El, "pivot", Defaults.Pivot) && Settings.IsPivotPlaced;
+            Settings.PivotArmLengthFt = ParseAttrDouble(El, "pivotArmLengthFt", Defaults.PivotArmLengthFt);
+            Settings.PivotWheelbaseFt = ParseAttrDouble(El, "pivotWheelbaseFt", Defaults.PivotWheelbaseFt);
+            Settings.PivotClearanceFt = ParseAttrDouble(El, "pivotClearanceFt", Defaults.PivotClearanceFt);
             Settings.MaxFuelGalPerHour = ParseAttrNullableDouble(El, "maxFuelGalPerHour", Defaults.MaxFuelGalPerHour);
             Settings.PricePerGallon = ParseAttrNullableDouble(El, "pricePerGallon", Defaults.PricePerGallon);
         }

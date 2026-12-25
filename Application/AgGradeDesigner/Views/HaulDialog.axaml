@@ -16,7 +16,8 @@
             <Grid ColumnDefinitions="*,200" ColumnSpacing="12" Margin="0,2" ToolTip.Tip="{Binding Description}">
                 <TextBlock Text="{Binding Caption}" VerticalAlignment="Center" TextWrapping="Wrap"
                            Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                <TextBox Grid.Column="1" Text="{Binding Text}" AcceptsReturn="False"/>
+                <TextBox Grid.Column="1" Text="{Binding Text}" AcceptsReturn="False" IsVisible="{Binding !IsSwitch}"/>
+                <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsOn}" IsVisible="{Binding IsSwitch}"/>
             </Grid>
         </DataTemplate>
     </Window.Resources>

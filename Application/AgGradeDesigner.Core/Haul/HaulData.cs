@@ -153,6 +153,9 @@ namespace AgGradeDesigner.Core.Haul
 
         /// <summary>How close the finished field comes to the design.</summary>
         public HaulFinishDto? Finish { get; set; }
+
+        /// <summary>Center pivot and where to park its arm, or null when the plan has none.</summary>
+        public HaulPivotDto? Pivot { get; set; }
     }
 
     /// <summary>

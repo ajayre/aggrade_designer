@@ -184,6 +184,12 @@ namespace AgGradeDesigner.ViewModels
             {
                 if (!Row.Edited)
                     continue;
+                if (Row.IsSwitch)
+                {
+                    _SessionHaulSettings.Pivot = Row.IsOn;
+                    continue;
+                }
+
                 if (!double.TryParse(Row.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double Shown) || !double.IsFinite(Shown))
                     return Row.Label + " needs a number.";
 
@@ -208,7 +214,8 @@ namespace AgGradeDesigner.ViewModels
                 Entry.Label,
                 DisplayUnit(Entry.Units),
                 Entry.Description,
-                Read(Entry.Name).ToString("0.#####", CultureInfo.InvariantCulture));
+                Entry.Name == "Pivot" ? string.Empty : Read(Entry.Name).ToString("0.########", CultureInfo.InvariantCulture),
+                Entry.Name == "Pivot" ? _SessionHaulSettings.Pivot : null);
             _Rows.Add(Entry.Name, Row);
             return Row;
         }
@@ -259,6 +266,11 @@ namespace AgGradeDesigner.ViewModels
                 "UnloadedTravelSpeedMph" => ShownSpeed(Settings.ReturnSpeedMph),
                 "TurnSpeedMph" => ShownSpeed(Settings.TurnSpeedMph),
                 "FieldEfficiency" => Settings.FieldEfficiency,
+                "PivotLatitudeDeg" => Settings.PivotLatitudeDeg,
+                "PivotLongitudeDeg" => Settings.PivotLongitudeDeg,
+                "PivotArmLengthFt" => HaulDisplayUnits.LengthToDisplay(Settings.PivotArmLengthFt, Units),
+                "PivotWheelbaseFt" => HaulDisplayUnits.LengthToDisplay(Settings.PivotWheelbaseFt, Units),
+                "PivotClearanceFt" => HaulDisplayUnits.LengthToDisplay(Settings.PivotClearanceFt, Units),
                 _ => throw new InvalidOperationException("Unknown haul setting: " + Name)
             };
         }
@@ -313,6 +325,21 @@ namespace AgGradeDesigner.ViewModels
                     break;
                 case "FieldEfficiency":
                     Settings.FieldEfficiency = Shown;
+                    break;
+                case "PivotLatitudeDeg":
+                    Settings.PivotLatitudeDeg = Shown;
+                    break;
+                case "PivotLongitudeDeg":
+                    Settings.PivotLongitudeDeg = Shown;
+                    break;
+                case "PivotArmLengthFt":
+                    Settings.PivotArmLengthFt = HaulDisplayUnits.LengthFtFromDisplay(Shown, Units);
+                    break;
+                case "PivotWheelbaseFt":
+                    Settings.PivotWheelbaseFt = HaulDisplayUnits.LengthFtFromDisplay(Shown, Units);
+                    break;
+                case "PivotClearanceFt":
+                    Settings.PivotClearanceFt = HaulDisplayUnits.LengthFtFromDisplay(Shown, Units);
                     break;
             }
         }

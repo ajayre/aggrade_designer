@@ -46,6 +46,27 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>Width of the landplane in feet. Zero leaves the landplane out.</summary>
         public double LandplaneWidthFt { get; set; } = 10.0;
 
+        /// <summary>Whether to work around a center pivot.</summary>
+        public bool Pivot { get; set; }
+
+        /// <summary>Latitude of the pivot point in degrees. Zero with a zero longitude means it has not been placed.</summary>
+        public double PivotLatitudeDeg { get; set; }
+
+        /// <summary>Longitude of the pivot point in degrees.</summary>
+        public double PivotLongitudeDeg { get; set; }
+
+        /// <summary>Length of the pivot arm in feet. Zero makes it as long as fits in the field.</summary>
+        public double PivotArmLengthFt { get; set; }
+
+        /// <summary>Width of the pivot arm over its wheels, in feet.</summary>
+        public double PivotWheelbaseFt { get; set; } = 14.0;
+
+        /// <summary>Space to leave between the machine and the pivot arm, in feet.</summary>
+        public double PivotClearanceFt { get; set; } = 25.0;
+
+        /// <summary>Whether the pivot point has been placed.</summary>
+        internal bool IsPivotPlaced => PivotLatitudeDeg != 0.0 || PivotLongitudeDeg != 0.0;
+
         /// <summary>Share of the working day spent driving, 0 to 1.</summary>
         public double FieldEfficiency { get; set; } = EngineDefaults.FieldEfficiency;
 
@@ -106,6 +127,12 @@ namespace AgGradeDesigner.Core.Haul
             TurnSpeedMph = Source.TurnSpeedMph;
             GradeSpeedMph = Source.GradeSpeedMph;
             PricePerGallon = Source.PricePerGallon;
+            Pivot = Source.Pivot;
+            PivotLatitudeDeg = Source.PivotLatitudeDeg;
+            PivotLongitudeDeg = Source.PivotLongitudeDeg;
+            PivotArmLengthFt = Source.PivotArmLengthFt;
+            PivotWheelbaseFt = Source.PivotWheelbaseFt;
+            PivotClearanceFt = Source.PivotClearanceFt;
             CopyEquipmentFrom(Source);
         }
 
@@ -184,6 +211,12 @@ namespace AgGradeDesigner.Core.Haul
                 return "Smallest load must be between 0 and 100% of a full bowl.";
             if (!(LeaveFieldFt >= 0.0))
                 return "The distance outside the field must be zero or more.";
+            if (Pivot && !IsPivotPlaced)
+                return "Place the pivot first. Right-click it on the map and choose Set pivot here, or type its latitude and longitude.";
+            if (Pivot && !(Math.Abs(PivotLatitudeDeg) <= 90.0 && Math.Abs(PivotLongitudeDeg) <= 180.0))
+                return "The pivot needs a latitude from -90 to 90 and a longitude from -180 to 180.";
+            if (Pivot && !(PivotArmLengthFt >= 0.0 && PivotWheelbaseFt >= 0.0 && PivotClearanceFt >= 0.0))
+                return "The pivot arm sizes must be zero or more.";
 
             return null;
         }

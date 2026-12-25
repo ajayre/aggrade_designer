@@ -26,7 +26,10 @@ namespace AgGradeDesigner.Core.Export
         /// <summary>Progress percent reported when haul routes and paths are written.</summary>
         public const int PROGRESS_HAUL_PERCENT = 80;
 
-        /// <summary>Progress percent reported when flow arrows are written.</summary>
+        /// <summary>Key of the only <c>PivotConfig</c> row.</summary>
+        public const int PIVOT_CONFIG_ROW_ID = 1;
+
+        /// <summary>Progress percent reported when flow arrows and pivot tables are written.</summary>
         public const int PROGRESS_OVERLAYS_PERCENT = 92;
 
         /// <summary>Progress percent reported when the export file is fully written.</summary>

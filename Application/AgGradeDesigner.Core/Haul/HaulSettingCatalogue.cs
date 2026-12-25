@@ -24,6 +24,7 @@ namespace AgGradeDesigner.Core.Haul
     {
         private const string PLAN = "Plan";
         private const string SPEEDS = "Speeds";
+        private const string PIVOT = "Pivot";
         private const string ELSEWHERE = "";
 
         /// <summary>All settings, in dialog order.</summary>
@@ -48,6 +49,17 @@ namespace AgGradeDesigner.Core.Haul
             new HaulSettingEntry("TurnSpeedMph", SPEEDS, "Turning", "mph", "Speed in turns."),
             new HaulSettingEntry("FieldEfficiency", SPEEDS, "Field efficiency", "0 to 1",
                 "Share of the working day spent driving. It stretches the times shown. It does not change the diesel."),
+            new HaulSettingEntry("Pivot", PIVOT, "Work around a pivot", string.Empty,
+                "Plans the hauls around a center pivot, and says when to move its arm. The arm stays put until all the work clear of it is done, so it moves as few times as possible."),
+            new HaulSettingEntry("PivotLatitudeDeg", PIVOT, "Pivot latitude", "°",
+                "Where the pivot point is. It is easier to right-click it on the map and choose Set pivot here."),
+            new HaulSettingEntry("PivotLongitudeDeg", PIVOT, "Pivot longitude", "°",
+                "Where the pivot point is. It is easier to right-click it on the map and choose Set pivot here."),
+            new HaulSettingEntry("PivotArmLengthFt", PIVOT, "Arm length", "ft",
+                "Length of the pivot arm. Zero makes it as long as fits in the field."),
+            new HaulSettingEntry("PivotWheelbaseFt", PIVOT, "Arm width", "ft", "Width of the pivot arm over its wheels."),
+            new HaulSettingEntry("PivotClearanceFt", PIVOT, "Keep clear of the arm by", "ft",
+                "Space to leave between the machine and the arm. A smaller number wastes less driving."),
             new HaulSettingEntry("ScraperCapacityLcy", ELSEWHERE, "Scraper capacity", "LCY", "Loose yards in a full bowl."),
             new HaulSettingEntry("BladeWidthMm", ELSEWHERE, "Blade width", "mm", "Width of one cut."),
             new HaulSettingEntry("MaxDepthMm", ELSEWHERE, "Max depth per pass", "mm", "Deepest cut or fill in one pass."),

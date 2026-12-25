@@ -136,6 +136,7 @@ namespace AgGradeDesigner.Core.Export
                         ReportProgress(Progress, AgControlConstants.PROGRESS_HAUL_PERCENT);
 
                         WriteFlowArrows(Connection, Transaction, Grid, Project);
+                        WritePivot(Connection, Transaction, Project.HaulData);
                         ReportProgress(Progress, AgControlConstants.PROGRESS_OVERLAYS_PERCENT);
                     }
 
@@ -719,6 +720,54 @@ namespace AgGradeDesigner.Core.Export
             {
                 Command.Transaction = Transaction;
                 Command.CommandText = Sql;
+                Command.ExecuteNonQuery();
+            }
+        }
+
+        /// <summary>
+        /// Writes the pivot, where to park its arm, and the arm's direction during each haul (EXPORT-SPEC §6.2).
+        /// </summary>
+        /// <param name="Connection">Open SQLite connection.</param>
+        /// <param name="Transaction">Active write transaction.</param>
+        /// <param name="Haul">Haul plan. Nothing is written when it has no pivot.</param>
+        static private void WritePivot
+            (
+            SqliteConnection Connection,
+            SqliteTransaction Transaction,
+            HaulData Haul
+            )
+        {
+            if (Haul.Payload.Pivot is not HaulPivotDto Pivot)
+                return;
+
+            Insert(
+                "INSERT INTO PivotConfig (PivotConfigID, CenterLatitude, CenterLongitude, RadiusM) VALUES ($A, $B, $C, $D);",
+                AgControlConstants.PIVOT_CONFIG_ROW_ID,
+                Pivot.Latitude,
+                Pivot.Longitude,
+                Pivot.ArmM);
+            for (int Index = 0; Index < Pivot.Stops.Count; Index++)
+            {
+                HaulPivotStopDto Stop = Pivot.Stops[Index];
+                // The table holds how far the arm turns, not which way.
+                Insert(
+                    "INSERT INTO PivotMoves (MoveIndex, FirstRoute, LastRoute, BearingDeg, MoveDeg) VALUES ($A, $B, $C, $D, $E);",
+                    Index + 1,
+                    Stop.FirstHaul,
+                    Stop.LastHaul,
+                    Stop.BearingDeg,
+                    Math.Abs(Stop.TurnDeg));
+                for (int HaulPath = Stop.FirstHaul; HaulPath <= Stop.LastHaul; HaulPath++)
+                    Insert("INSERT INTO PivotPassBearings (HaulPath, BearingDeg) VALUES ($A, $B);", HaulPath, Stop.BearingDeg);
+            }
+
+            void Insert(string Sql, params object[] Values)
+            {
+                using SqliteCommand Command = Connection.CreateCommand();
+                Command.Transaction = Transaction;
+                Command.CommandText = Sql;
+                for (int Index = 0; Index < Values.Length; Index++)
+                    Command.Parameters.AddWithValue("$" + (char)('A' + Index), Values[Index]);
                 Command.ExecuteNonQuery();
             }
         }
