@@ -112,7 +112,11 @@ namespace AgGradeDesigner.Core.Haul
                 // A road that leaves the field and comes back is two centrelines. Each ends on the boundary.
                 List<List<FeatureVertex>> Pieces = RoadFieldClip.Clip(Road.Vertices, Boundary);
                 for (int PieceIndex = 0; PieceIndex < Pieces.Count; PieceIndex++)
-                    Options.Roads.Add(ToRoadCentreline(Road, Pieces[PieceIndex]));
+                {
+                    HaulBuilder.RoadCentreline Piece = ToRoadCentreline(Road, Pieces[PieceIndex]);
+                    Piece.Name = Pieces.Count == 1 ? Road.Name : $"{Road.Name} part {PieceIndex + 1}";
+                    Options.Roads.Add(Piece);
+                }
             }
 
             for (int Index = 0; Index < Features.Wells.Count; Index++)

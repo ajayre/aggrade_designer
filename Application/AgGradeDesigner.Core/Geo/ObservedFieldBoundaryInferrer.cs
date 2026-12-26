@@ -22,6 +22,12 @@ namespace AgGradeDesigner.Core.Geo
         /// <summary>Eight-connected neighbour count used by morphology helpers.</summary>
         private const int EIGHT_CONNECTED_NEIGHBOUR_COUNT = 8;
 
+        /// <summary>The outline is traced only when the largest piece of ground holds at least this share of the observed cells.</summary>
+        private const double MIN_TRACED_SHARE = 0.95;
+
+        /// <summary>Eighths of a turn, counterclockwise, from straight on to the first neighbour looked at: back and to the right.</summary>
+        private const int RIGHT_BACK_TURN = 5;
+
         /// <summary>
         /// Attempts to infer an ordered lat/lon boundary ring from survey and optional design-grid samples.
         /// </summary>
@@ -110,6 +116,17 @@ namespace AgGradeDesigner.Core.Geo
             for (int Index = 0; Index < Main.Length; Index++)
                 Main[Index] = Main[Index] || Observed[Index];
 
+            // Going along the edge cell by cell keeps a notch in the field in order. Sorting by angle does not.
+            List<(int X, int Y)>? Outline = TraceOutline(Filled, Observed, GridWidth, GridHeight);
+            if (Outline != null)
+            {
+                List<(double Lat, double Lon)> Ring = new List<(double Lat, double Lon)>(Outline.Count);
+                foreach ((int CellX, int CellY) in Outline)
+                    Ring.Add(CellCentreLatLon(CellX, CellY, MinE, MinN, ZoneRef.Zone, ZoneRef.IsNorthernHemisphere));
+
+                return Ring;
+            }
+
             bool[,] Valid = ToMatrix(Main, GridWidth, GridHeight);
             bool[,] ExteriorInvalid = MarkExteriorInvalid(Valid, GridWidth, GridHeight);
             List<(double Lat, double Lon)> EdgePoints = CollectExteriorEdgeLatLonPoints(
@@ -126,6 +143,112 @@ namespace AgGradeDesigner.Core.Geo
                 return null;
 
             return BoundaryMask.OrderBoundaryLatLon(EdgePoints);
+        }
+
+        /// <summary>
+        /// Goes round the outside of the observed ground cell by cell, counterclockwise.
+        /// </summary>
+        /// <param name="Filled">Observed cells with small gaps closed and holes filled.</param>
+        /// <param name="Observed">Cells that hold a sample.</param>
+        /// <param name="GridWidth">Grid width in cells.</param>
+        /// <param name="GridHeight">Grid height in cells.</param>
+        /// <returns>Edge cells in order, or null when the samples are too far apart to form one piece of ground.</returns>
+        private static List<(int X, int Y)>? TraceOutline
+            (
+            bool[] Filled,
+            bool[] Observed,
+            int GridWidth,
+            int GridHeight
+            )
+        {
+            bool[] Ground = LargestComponent(Filled, GridWidth, GridHeight);
+            int ObservedCount = 0;
+            int CoveredCount = 0;
+            int Start = -1;
+            for (int Index = 0; Index < Ground.Length; Index++)
+            {
+                if (Observed[Index])
+                {
+                    ObservedCount++;
+                    if (Ground[Index])
+                        CoveredCount++;
+                }
+
+                if (Ground[Index] && (Start < 0))
+                    Start = Index;
+            }
+
+            if ((Start < 0) || (CoveredCount < ObservedCount * MIN_TRACED_SHARE))
+                return null;
+
+            bool IsGround
+                (
+                int X,
+                int Y
+                )
+            {
+                return (X >= 0) && (Y >= 0) && (X < GridWidth) && (Y < GridHeight) && Ground[(Y * GridWidth) + X];
+            }
+
+            // Neighbours counterclockwise from east. The first cell is the lowest and then the westmost, so nothing is below it.
+            int[] DeltaX = { 1, 1, 0, -1, -1, -1, 0, 1 };
+            int[] DeltaY = { 0, 1, 1, 1, 0, -1, -1, -1 };
+            List<(int X, int Y)> Outline = new List<(int X, int Y)>();
+            (int X, int Y) First = (Start % GridWidth, Start / GridWidth);
+            (int X, int Y) Here = First;
+            int Heading = 0;
+            int FirstHeading = -1;
+            int MostSteps = Ground.Length * EIGHT_CONNECTED_NEIGHBOUR_COUNT;
+            for (int Step = 0; Step < MostSteps; Step++)
+            {
+                // Keep the outside on the right: look furthest right first, then round to the left.
+                int Next = -1;
+                for (int Turn = 0; (Turn < EIGHT_CONNECTED_NEIGHBOUR_COUNT) && (Next < 0); Turn++)
+                {
+                    int Direction = (Heading + RIGHT_BACK_TURN + Turn) % EIGHT_CONNECTED_NEIGHBOUR_COUNT;
+                    if (IsGround(Here.X + DeltaX[Direction], Here.Y + DeltaY[Direction]))
+                        Next = Direction;
+                }
+
+                // One cell on its own has no outline. Setting off from the first cell the same way again closes the ring.
+                if ((Next < 0) || ((Here == First) && (Next == FirstHeading)))
+                    break;
+
+                if (FirstHeading < 0)
+                    FirstHeading = Next;
+
+                Outline.Add(Here);
+                Here = (Here.X + DeltaX[Next], Here.Y + DeltaY[Next]);
+                Heading = Next;
+            }
+
+            return Outline.Count >= GeoConstants.MIN_POLYGON_VERTICES ? Outline : null;
+        }
+
+        /// <summary>
+        /// Gives the middle of one grid cell as latitude and longitude.
+        /// </summary>
+        /// <param name="CellX">Cell column.</param>
+        /// <param name="CellY">Cell row.</param>
+        /// <param name="MinE">Grid west edge in UTM metres.</param>
+        /// <param name="MinN">Grid south edge in UTM metres.</param>
+        /// <param name="Zone">UTM zone.</param>
+        /// <param name="IsNorthern">True in the northern hemisphere.</param>
+        /// <returns>Latitude and longitude in decimal degrees.</returns>
+        private static (double Lat, double Lon) CellCentreLatLon
+            (
+            int CellX,
+            int CellY,
+            double MinE,
+            double MinN,
+            int Zone,
+            bool IsNorthern
+            )
+        {
+            double Easting = MinE + ((CellX + FieldConstants.BIN_CENTER_OFFSET) * FieldConstants.BIN_SIZE_M);
+            double Northing = MinN + ((CellY + FieldConstants.BIN_CENTER_OFFSET) * FieldConstants.BIN_SIZE_M);
+            UTM.ToLatLon(Zone, IsNorthern, Easting, Northing, out double Lat, out double Lon);
+            return (Lat, Lon);
         }
 
         /// <summary>
@@ -220,10 +343,7 @@ namespace AgGradeDesigner.Core.Geo
                         continue;
                     }
 
-                    double Easting = MinE + ((CellX + FieldConstants.BIN_CENTER_OFFSET) * FieldConstants.BIN_SIZE_M);
-                    double Northing = MinN + ((CellY + FieldConstants.BIN_CENTER_OFFSET) * FieldConstants.BIN_SIZE_M);
-                    UTM.ToLatLon(Zone, IsNorthern, Easting, Northing, out double Lat, out double Lon);
-                    EdgePoints.Add((Lat, Lon));
+                    EdgePoints.Add(CellCentreLatLon(CellX, CellY, MinE, MinN, Zone, IsNorthern));
                 }
             }
 

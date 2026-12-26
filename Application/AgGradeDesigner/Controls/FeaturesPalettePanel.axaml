@@ -184,8 +184,13 @@
                             Classes="dialog-button primary"
                             Command="{Binding SaveCommand}"
                             IsVisible="{Binding ShowRoadSave}"/>
+                    <CheckBox IsChecked="{Binding ShowRoadReach}" IsVisible="{Binding ShowRoadSave}">
+                        <TextBlock Classes="feature-label" Text="Show where the machine can reach"/>
+                    </CheckBox>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,8" IsVisible="{Binding ShowRoadSave}">
+                    <TextBlock Classes="feature-label" Text="Name"/>
+                    <TextBox Classes="feature-size feature-name" Text="{Binding RoadNameText}" Margin="0,0,10,0"/>
                     <TextBlock Classes="feature-label" Text="Road bed width"/>
                     <TextBox Classes="feature-size" Text="{Binding RoadBedWidthText}"/>
                     <TextBlock Classes="feature-label" Text="{Binding LengthUnit}" Margin="0,0,10,0"/>
@@ -208,6 +213,7 @@
                                         Classes.alt="{Binding IsAlternate}"
                                         Classes.editing="{Binding IsLiveEdit}">
                                     <StackPanel Spacing="4" VerticalAlignment="Center">
+                                        <TextBlock Classes="feature-label" FontWeight="SemiBold" Text="{Binding NameText}"/>
                                         <StackPanel Orientation="Horizontal" Spacing="16">
                                             <TextBlock Classes="feature-label" Text="{Binding StartText}"/>
                                             <TextBlock Classes="feature-label" Text="{Binding EndText}"/>

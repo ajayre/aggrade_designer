@@ -1,4 +1,5 @@
 using AgGradeDesigner.Core.Features;
+using AgGradeDesigner.Core.Geo;
 
 namespace AgGradeDesigner.Core.Tests.Features
 {
@@ -125,6 +126,101 @@ namespace AgGradeDesigner.Core.Tests.Features
             Assert.Equal(3, Features.Roads[0].Vertices.Count);
             Assert.Equal(BED_M * 2.0, Features.Roads[0].BedWidthM);
             Assert.Empty(Session.EdgeRoadClicks);
+        }
+
+        /// <summary>
+        /// A field with a corner left out for buildings gets a road that goes round the inside of the notch.
+        /// The edge is found from the survey points, as it is for a field with no surveyed edge.
+        /// </summary>
+        [Fact]
+        public void Follow_GoesRoundANotchInTheField
+            (
+            )
+        {
+            const double EAST_M = 703000.0;
+            const double NORTH_M = 4035000.0;
+            (double X, double Y)[] Shape = new[]
+            {
+                (0.0, 0.0), (400.0, 0.0), (400.0, 393.0), (86.0, 393.0), (67.0, 370.0), (58.0, 354.0), (58.0, 325.0), (49.0, 316.0), (2.0, 316.0)
+            };
+            List<(double Lat, double Lon)> Samples = new List<(double Lat, double Lon)>();
+            List<HaulBuilder.AgdPoint> Points = new List<HaulBuilder.AgdPoint>();
+            for (double Y = 0.3; Y < 393.0; Y += FieldConstants.BIN_SIZE_M)
+            {
+                for (double X = 0.3; X < 400.0; X += FieldConstants.BIN_SIZE_M)
+                {
+                    if (!BoundaryMask.IsInsideBoundary(X, Y, Shape))
+                        continue;
+
+                    UTM.ToLatLon(15, true, EAST_M + X, NORTH_M + Y, out double Latitude, out double Longitude);
+                    Samples.Add((Latitude, Longitude));
+                    Points.Add(new HaulBuilder.AgdPoint(Latitude, Longitude, 30.0, 30.0, false, EAST_M + X, NORTH_M + Y));
+                }
+            }
+
+            List<(double Lat, double Lon)>? Edge = ObservedFieldBoundaryInferrer.TryInferFromPoints(Samples);
+            Assert.NotNull(Edge);
+            HaulBuilder.RoadChecker Room = new HaulBuilder.RoadChecker(
+                new HaulBuilder.HaulBuilderOptions(),
+                new HaulBuilder.AgdField(Points, new List<HaulBuilder.AgdPoint>(), 15, true, 36.0, -90.0, 0));
+            double CannotBuild
+                (
+                IReadOnlyList<(double X, double Y)> Line
+                )
+            {
+                return Room.Check(new HaulBuilder.RoadCentreline(Line) { MinLanes = 1 }).Where(Part => !Part.CanBuild).Sum(Part => Part.ToM - Part.FromM);
+            }
+
+            EdgeRoadPlanner Planner = new EdgeRoadPlanner(BoundaryMask.BuildUtmRing(Edge!), INSET_M, CannotBuild);
+            List<(double X, double Y)> Road = Planner.Follow(new[]
+            {
+                (EAST_M + 5.0, NORTH_M + 150.0), (EAST_M + 30.0, NORTH_M + 313.0), (EAST_M + 220.0, NORTH_M + 390.0)
+            });
+
+            Assert.Equal(0.0, CannotBuild(Road));
+            for (int Index = 1; Index < Road.Count - 1; Index++)
+            {
+                double Into = Math.Atan2(Road[Index].Y - Road[Index - 1].Y, Road[Index].X - Road[Index - 1].X);
+                double Out = Math.Atan2(Road[Index + 1].Y - Road[Index].Y, Road[Index + 1].X - Road[Index].X);
+                Assert.True(Math.Cos(Out - Into) > 0.5, $"The road doubles back at point {Index}.");
+            }
+
+            // It stays inside the field and keeps near the corner of the notch.
+            Assert.All(Road, Point => Assert.True(BoundaryMask.IsInsideBoundary(Point.X - EAST_M, Point.Y - NORTH_M, Shape)));
+            Assert.Contains(Road, Point => Distance(Point, (EAST_M + 58.0, NORTH_M + 316.0)) < 12.0);
+        }
+
+        /// <summary>
+        /// A road is numbered until it is named. The name can be changed later, and clearing the box keeps the last one.
+        /// </summary>
+        [Fact]
+        public void Session_NamesRoads
+            (
+            )
+        {
+            FeatureVertex[] Line = new[] { new FeatureVertex(40.1, -93.4), new FeatureVertex(40.2, -93.5) };
+            FieldFeatureSet Features = new FieldFeatureSet();
+            Features.AddRoad(Line, BED_M, HEIGHT_M, SLOPE);
+            Assert.Equal("Road 1", Features.Roads[0].Name);
+
+            // Projects saved before roads had names carry the id only.
+            Assert.Equal("Road 8", new RoadFeature("road_8", Line, BED_M, HEIGHT_M, SLOPE).Name);
+
+            FeatureEditSession Session = new FeatureEditSession();
+            Session.BeginAddRoad(BED_M, HEIGHT_M, SLOPE, RoadFeature.DefaultName(Features.NextRoadNumber));
+            Assert.Equal("Road 2", Session.RoadName);
+            Session.SetRoadName(" South ");
+            Session.AppendRoadVertex(40.1, -93.4);
+            Session.AppendRoadVertex(40.2, -93.5);
+            Assert.True(Session.TryCommit(Features));
+            Assert.Equal("South", Features.Roads[1].Name);
+
+            Session.BeginEditRoad(Features.Roads[1]);
+            Session.SetRoadName("South berm");
+            Session.SetRoadName("");
+            Assert.Equal("South", Features.Roads[1].Name);
+            Assert.True(Session.TryCommit(Features));
+            Assert.Equal("South berm", Features.Roads[1].Name);
         }
 
         private static EdgeRoadPlanner Planner

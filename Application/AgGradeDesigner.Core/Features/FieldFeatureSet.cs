@@ -97,16 +97,18 @@ namespace AgGradeDesigner.Core.Features
         /// <param name="BedWidthM">Full road bed width in metres.</param>
         /// <param name="HeightM">Embankment height in metres.</param>
         /// <param name="SideSlope">Horizontal run per one vertical.</param>
+        /// <param name="Name">Name typed by the user. Blank gives the road a numbered name.</param>
         /// <returns>The stored road.</returns>
         public RoadFeature AddRoad
             (
             IReadOnlyList<FeatureVertex> Vertices,
             double BedWidthM,
             double HeightM,
-            double SideSlope
+            double SideSlope,
+            string Name = ""
             )
         {
-            RoadFeature Road = new RoadFeature($"road_{_NextRoadNumber}", Vertices, BedWidthM, HeightM, SideSlope);
+            RoadFeature Road = new RoadFeature($"road_{_NextRoadNumber}", Vertices, BedWidthM, HeightM, SideSlope, Name);
             _NextRoadNumber++;
             _Roads.Add(Road);
             return Road;

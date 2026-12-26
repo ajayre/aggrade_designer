@@ -360,7 +360,8 @@ namespace AgGradeDesigner.Core.Tests.Persistence
                     },
                     REFERENCE_ROAD_BED_WIDTH_M,
                     REFERENCE_ROAD_HEIGHT_M,
-                    REFERENCE_ROAD_SIDE_SLOPE);
+                    REFERENCE_ROAD_SIDE_SLOPE,
+                    "South levee & lane");
                 Project.Features.AddReferencePoint(
                     REFERENCE_LATITUDE + FEATURE_COORDINATE_OFFSET + FEATURE_COORDINATE_OFFSET,
                     REFERENCE_LONGITUDE - FEATURE_COORDINATE_OFFSET,
@@ -370,7 +371,7 @@ namespace AgGradeDesigner.Core.Tests.Persistence
                 ProjectDocument Loaded = AgDesignSerializer.Load(Path);
 
                 Assert.Single(Loaded.Features.Wells);
-                Assert.Single(Loaded.Features.Roads);
+                Assert.Equal("South levee & lane", Assert.Single(Loaded.Features.Roads).Name);
                 ReferencePointFeature Point = Assert.Single(Loaded.Features.ReferencePoints);
                 Assert.Equal("reference_1", Point.Id);
                 Assert.Equal("North gate", Point.Name);

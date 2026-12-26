@@ -15,6 +15,45 @@ namespace AgGradeDesigner.Core.Features
     public readonly record struct RoadBuildStretch(FeatureVertex From, FeatureVertex To, bool CanBuild);
 
     /// <summary>
+    /// Whether the middle of a road can go in a place.
+    /// </summary>
+    public enum RoadReachKind : byte
+    {
+        /// <summary>Outside the field.</summary>
+        OutsideField = 0,
+
+        /// <summary>The machine can build a road there in any direction.</summary>
+        AnyDirection = 1,
+
+        /// <summary>The machine can build a road there in some directions only, such as alongside the field edge.</summary>
+        SomeDirections = 2,
+
+        /// <summary>The machine cannot build a road there in any direction.</summary>
+        Nowhere = 3
+    }
+
+    /// <summary>
+    /// Map of where the middle of a road can go. The first row of cells is the south one, and each runs west to east.
+    /// </summary>
+    /// <param name="Lanes">Blade widths across the road the map is for.</param>
+    /// <param name="Width">Cells across.</param>
+    /// <param name="Height">Cells up.</param>
+    /// <param name="Cells">One entry per cell.</param>
+    /// <param name="NorthWest">North-west corner of the map.</param>
+    /// <param name="NorthEast">North-east corner of the map.</param>
+    /// <param name="SouthWest">South-west corner of the map.</param>
+    public sealed record RoadReachArea
+        (
+        int Lanes,
+        int Width,
+        int Height,
+        RoadReachKind[] Cells,
+        FeatureVertex NorthWest,
+        FeatureVertex NorthEast,
+        FeatureVertex SouthWest
+        );
+
+    /// <summary>
     /// What the check depends on. A new check is needed when any of it changes.
     /// </summary>
     public sealed record RoadBuildCheckKey
@@ -35,6 +74,9 @@ namespace AgGradeDesigner.Core.Features
     /// </summary>
     public sealed class RoadBuildCheck
     {
+        /// <summary>Size of a cell of the reach map in metres. Smaller cells take longer to work out.</summary>
+        private const double REACH_CELL_M = 1.0;
+
         /// <summary>Haul engine's checker for this field and machine.</summary>
         private readonly HaulBuilder.RoadChecker _Checker;
 
@@ -151,6 +193,60 @@ namespace AgGradeDesigner.Core.Features
             }
 
             return Stretches;
+        }
+
+        /// <summary>
+        /// Gives the blade widths across a road. Roads with the same number share a reach map.
+        /// </summary>
+        /// <param name="BedWidthM">Full road bed width in metres.</param>
+        /// <param name="HeightM">Embankment height in metres.</param>
+        /// <param name="SideSlope">Horizontal run per one vertical.</param>
+        /// <returns>Blade widths.</returns>
+        public int LanesAcross
+            (
+            double BedWidthM,
+            double HeightM,
+            double SideSlope
+            )
+        {
+            return _Checker.LanesAcross(HaulOptionsBuilder.ToRoadCentreline(new[] { (0.0, 0.0), (1.0, 0.0) }, BedWidthM, HeightM, SideSlope));
+        }
+
+        /// <summary>
+        /// Maps where the middle of a road can go. It takes about a second on a large field, so it belongs on a background thread.
+        /// </summary>
+        /// <param name="Lanes">Blade widths across the road.</param>
+        /// <returns>The map.</returns>
+        public RoadReachArea Reach
+            (
+            int Lanes
+            )
+        {
+            HaulBuilder.RoadReachMap Map = _Checker.Reach(Lanes, REACH_CELL_M);
+            FeatureVertex Corner
+                (
+                int Column,
+                int Row
+                )
+            {
+                UTM.ToLatLon(
+                    _Zone,
+                    _IsNorthern,
+                    Map.WestM + (Column * Map.CellM),
+                    Map.SouthM + (Row * Map.CellM),
+                    out double Latitude,
+                    out double Longitude);
+                return new FeatureVertex(Latitude, Longitude);
+            }
+
+            return new RoadReachArea(
+                Lanes,
+                Map.Width,
+                Map.Height,
+                Map.Cells.Select(Cell => (RoadReachKind)Cell).ToArray(),
+                Corner(0, Map.Height),
+                Corner(Map.Width, Map.Height),
+                Corner(0, 0));
         }
 
         /// <summary>

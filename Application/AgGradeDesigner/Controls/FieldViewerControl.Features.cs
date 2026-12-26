@@ -1113,6 +1113,15 @@ namespace AgGradeDesigner.Controls
             DrawPivot(Context, Width, Height);
             FieldFeatureSet Features = Project.Features;
             FeatureEditSession? Session = FeatureEditSession;
+            if ((Session != null) &&
+                Session.ShowRoadReach &&
+                (ViewMode == ViewMode.TwoD) &&
+                (Session.IsAddingRoad || (Session.Mode == FeatureEditMode.EditRoad)))
+            {
+                EnsureRoadCheck();
+                DrawRoadReach(Context, Session);
+            }
+
             bool HasDraft = (Session != null) && Session.HasDraftGeometry;
             bool PreviewingRoadStart = (Session != null) &&
                 (Session.Mode == FeatureEditMode.AddRoad) &&
@@ -1153,6 +1162,7 @@ namespace AgGradeDesigner.Controls
                     DrawHandles: false,
                     FeatureRoadPen,
                     FeatureFillBrush);
+                DrawRoadName(Context, Road.Vertices, Road.Name);
             }
 
             if ((Session != null) &&
@@ -1169,6 +1179,9 @@ namespace AgGradeDesigner.Controls
                     WithPreview.Add(new DraftVertex(_RoadPreviewLatitude, _RoadPreviewLongitude));
                     DrawnVertices = WithPreview;
                 }
+
+                // The name goes under the vertices, so it never hides one that has to be dragged.
+                DrawRoadName(Context, DraftCentreline(DrawnVertices), Session.RoadName);
 
                 // Unsaved roads stay orange until Save writes them.
                 DrawDraftPolyline(

@@ -75,6 +75,45 @@ namespace AgGradeDesigner.Core.Tests.Geo
         }
 
         /// <summary>
+        /// Verifies the inferred ring goes from each edge cell to one beside it, even where the edge of the field is ragged,
+        /// and that it encloses the field once, counterclockwise.
+        /// </summary>
+        [Fact]
+        public void TryInferFromPoints_RaggedFieldWithNotch_GoesRoundInOrder
+            (
+            )
+        {
+            const double CELL_M = FieldConstants.BIN_SIZE_M;
+            List<(double Lat, double Lon)> Points = new List<(double Lat, double Lon)>();
+            for (int Row = 0; Row < 120; Row++)
+            {
+                for (int Column = (Row * 7) % 3; Column < 120 - ((Row * 5) % 4); Column++)
+                {
+                    if ((Row >= 80 + ((Column * 3) % 2)) && (Column < 40))
+                        continue;
+
+                    UTM.ToLatLon(15, true, 700000.0 + (Column * CELL_M), 4000000.0 + (Row * CELL_M), out double Latitude, out double Longitude);
+                    Points.Add((Latitude, Longitude));
+                }
+            }
+
+            List<(double Lat, double Lon)>? Ring = ObservedFieldBoundaryInferrer.TryInferFromPoints(Points);
+
+            Assert.NotNull(Ring);
+            List<(double X, double Y)> Utm = BoundaryMask.BuildUtmRing(Ring!);
+            double Area = 0.0;
+            for (int Index = 0; Index < Utm.Count; Index++)
+            {
+                (double X, double Y) A = Utm[Index];
+                (double X, double Y) B = Utm[(Index + 1) % Utm.Count];
+                Assert.True(Math.Sqrt(((B.X - A.X) * (B.X - A.X)) + ((B.Y - A.Y) * (B.Y - A.Y))) < CELL_M * 1.5);
+                Area += ((A.X - Utm[0].X) * (B.Y - Utm[0].Y)) - ((B.X - Utm[0].X) * (A.Y - Utm[0].Y));
+            }
+
+            Assert.InRange(Area * 0.5 / (CELL_M * CELL_M), Points.Count * 0.94, Points.Count * 1.01);
+        }
+
+        /// <summary>
         /// Verifies clipped project surfaces do not fill the full padded raster rectangle on FakeField.
         /// </summary>
         [Fact]

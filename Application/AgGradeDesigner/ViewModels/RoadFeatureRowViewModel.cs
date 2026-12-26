@@ -18,6 +18,7 @@ namespace AgGradeDesigner.ViewModels
         /// Creates a road row.
         /// </summary>
         /// <param name="Id">Committed road id, or a draft token.</param>
+        /// <param name="NameText">Name of the road.</param>
         /// <param name="StartText">Start latitude and longitude label.</param>
         /// <param name="EndText">End latitude and longitude label.</param>
         /// <param name="BedWidthText">Road bed width in display units.</param>
@@ -33,6 +34,7 @@ namespace AgGradeDesigner.ViewModels
         public RoadFeatureRowViewModel
             (
             string Id,
+            string NameText,
             string StartText,
             string EndText,
             string BedWidthText,
@@ -56,6 +58,7 @@ namespace AgGradeDesigner.ViewModels
             this.IsLiveEdit = IsLiveEdit;
             this.IsAlternate = IsAlternate;
             this.ShowParameters = ShowParameters;
+            _NameText = NameText;
             _StartText = StartText;
             _EndText = EndText;
             _Edit = Edit;
@@ -88,6 +91,10 @@ namespace AgGradeDesigner.ViewModels
 
         /// <summary>True when the saved cross-section is listed on the row. The road being drawn uses the header editors instead.</summary>
         public bool ShowParameters { get; }
+
+        /// <summary>Name of the road, as written on the map.</summary>
+        [ObservableProperty]
+        private string _NameText;
 
         /// <summary>Start latitude and longitude label.</summary>
         [ObservableProperty]

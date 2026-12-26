@@ -1237,6 +1237,9 @@
             </summary>
             <param name="Vertices">Ordered centreline vertices, at least two.</param>
         </member>
+        <member name="P:HaulBuilder.RoadCentreline.Name">
+            <summary>Gets or sets the name used in reports. Empty gives the road a number.</summary>
+        </member>
         <member name="P:HaulBuilder.RoadCentreline.Vertices">
             <summary>Gets the ordered centreline vertices in project metres.</summary>
         </member>
@@ -1287,6 +1290,42 @@
         <member name="P:HaulBuilder.RoadStretch.CanBuild">
             <summary>False when some blade width across the road cannot be driven.</summary>
         </member>
+        <member name="T:HaulBuilder.RoadReach">
+            <summary>Whether a road can be built through a place.</summary>
+        </member>
+        <member name="F:HaulBuilder.RoadReach.OutsideField">
+            <summary>Not part of the field.</summary>
+        </member>
+        <member name="F:HaulBuilder.RoadReach.AnyDirection">
+            <summary>A road can be built there in any direction.</summary>
+        </member>
+        <member name="F:HaulBuilder.RoadReach.SomeDirections">
+            <summary>A road can be built there in some directions only, such as alongside the field edge.</summary>
+        </member>
+        <member name="F:HaulBuilder.RoadReach.Nowhere">
+            <summary>No road can be built there in any direction.</summary>
+        </member>
+        <member name="T:HaulBuilder.RoadReachMap">
+            <summary>A map of where roads can be built. Rows run north and columns run east.</summary>
+        </member>
+        <member name="P:HaulBuilder.RoadReachMap.WestM">
+            <summary>Gets the easting of the west side of the map, in project metres.</summary>
+        </member>
+        <member name="P:HaulBuilder.RoadReachMap.SouthM">
+            <summary>Gets the northing of the south side of the map, in project metres.</summary>
+        </member>
+        <member name="P:HaulBuilder.RoadReachMap.CellM">
+            <summary>Gets the size of a cell in metres.</summary>
+        </member>
+        <member name="P:HaulBuilder.RoadReachMap.Width">
+            <summary>Gets the cells across the map.</summary>
+        </member>
+        <member name="P:HaulBuilder.RoadReachMap.Height">
+            <summary>Gets the cells up the map.</summary>
+        </member>
+        <member name="P:HaulBuilder.RoadReachMap.Cells">
+            <summary>Gets the cells, row by row from the south-west corner.</summary>
+        </member>
         <member name="T:HaulBuilder.RoadChecker">
             <summary>
             Tells which parts of a road the machine has room to build, before any haul is planned.
@@ -1294,10 +1333,33 @@
             Only the field edge and the keep-out areas count. Wells and the pivot are left to the planner, which builds round them.
             </summary>
         </member>
+        <member name="F:HaulBuilder.RoadChecker.DIRECTIONS">
+            <summary>Directions tried at each place on the map, over half a turn.</summary>
+        </member>
         <member name="M:HaulBuilder.RoadChecker.#ctor(HaulBuilder.HaulBuilderOptions,HaulBuilder.AgdField)">
             <summary>Initializes a new instance of the <see cref="T:HaulBuilder.RoadChecker"/> class.</summary>
             <param name="Options">The machine, how far it may leave the field, and the keep-out areas.</param>
             <param name="Field">The survey.</param>
+        </member>
+        <member name="M:HaulBuilder.RoadChecker.LanesAcross(HaulBuilder.RoadCentreline)">
+            <summary>Gives the blade widths across a road. The reach of the machine depends on nothing else about it.</summary>
+            <param name="Road">The road. Only its bed, height and side slope matter.</param>
+            <returns>Blade widths.</returns>
+        </member>
+        <member name="M:HaulBuilder.RoadChecker.Reach(System.Int32,System.Double)">
+            <summary>
+            Maps where the middle of a road can go. At each place it tries a road in every direction, and asks whether
+            the machine can drive straight on from there both ways and then turn round.
+            </summary>
+            <param name="Lanes">Blade widths across the road.</param>
+            <param name="CellM">Size of a cell in metres.</param>
+            <returns>The map.</returns>
+        </member>
+        <member name="M:HaulBuilder.RoadChecker.ReachAt(System.Double,System.Double,System.Int32)">
+            <summary>Tries a road through one place in every direction.</summary>
+        </member>
+        <member name="M:HaulBuilder.RoadChecker.CanCross(HaulBuilder.Pose,System.Int32)">
+            <summary>True when every blade width can be driven off both ways.</summary>
         </member>
         <member name="M:HaulBuilder.RoadChecker.Check(HaulBuilder.RoadCentreline)">
             <summary>Checks one road from end to end.</summary>

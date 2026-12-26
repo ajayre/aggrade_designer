@@ -886,6 +886,7 @@ namespace AgGradeDesigner.Core.Persistence
                 RoadFeature Road = Features.Roads[Index];
                 XElement RoadEl = new XElement(Ns + "Road",
                     new XAttribute("id", Road.Id),
+                    new XAttribute("name", Road.Name),
                     new XAttribute("bedWidthM", Road.BedWidthM.ToString("G17", CultureInfo.InvariantCulture)),
                     new XAttribute("heightM", Road.HeightM.ToString("G17", CultureInfo.InvariantCulture)),
                     new XAttribute("sideSlope", Road.SideSlope.ToString("G17", CultureInfo.InvariantCulture)));
@@ -962,7 +963,8 @@ namespace AgGradeDesigner.Core.Persistence
                     Vertices,
                     BedWidthM,
                     ParseAttrDouble(RoadEl, "heightM", RoadCrossSection.DefaultHeightM),
-                    ParseAttrDouble(RoadEl, "sideSlope", RoadCrossSection.DEFAULT_SIDE_SLOPE)));
+                    ParseAttrDouble(RoadEl, "sideSlope", RoadCrossSection.DEFAULT_SIDE_SLOPE),
+                    ParseAttrString(RoadEl, "name", "")));
             }
 
             List<ReferencePointFeature> ReferencePoints = new List<ReferencePointFeature>();

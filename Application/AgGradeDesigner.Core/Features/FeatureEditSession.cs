@@ -24,6 +24,12 @@ namespace AgGradeDesigner.Core.Features
         /// <summary>Pad diameter copied onto each new well click.</summary>
         private double _NewWellPadDiameterM = FieldFeatureSet.DefaultPadDiameterM;
 
+        /// <summary>Name for the road currently being drawn or edited.</summary>
+        private string _RoadName = "";
+
+        /// <summary>True when the map shades where the machine cannot build a road.</summary>
+        private bool _ShowRoadReach = true;
+
         /// <summary>Road bed width for the road currently being drawn or edited, in metres.</summary>
         private double _RoadBedWidthM = RoadCrossSection.DefaultBedWidthM(0.0, RoadCrossSection.DEFAULT_SIDE_SLOPE);
 
@@ -63,6 +69,23 @@ namespace AgGradeDesigner.Core.Features
         /// <summary>Places clicked along the field edge for the road being laid.</summary>
         public IReadOnlyList<FeatureVertex> EdgeRoadClicks => _EdgeRoadClicks;
 
+        /// <summary>
+        /// True when the map shades where the machine cannot build a road while one is being drawn or edited.
+        /// It is a choice about the view, so it stays as it is from one road to the next.
+        /// </summary>
+        public bool ShowRoadReach
+        {
+            get => _ShowRoadReach;
+            set
+            {
+                if (_ShowRoadReach == value)
+                    return;
+
+                _ShowRoadReach = value;
+                Changed?.Invoke(FeatureEditChangeKind.Geometry);
+            }
+        }
+
         /// <summary>Wells placed in the current add operation, not yet saved.</summary>
         public IReadOnlyList<WellDraft> DraftWells => _DraftWells;
 
@@ -71,6 +94,9 @@ namespace AgGradeDesigner.Core.Features
 
         /// <summary>Vertices of the road or well currently being drawn or dragged.</summary>
         public IReadOnlyList<DraftVertex> EditableVertices => _EditableVertices;
+
+        /// <summary>Name of the road being drawn or edited.</summary>
+        public string RoadName => _RoadName;
 
         /// <summary>Road bed width of the road being drawn or edited, in metres.</summary>
         public double RoadBedWidthM => _RoadBedWidthM;
@@ -111,14 +137,17 @@ namespace AgGradeDesigner.Core.Features
         /// <param name="BedWidthM">Road bed width applied when the road is saved, in metres.</param>
         /// <param name="HeightM">Embankment height applied when the road is saved, in metres.</param>
         /// <param name="SideSlope">Side slope applied when the road is saved, as horizontal run per one vertical.</param>
+        /// <param name="Name">Name the road starts with. Blank leaves it to be numbered when it is saved.</param>
         public void BeginAddRoad
             (
             double BedWidthM,
             double HeightM,
-            double SideSlope
+            double SideSlope,
+            string Name = ""
             )
         {
             ResetDraft(FeatureEditMode.AddRoad);
+            _RoadName = Name.Trim();
             AssignRoadSection(BedWidthM, HeightM, SideSlope);
             Changed?.Invoke(FeatureEditChangeKind.Structure);
         }
@@ -130,14 +159,17 @@ namespace AgGradeDesigner.Core.Features
         /// <param name="BedWidthM">Road bed width applied when the road is saved, in metres.</param>
         /// <param name="HeightM">Embankment height applied when the road is saved, in metres.</param>
         /// <param name="SideSlope">Side slope applied when the road is saved, as horizontal run per one vertical.</param>
+        /// <param name="Name">Name the road starts with. Blank leaves it to be numbered when it is saved.</param>
         public void BeginAddEdgeRoad
             (
             double BedWidthM,
             double HeightM,
-            double SideSlope
+            double SideSlope,
+            string Name = ""
             )
         {
             ResetDraft(FeatureEditMode.AddEdgeRoad);
+            _RoadName = Name.Trim();
             AssignRoadSection(BedWidthM, HeightM, SideSlope);
             Changed?.Invoke(FeatureEditChangeKind.Structure);
         }
@@ -257,6 +289,7 @@ namespace AgGradeDesigner.Core.Features
         {
             ResetDraft(FeatureEditMode.EditRoad);
             EditingFeatureId = Road.Id;
+            _RoadName = Road.Name;
             AssignRoadSection(Road.BedWidthM, Road.HeightM, Road.SideSlope);
             for (int Index = 0; Index < Road.Vertices.Count; Index++)
             {
@@ -571,6 +604,27 @@ namespace AgGradeDesigner.Core.Features
         }
 
         /// <summary>
+        /// Sets the name that will be saved for the road being drawn or edited.
+        /// The map label and the list row update without rebuilding the road list.
+        /// </summary>
+        /// <param name="Name">Name typed by the user. A blank name is ignored, so the last good one is kept.</param>
+        public void SetRoadName
+            (
+            string Name
+            )
+        {
+            if (!IsAddingRoad && (Mode != FeatureEditMode.EditRoad))
+                return;
+
+            string Trimmed = Name.Trim();
+            if ((Trimmed.Length == 0) || (Trimmed == _RoadName))
+                return;
+
+            _RoadName = Trimmed;
+            Changed?.Invoke(FeatureEditChangeKind.Geometry);
+        }
+
+        /// <summary>
         /// Updates the bed, height, and side slope that will be saved for the road being drawn or edited.
         /// A change redraws the toe and blade-width lines without rebuilding the road list.
         /// </summary>
@@ -655,7 +709,7 @@ namespace AgGradeDesigner.Core.Features
                 bool Wrote = false;
                 if (_EditableVertices.Count >= FieldFeatureSet.MIN_ROAD_VERTICES)
                 {
-                    Features.AddRoad(CopyVertices(), _RoadBedWidthM, _RoadHeightM, _RoadSideSlope);
+                    Features.AddRoad(CopyVertices(), _RoadBedWidthM, _RoadHeightM, _RoadSideSlope, _RoadName);
                     Wrote = true;
                 }
 
@@ -711,6 +765,7 @@ namespace AgGradeDesigner.Core.Features
                     (_RoadSideSlope >= 0.0))
                 {
                     Road.ReplaceVertices(CopyVertices());
+                    Road.Name = _RoadName;
                     Road.BedWidthM = _RoadBedWidthM;
                     Road.HeightM = _RoadHeightM;
                     Road.SideSlope = _RoadSideSlope;
@@ -756,6 +811,7 @@ namespace AgGradeDesigner.Core.Features
             _EditableVertices.Clear();
             _EdgeRoadClicks.Clear();
             EditingFeatureId = null;
+            _RoadName = "";
             _NewReferenceName = "";
             _EditingReferenceName = "";
             _ReferenceNameFollowsDefault = false;

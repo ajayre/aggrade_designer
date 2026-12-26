@@ -151,6 +151,14 @@ namespace AgGradeDesigner.ViewModels
         [ObservableProperty]
         private string _WellPadDiameterText = "";
 
+        /// <summary>Name being typed for the road that is being created or edited.</summary>
+        [ObservableProperty]
+        private string _RoadNameText = "";
+
+        /// <summary>True when the map shades where the machine cannot build the road being created or edited.</summary>
+        [ObservableProperty]
+        private bool _ShowRoadReach = true;
+
         /// <summary>Road bed width being typed for the road that is being created or edited.</summary>
         [ObservableProperty]
         private string _RoadBedWidthText = "";
@@ -386,7 +394,8 @@ namespace AgGradeDesigner.ViewModels
             _Session.BeginAddRoad(
                 RoadCrossSection.DefaultBedWidthM(_Project().HaulSettings.BladeWidthMm, SideSlope),
                 RoadCrossSection.DefaultHeightM,
-                SideSlope);
+                SideSlope,
+                RoadFeature.DefaultName(_Project().Features.NextRoadNumber));
         }
 
         /// <summary>
@@ -406,7 +415,8 @@ namespace AgGradeDesigner.ViewModels
             _Session.BeginAddEdgeRoad(
                 RoadCrossSection.DefaultBedWidthM(_Project().HaulSettings.BladeWidthMm, SideSlope),
                 RoadCrossSection.DefaultHeightM,
-                SideSlope);
+                SideSlope,
+                RoadFeature.DefaultName(_Project().Features.NextRoadNumber));
         }
 
         /// <summary>
@@ -495,9 +505,7 @@ namespace AgGradeDesigner.ViewModels
             AddWellUsingCoordinatesCommand.NotifyCanExecuteChanged();
             AddRoadCommand.NotifyCanExecuteChanged();
             AddEdgeRoadCommand.NotifyCanExecuteChanged();
-            RoadHint = (_Session.Mode == FeatureEditMode.AddEdgeRoad)
-                ? "Click along the field edge where the road starts, passes, and ends. Double-click to finish. The machine cannot build the red parts."
-                : "The machine cannot build the red parts from where it is allowed to drive.";
+            UpdateRoadHint();
             AddReferencePointCommand.NotifyCanExecuteChanged();
             AddReferenceUsingCoordinatesCommand.NotifyCanExecuteChanged();
         }
@@ -606,6 +614,7 @@ namespace AgGradeDesigner.ViewModels
                 string Id = Road.Id;
                 Roads.Add(new RoadFeatureRowViewModel(
                     Id,
+                    Live ? _Session.RoadName : Road.Name,
                     Start,
                     End,
                     FeatureLengthFormat.FormatDisplay(Road.BedWidthM, Units),
@@ -629,6 +638,7 @@ namespace AgGradeDesigner.ViewModels
                 int RowIndex = Features.Roads.Count;
                 Roads.Add(new RoadFeatureRowViewModel(
                     "draft-road",
+                    _Session.RoadName,
                     FormatDraftEndpoint(0, "Start"),
                     EndText,
                     FeatureLengthFormat.FormatDisplay(_Session.RoadBedWidthM, Units),
@@ -780,6 +790,7 @@ namespace AgGradeDesigner.ViewModels
                     if (!Roads[Index].IsLiveEdit)
                         continue;
 
+                    Roads[Index].NameText = _Session.RoadName;
                     Roads[Index].StartText = Start;
                     Roads[Index].EndText = End;
                 }
@@ -815,6 +826,7 @@ namespace AgGradeDesigner.ViewModels
                     if (!string.Equals(Roads[Index].Id, "draft-road", StringComparison.Ordinal))
                         continue;
 
+                    Roads[Index].NameText = _Session.RoadName;
                     Roads[Index].StartText = Start;
                     Roads[Index].EndText = End;
                 }
@@ -946,9 +958,13 @@ namespace AgGradeDesigner.ViewModels
             if (_Session.IsActive || _IsBusy())
                 return;
 
+            RoadFeature? Road = _Project().Features.FindRoad(Id);
+            if (Road == null)
+                return;
+
             bool Confirmed = await DialogService.ShowConfirmAsync(
                 "Delete road",
-                "Delete this road?");
+                $"Delete {Road.Name}?");
             if (!Confirmed || _Session.IsActive || _IsBusy())
                 return;
 
@@ -1149,10 +1165,54 @@ namespace AgGradeDesigner.ViewModels
         {
             DisplayUnitSystem Units = _Units();
             _SuppressRoadParamWrite = true;
+            RoadNameText = _Session.RoadName;
             RoadBedWidthText = FeatureLengthFormat.FormatDisplay(_Session.RoadBedWidthM, Units);
             RoadHeightText = FeatureLengthFormat.FormatDisplay(_Session.RoadHeightM, Units);
             RoadSideSlopeText = RoadCrossSection.FormatSideSlope(_Session.RoadSideSlope);
             _SuppressRoadParamWrite = false;
+        }
+
+        /// <summary>
+        /// Stores a name typed while a road is being created or edited.
+        /// </summary>
+        /// <param name="Value">New text box contents.</param>
+        partial void OnRoadNameTextChanged
+            (
+            string Value
+            )
+        {
+            if (!_SuppressRoadParamWrite)
+                _Session.SetRoadName(Value);
+        }
+
+        /// <summary>
+        /// Says what to click and what the colours on the map mean.
+        /// </summary>
+        private void UpdateRoadHint
+            (
+            )
+        {
+            string Hint = _Session.Mode == FeatureEditMode.AddEdgeRoad
+                ? "Click along the field edge where the road starts, passes, and ends. Double-click to finish. "
+                : "";
+            Hint += "The machine cannot build the red parts of the road.";
+            if (ShowRoadReach)
+                Hint += " It cannot build a road centered in the black area. In the striped area it depends which way the road runs.";
+
+            RoadHint = Hint;
+        }
+
+        /// <summary>
+        /// Turns the shading of ground the machine cannot reach on or off.
+        /// </summary>
+        /// <param name="Value">New check box state.</param>
+        partial void OnShowRoadReachChanged
+            (
+            bool Value
+            )
+        {
+            _Session.ShowRoadReach = Value;
+            UpdateRoadHint();
         }
 
         /// <summary>

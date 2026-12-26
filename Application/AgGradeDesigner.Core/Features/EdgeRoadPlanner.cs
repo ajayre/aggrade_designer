@@ -26,6 +26,12 @@ namespace AgGradeDesigner.Core.Features
         /// <summary>How much line beyond a corner is used to find the direction of the edge there.</summary>
         private const double DIRECTION_M = 30.0;
 
+        /// <summary>Bends the same way that are no further apart than this may be rounded in one curve.</summary>
+        private const double ONE_CURVE_M = 60.0;
+
+        /// <summary>Most bends rounded in one curve.</summary>
+        private const int MOST_BENDS_IN_CURVE = 4;
+
         /// <summary>Line kept on both sides of a corner while it is tried.</summary>
         private const double TRIAL_MARGIN_M = 12.0;
 
@@ -68,7 +74,7 @@ namespace AgGradeDesigner.Core.Features
         private static readonly double[] INSETS_M = { 0.0, 1.5, 3.0, 4.5, 6.0, 7.5, 9.0, 12.0 };
 
         /// <summary>Curve radii that are tried at a corner.</summary>
-        private static readonly double[] RADII_M = { 12.0, 15.0, 18.0, 21.0, 24.0, 30.0, 40.0, 60.0 };
+        private static readonly double[] RADII_M = { 12.0, 15.0, 18.0, 21.0, 24.0, 30.0, 40.0, 50.0, 60.0 };
 
         /// <summary>The line just inside the edge, counterclockwise. The last point joins the first.</summary>
         private readonly List<(double X, double Y)> _Line;
@@ -272,31 +278,93 @@ namespace AgGradeDesigner.Core.Features
                     if (_Corners.Any(Shape => Overlaps(Shape.From, Shape.To, From, To)))
                         continue;
 
-                    // Room back to the corner before and on to the corner after.
-                    double Before = Total;
-                    double After = Total;
-                    foreach ((double OtherFrom, double OtherTo) in Turns)
-                    {
-                        if ((OtherFrom == From) || (Math.Abs(TurnOver(OtherFrom, OtherTo)) < REAL_CORNER_DEG))
-                            continue;
-
-                        Before = Math.Min(Before, Wrap(From - OtherTo));
-                        After = Math.Min(After, Wrap(OtherFrom - To));
-                    }
-
-                    Before *= HALF;
-                    After *= HALF;
-                    foreach (Corner Shape in _Corners)
-                    {
-                        Before = Math.Min(Before, Wrap(From - Shape.To));
-                        After = Math.Min(After, Wrap(Shape.From - To));
-                    }
-
+                    (double Before, double After) = Room(Turns, From, To);
                     Corner? Eased = Ease(From, To, Before, After);
                     if (Eased != null)
                         _Corners.Add(Eased);
                 }
             }
+
+            for (int Bends = 2; Bends <= Math.Min(MOST_BENDS_IN_CURVE, Turns.Count - 1); Bends++)
+                CombineBends(Turns, Bends);
+        }
+
+        /// <summary>
+        /// Rounds bends that are close together in one curve, where rounding them one by one leaves road that cannot be built.
+        /// </summary>
+        /// <param name="Turns">Every turn of the line, in order.</param>
+        /// <param name="Bends">How many turns to round together.</param>
+        private void CombineBends
+            (
+            List<(double From, double To)> Turns,
+            int Bends
+            )
+        {
+            for (int First = 0; First < Turns.Count; First++)
+            {
+                List<(double From, double To)> Run = Enumerable.Range(First, Bends).Select(Index => Turns[Index % Turns.Count]).ToList();
+                bool Close = Enumerable.Range(1, Bends - 1).All(Index => Wrap(Run[Index].From - Run[Index - 1].To) <= ONE_CURVE_M);
+                if (!Close || Run.Any(Turn => TurnOver(Turn.From, Turn.To) <= 0.0))
+                    continue;
+
+                double From = Run[0].From;
+                double To = From + Wrap(Run[Bends - 1].To - From);
+                double Start = From - ONE_CURVE_M;
+                double Length = To - From + (2.0 * ONE_CURVE_M);
+                double Now = _Unbuildable(Forward(Start, Length));
+                if (Now <= 0.0)
+                    continue;
+
+                List<Corner> Kept = new List<Corner>(_Corners);
+                _Corners.RemoveAll(Shape => Overlaps(From, To, Shape.TurnFrom, Shape.TurnTo));
+                (double Before, double After) = Room(Turns, From, To);
+                Corner? Eased = Ease(From, To, Before, After);
+                if (Eased != null)
+                    _Corners.Add(Eased);
+
+                if ((Eased != null) && (_Unbuildable(Forward(Start, Length)) < Now - SAME_POINT_M))
+                    continue;
+
+                _Corners.Clear();
+                _Corners.AddRange(Kept);
+            }
+        }
+
+        /// <summary>
+        /// Gives the length of line that easing a corner may use, back to the corner before it and on to the corner after.
+        /// Two corners share the line between them. A bend out of the field needs no easing, so it needs no share.
+        /// </summary>
+        /// <param name="Turns">Every turn of the line.</param>
+        /// <param name="From">Where the corner starts along the line.</param>
+        /// <param name="To">Where it ends.</param>
+        /// <returns>Length before the corner and length after it.</returns>
+        private (double Before, double After) Room
+            (
+            List<(double From, double To)> Turns,
+            double From,
+            double To
+            )
+        {
+            double Before = Total * HALF;
+            double After = Total * HALF;
+            foreach ((double OtherFrom, double OtherTo) in Turns)
+            {
+                double Turn = TurnOver(OtherFrom, OtherTo);
+                if (Overlaps(From, To, OtherFrom, OtherTo) || (Math.Abs(Turn) < REAL_CORNER_DEG))
+                    continue;
+
+                double Share = Turn > 0.0 ? HALF : 1.0;
+                Before = Math.Min(Before, Wrap(From - OtherTo) * Share);
+                After = Math.Min(After, Wrap(OtherFrom - To) * Share);
+            }
+
+            foreach (Corner Shape in _Corners)
+            {
+                Before = Math.Min(Before, Wrap(From - Shape.To));
+                After = Math.Min(After, Wrap(Shape.From - To));
+            }
+
+            return (Before, After);
         }
 
         /// <summary>Whole turn of the line between two places, in degrees. A kink that turns back again counts for nothing.</summary>
