@@ -157,6 +157,23 @@ namespace AgGradeDesigner.Core.Rendering
             Source._Caches.Clear();
         }
 
+        /// <summary>Takes the caches of the views the source has, and keeps this store's caches of every other view.</summary>
+        internal void AdoptFrom
+            (
+            ViewDisplayCacheStore Source
+            )
+        {
+            foreach (KeyValuePair<FieldContentView, ViewDisplayCache> Entry in Source._Caches)
+            {
+                if (_Caches.TryGetValue(Entry.Key, out ViewDisplayCache? Old) && !ReferenceEquals(Old, Entry.Value))
+                    Old.InvalidateAll();
+
+                _Caches[Entry.Key] = Entry.Value;
+            }
+
+            Source._Caches.Clear();
+        }
+
         /// <summary>
         /// Shares cache bucket references from <paramref name="Source"/> without clearing the source store.
         /// </summary>

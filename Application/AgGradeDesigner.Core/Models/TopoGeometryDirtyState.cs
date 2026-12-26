@@ -14,6 +14,9 @@ namespace AgGradeDesigner.Core.Models
         /// <summary>True when haul-leveled 3D mesh geometry must be rebuilt.</summary>
         public bool HaulIsDirty { get; set; } = true;
 
+        /// <summary>Counts edits to the existing or proposed ground, including edits made in place.</summary>
+        public int GroundRevision { get; private set; }
+
         /// <summary>Marks existing, proposed, and haul geometry stale.</summary>
         public void MarkAllDirty
             (
@@ -22,6 +25,7 @@ namespace AgGradeDesigner.Core.Models
             ExistingIsDirty = true;
             ProposedIsDirty = true;
             HaulIsDirty = true;
+            GroundRevision++;
         }
 
         /// <summary>Marks existing-surface geometry stale.</summary>
@@ -30,6 +34,7 @@ namespace AgGradeDesigner.Core.Models
             )
         {
             ExistingIsDirty = true;
+            GroundRevision++;
         }
 
         /// <summary>Marks proposed-surface geometry stale.</summary>
@@ -38,6 +43,7 @@ namespace AgGradeDesigner.Core.Models
             )
         {
             ProposedIsDirty = true;
+            GroundRevision++;
         }
 
         /// <summary>Marks haul-leveled 3D geometry stale.</summary>

@@ -80,12 +80,8 @@ namespace AgGradeDesigner.Controls
         /// <summary>Minimum viewport width or height for rendering.</summary>
         private const int MIN_VIEWPORT_DIMENSION = 1;
         private const int MIN_INTERACTIVE_VIEWPORT_DIMENSION = 32;
-        /// <summary>Opacity percent above which 3D uses monolithic instead of layered compositing.</summary>
-        private const double TOPO_OPACITY_LAYERED_THRESHOLD_PERCENT = 99.999;
         /// <summary>Cache key tolerance for topo opacity percent changes.</summary>
         private const double TOPO_OPACITY_CACHE_TOLERANCE = 0.01;
-        /// <summary>Delay before releasing stale layered 3D bitmaps after defer.</summary>
-        private const int LAYERED_3D_DEFER_RELEASE_MS = 200;
         /// <summary>Delay before opposite-mode background prewarm so the UI can present the current frame.</summary>
         private const int OPPOSITE_MODE_PREWARM_DELAY_MS = 250;
         /// <summary>Fraction used when defaulting view centre to field midpoint.</summary>
@@ -274,8 +270,6 @@ namespace AgGradeDesigner.Controls
         /// <summary>Latest 3D snapshot/cache key waiting for refresh or rebuild.</summary>
         private RenderSnapshot? _PendingInteractive3DSnapshot;
         private string _PendingInteractive3DCacheKey = "";
-        /// <summary>When true, layered 3D rebuild is deferred until orbit ends.</summary>
-        private bool _DeferLayered3DRebuild;
         /// <summary>Test hook: import handoff completed and first render should be observed.</summary>
         private bool _ImportHandoffCompleteForTests;
         /// <summary>When true, pointer and wheel input are ignored during AGD import handoff.</summary>
@@ -292,8 +286,6 @@ namespace AgGradeDesigner.Controls
         internal int TestHaulThreeDBuildCount { get; private set; }
         /// <summary>Test hook: committed haul 3D shared-surface reuses since the last reset.</summary>
         internal int TestHaulThreeDCommittedSurfaceReuseCount { get; private set; }
-        /// <summary>Timer that releases stale layered 3D bitmaps after defer.</summary>
-        private Avalonia.Threading.DispatcherTimer? _Layered3DDeferReleaseTimer;
         /// <summary>Bitmap currently presented on the control surface.</summary>
         private WriteableBitmap? _PresentedFrame;
         /// <summary>Previous monolithic 2D frame kept while a new frame is rendering.</summary>
@@ -1189,12 +1181,8 @@ namespace AgGradeDesigner.Controls
             if (DisplaySettings != null)
                 _Display = DisplaySettings;
 
-            // Partial-opacity 3D uses the fast monolithic path while display sliders change.
             if (ViewMode == ViewMode.ThreeD)
             {
-                if (UsesLayered3DOpacity(_Display))
-                    BeginLayered3DInteractionDefer();
-
                 bool DecorationOnlyToggle = IsDecorationOnlyDisplayToggle(PreviousDisplay, _Display);
                 if (!DecorationOnlyToggle)
                 {
@@ -1238,9 +1226,6 @@ namespace AgGradeDesigner.Controls
             if (DisplaySettings != null)
                 _Display = DisplaySettings;
 
-            if (ViewMode == ViewMode.ThreeD && UsesLayered3DOpacity(_Display))
-                BeginLayered3DInteractionDefer();
-
             MarkInteractiveViewDirty();
             InvalidateVisual();
         }
@@ -1262,7 +1247,7 @@ namespace AgGradeDesigner.Controls
                 Snapshot.Height,
                 TargetMode,
                 Snapshot);
-            return TryGetCachedFrame(
+            return TryGetCachedMonolithicFrame(
                 TargetMode,
                 ResolveContentView(Snapshot.Project, Snapshot.ContentView, Snapshot.ViewMode),
                 CacheKey,
@@ -2131,100 +2116,6 @@ namespace AgGradeDesigner.Controls
         }
 
         /// <summary>
-        /// Returns true when 3D topo opacity requires separate surface and decoration layers.
-        /// </summary>
-        private static bool UsesLayered3DOpacity
-            (
-            DisplaySettings Display
-            )
-        {
-            return Display.TopoCutFillOpacityPercent < TOPO_OPACITY_LAYERED_THRESHOLD_PERCENT;
-        }
-
-        /// <summary>
-        /// Returns true when 3D frames should use the single-pass monolithic renderer.
-        /// </summary>
-        private bool ShouldUseMonolithic3DPath
-            (
-            DisplaySettings? DisplaySource = null
-            )
-        {
-            DisplaySettings Display = DisplaySource ?? _Display;
-            return !UsesLayered3DOpacity(Display) || _DeferLayered3DRebuild;
-        }
-
-        /// <summary>
-        /// Uses the fast monolithic path while the 3D camera is changing at partial opacity.
-        /// </summary>
-        private void BeginLayered3DInteractionDefer
-            (
-            )
-        {
-            if ((ViewMode != ViewMode.ThreeD) || !UsesLayered3DOpacity(_Display))
-                return;
-
-            _DeferLayered3DRebuild = true;
-        }
-
-        /// <summary>
-        /// Stops the wheel-zoom timer that ends partial-opacity defer without scheduling a rebuild.
-        /// </summary>
-        private void CancelLayered3DDeferReleaseTimer
-            (
-            )
-        {
-            _Layered3DDeferReleaseTimer?.Stop();
-        }
-
-        /// <summary>
-        /// Rebuilds accurate opacity layers once 3D camera interaction settles.
-        /// </summary>
-        private void EndLayered3DInteractionDefer
-            (
-            )
-        {
-            if (!_DeferLayered3DRebuild)
-                return;
-
-            CancelLayered3DDeferReleaseTimer();
-            _DeferLayered3DRebuild = false;
-
-            // Full-opacity views already use the monolithic path; only partial opacity needs a layered rebuild.
-            if (!UsesLayered3DOpacity(_Display))
-                return;
-
-            ScheduleInteractiveRenderedFrameRefresh();
-        }
-
-        /// <summary>
-        /// Restarts the timer that ends partial-opacity defer after wheel zoom steps.
-        /// </summary>
-        private void ScheduleLayered3DDeferRelease
-            (
-            )
-        {
-            if ((ViewMode != ViewMode.ThreeD) || !UsesLayered3DOpacity(_Display))
-                return;
-
-            BeginLayered3DInteractionDefer();
-            if (_Layered3DDeferReleaseTimer == null)
-            {
-                _Layered3DDeferReleaseTimer = new Avalonia.Threading.DispatcherTimer
-                {
-                    Interval = TimeSpan.FromMilliseconds(LAYERED_3D_DEFER_RELEASE_MS)
-                };
-                _Layered3DDeferReleaseTimer.Tick += (_, _) =>
-                {
-                    _Layered3DDeferReleaseTimer?.Stop();
-                    EndLayered3DInteractionDefer();
-                };
-            }
-
-            _Layered3DDeferReleaseTimer.Stop();
-            _Layered3DDeferReleaseTimer.Start();
-        }
-
-        /// <summary>
         /// Returns true when a cached frame is still valid for the current satellite tile generation.
         /// </summary>
         private bool IsSatelliteFrameCacheValid
@@ -2324,10 +2215,7 @@ namespace AgGradeDesigner.Controls
             try
             {
                 string[] Keys = Mode == ViewMode.TwoD ? _FrameCacheKeys2D : _FrameCacheKeys3D;
-                RenderedFramePacket?[] PixelCaches = Mode == ViewMode.TwoD ? _FramePixelCaches2D : _FramePixelCaches3D;
-                RenderedFramePacket?[] TopoPixelCaches = Mode == ViewMode.TwoD ? _FrameTopoPixelCaches2D : _FrameTopoPixelCaches3D;
-                RenderedFramePacket?[] DecorationsPixelCaches = Mode == ViewMode.TwoD ? _FrameDecorationsPixelCaches2D : _FrameDecorationsPixelCaches3D;
-                WriteableBitmap?[] Caches = Mode == ViewMode.TwoD ? _FrameCaches2D : _FrameCaches3D;
+                RenderedFramePacket?[] PixelCaches = Mode == ViewMode.TwoD ? _FrameMonolithicPixelCaches2D : _FrameMonolithicPixelCaches3D;
                 DisplaySettings Display = DisplaySource ?? _Display;
                 if (Keys[Index] != CacheKey ||
                     !IsSatelliteFrameCacheValid(Mode, Index, Display.Satellite))
@@ -2335,24 +2223,13 @@ namespace AgGradeDesigner.Controls
                     return false;
                 }
 
-                if (Mode == ViewMode.ThreeD)
+                if (PixelCaches[Index] is RenderedFramePacket Packet &&
+                    Math.Abs(Packet.TopoOverlayOpacityPercent - Display.TopoCutFillOpacityPercent) > TOPO_OPACITY_CACHE_TOLERANCE)
                 {
-                    if (_FrameMonolithicPixelCaches3D[Index] is RenderedFramePacket Packet &&
-                        Math.Abs(Packet.TopoOverlayOpacityPercent - Display.TopoCutFillOpacityPercent) > TOPO_OPACITY_CACHE_TOLERANCE)
-                    {
-                        return false;
-                    }
-
-                    return HasCachedLayerPacket(_FrameMonolithicPixelCaches3D[Index], Width, Height);
+                    return false;
                 }
 
-                if (!HasCachedLayerPacket(PixelCaches[Index], Width, Height))
-                    return false;
-
-                if (!HasCachedLayerPacket(TopoPixelCaches[Index], Width, Height))
-                    return false;
-
-                return HasCachedLayerPacket(DecorationsPixelCaches[Index], Width, Height);
+                return HasCachedLayerPacket(PixelCaches[Index], Width, Height);
             }
             finally
             {
@@ -2645,6 +2522,7 @@ namespace AgGradeDesigner.Controls
 
             if (Change.Property == ProjectProperty)
             {
+                _ShownProject = Change.NewValue as ProjectDocument;
                 // Rebuild elevation mesh when project changes — not when toggling 2D/3D or scalar view.
                 _SurfaceDirty = true;
                 if (!ReferenceEquals(Change.NewValue, Change.OldValue))
@@ -3671,6 +3549,7 @@ namespace AgGradeDesigner.Controls
             )
         {
             Progress?.Report(0);
+            DropSurfaceOfOldGround();
             RenderSnapshot Snapshot = CaptureRenderSnapshot(TargetMode);
             if (Snapshot.Width <= 0 || Snapshot.Height <= 0)
             {
@@ -3684,6 +3563,7 @@ namespace AgGradeDesigner.Controls
                 Snapshot.ViewMode,
                 Snapshot);
             FieldContentView ContentView = ResolveContentView(Snapshot.Project, Snapshot.ContentView, Snapshot.ViewMode);
+            ReleaseHiddenBitmaps(Snapshot.ViewMode, ContentView);
             if (ContentView == FieldContentView.Haul && Snapshot.ViewMode == ViewMode.TwoD)
             {
                 await RunOnUiThreadAsync(() =>
@@ -3718,19 +3598,7 @@ namespace AgGradeDesigner.Controls
             Progress?.Report(PROGRESS_PREPARE_START_PERCENT);
             bool HasSurvey = Snapshot.Project?.HasSurvey ?? false;
             ClearPresentedFrameReference();
-            if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
-            {
-                CancelBackgroundPrewarm();
-                InvalidateFrameCaches();
-            }
-            else
-            {
-                await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
-                {
-                    CancelBackgroundPrewarm();
-                    InvalidateFrameCaches();
-                });
-            }
+            await RunOnUiThreadAsync(StopFramesInProgress);
 
             InvalidateVisual();
 
@@ -3822,6 +3690,7 @@ namespace AgGradeDesigner.Controls
         {
             ImportDiagnosticsLog.Write("Prepare", "START", $"targetMode={TargetMode?.ToString() ?? ViewMode.ToString()}");
             Progress?.Report(0);
+            DropSurfaceOfOldGround();
             RenderSnapshot Snapshot = CaptureRenderSnapshot(TargetMode);
             ImportDiagnosticsLog.WriteViewport("PrepareSnapshot", Snapshot.Width, Snapshot.Height, $"mode={Snapshot.ViewMode}");
             if ((Snapshot.Width <= 0) || (Snapshot.Height <= 0))
@@ -4056,6 +3925,7 @@ namespace AgGradeDesigner.Controls
             return new RenderSnapshot
             {
                 Project = ProjectSource,
+                DataStamp = ViewerFrameCacheKey.DescribeData(ProjectSource),
                 ViewMode = Mode,
                 ContentView = ActiveContentView,
                 Display = Display,
@@ -4194,7 +4064,6 @@ namespace AgGradeDesigner.Controls
         /// <param name="ContentView">Active scalar field view.</param>
         /// <param name="Display">Display toggles controlling which caches are required.</param>
         /// <param name="Mode">Target 2D or 3D view mode.</param>
-        /// <param name="UseMonolithicThreeD">True when 3D uses the single-pass monolithic renderer.</param>
         /// <param name="Project">Project used to suppress contours on near-flat proposed designs.</param>
         /// <returns>True when required decoration caches are ready.</returns>
         private static bool AreDisplayCachesWarmForFrame
@@ -4203,11 +4072,10 @@ namespace AgGradeDesigner.Controls
             FieldContentView ContentView,
             DisplaySettings Display,
             ViewMode Mode,
-            bool UseMonolithicThreeD,
             ProjectDocument? Project
             )
         {
-            if (Mode == ViewMode.ThreeD && UseMonolithicThreeD)
+            if (Mode == ViewMode.ThreeD)
             {
                 return Sampler.AreThreeDMonolithicDisplayCachesWarm(ContentView, Display, Project);
             }
@@ -4222,7 +4090,6 @@ namespace AgGradeDesigner.Controls
         /// <param name="ContentView">Active scalar field view.</param>
         /// <param name="Display">Display toggles controlling which caches to warm.</param>
         /// <param name="Mode">Target 2D or 3D view mode.</param>
-        /// <param name="UseMonolithicThreeD">True when 3D uses the single-pass monolithic renderer.</param>
         /// <param name="Progress">Optional 0–100 progress reporter.</param>
         /// <param name="Project">Project used to suppress contours on near-flat proposed designs.</param>
         private static void PrewarmDisplayCachesForFrame
@@ -4231,12 +4098,11 @@ namespace AgGradeDesigner.Controls
             FieldContentView ContentView,
             DisplaySettings Display,
             ViewMode Mode,
-            bool UseMonolithicThreeD,
             IProgress<int>? Progress,
             ProjectDocument? Project
             )
         {
-            if (Mode == ViewMode.ThreeD && UseMonolithicThreeD)
+            if (Mode == ViewMode.ThreeD)
             {
                 Sampler.PrewarmThreeDMonolithicDisplayCaches(ContentView, Display, Progress, Project);
                 return;
@@ -4443,6 +4309,7 @@ namespace AgGradeDesigner.Controls
             return new RenderSnapshot
             {
                 Project = Source.Project,
+                DataStamp = Source.DataStamp,
                 ViewMode = Source.ViewMode,
                 ContentView = Source.ContentView,
                 Display = Source.Display,
@@ -4462,6 +4329,65 @@ namespace AgGradeDesigner.Controls
                 ToolDataSession = Source.ToolDataSession,
                 HaulThreeDRouteScrubIndex = Source.HaulThreeDRouteScrubIndex,
             };
+        }
+
+        /// <summary>The project being shown. Unlike <see cref="Project"/> it can be read on any thread.</summary>
+        private volatile ProjectDocument? _ShownProject;
+
+        /// <summary>Ground the surface was last prepared from.</summary>
+        private string? _PreparedGround;
+
+        /// <summary>
+        /// Drops the surface when the survey or design is not the one it was prepared from.
+        /// </summary>
+        private void DropSurfaceOfOldGround
+            (
+            )
+        {
+            string Ground = ViewerFrameCacheKey.DescribeGround(Project);
+            bool Changed = (_PreparedGround != null) && !string.Equals(Ground, _PreparedGround, StringComparison.Ordinal);
+            _PreparedGround = Ground;
+            if (Changed)
+                InvalidateSurface();
+        }
+
+        /// <summary>
+        /// Stops work on the frame shown until now. Finished frames of every view are kept, because their keys say what they show.
+        /// </summary>
+        private void StopFramesInProgress
+            (
+            )
+        {
+            CancelInFlightInteractiveFrameBuilds(ViewMode.TwoD);
+            CancelInFlightInteractiveFrameBuilds(ViewMode.ThreeD);
+            _Stale2DMonolithicFrame = null;
+            _Stale3DMonolithicFrame = null;
+            _LastSuccessful2DCacheKey = "";
+            _LastSuccessful3DCacheKey = "";
+            ClearPresentedFrameCamera();
+            StopInteractiveViewRefreshTimer();
+        }
+
+        /// <summary>
+        /// Lets go of the screen bitmaps of views that are not shown. Their pixels are kept, and make a new bitmap quickly.
+        /// </summary>
+        /// <param name="Mode">Mode being shown.</param>
+        /// <param name="ContentView">View being shown.</param>
+        private void ReleaseHiddenBitmaps
+            (
+            ViewMode Mode,
+            FieldContentView ContentView
+            )
+        {
+            int Shown = ContentViewCacheIndex(ContentView);
+            for (int Index = 0; Index < _FrameMonolithicCaches2D.Length; Index++)
+            {
+                if ((Mode != ViewMode.TwoD) || (Index != Shown))
+                    _FrameMonolithicCaches2D[Index] = null;
+
+                if ((Mode != ViewMode.ThreeD) || (Index != Shown))
+                    _FrameMonolithicCaches3D[Index] = null;
+            }
         }
 
         /// <summary>
@@ -4813,6 +4739,7 @@ namespace AgGradeDesigner.Controls
             return new RenderSnapshot
             {
                 Project = Source.Project,
+                DataStamp = Source.DataStamp,
                 ViewMode = Mode,
                 ContentView = Source.ContentView,
                 Display = Source.Display,
@@ -4886,7 +4813,6 @@ namespace AgGradeDesigner.Controls
                         ContentView,
                         Display,
                         Snapshot.ViewMode,
-                        ShouldUseMonolithic3DPath(Display),
                         Snapshot.Project))
                     return false;
 
@@ -5075,7 +5001,6 @@ namespace AgGradeDesigner.Controls
                         ContentView,
                         FrameSnapshot.Display,
                         FrameSnapshot.ViewMode,
-                        ShouldUseMonolithic3DPath(FrameSnapshot.Display),
                         FrameSnapshot.Project))
                 {
                     IProgress<int>? PrewarmProgress = SurfaceRebuilt
@@ -5087,7 +5012,6 @@ namespace AgGradeDesigner.Controls
                         ContentView,
                         FrameSnapshot.Display,
                         FrameSnapshot.ViewMode,
-                        ShouldUseMonolithic3DPath(FrameSnapshot.Display),
                         PrewarmProgress,
                         FrameSnapshot.Project);
                     DisplayCachesUpdatedOnBuildSurface = ReferenceEquals(RenderSurface, BuildSurface);
@@ -5118,65 +5042,27 @@ namespace AgGradeDesigner.Controls
                 "START",
                 $"{FrameSnapshot.ViewMode} {FrameSnapshot.Width}x{FrameSnapshot.Height} content={ResolveContentView(FrameSnapshot.Project, FrameSnapshot.ContentView, FrameSnapshot.ViewMode)} key={CacheKey}");
 
-            PreparedFrameBuild Result;
-            if (FrameSnapshot.ViewMode == ViewMode.ThreeD &&
-                !ShouldUseMonolithic3DPath(FrameSnapshot.Display))
+            if (BackgroundPrewarmGeneration.HasValue &&
+                !WaitAtBackgroundPrewarmCheckpoint(BackgroundPrewarmGeneration.Value, "frame-monolithic"))
             {
-                // Layered 3D path retained for partial topo opacity during settled orbit views.
-                RenderedFramePacket? BasePacket = BuildLayerFrame(
-                    FrameSnapshot,
-                    FieldRenderPass.Base,
-                    CacheKey,
-                    RenderSurface,
-                    ProgressMapper.Subrange(Progress, 0, PROGRESS_2D_BASE_LAYER_END_PERCENT));
-                RenderedFramePacket? TopoPacket = BuildLayerFrame(
-                    FrameSnapshot,
-                    FieldRenderPass.SurfaceOverlay,
-                    CacheKey,
-                    RenderSurface,
-                    ProgressMapper.Subrange(Progress, PROGRESS_2D_BASE_LAYER_END_PERCENT, PROGRESS_2D_TOPO_LAYER_END_PERCENT));
-                RenderedFramePacket? DecorationsPacket = BuildLayerFrame(
-                    FrameSnapshot,
-                    FieldRenderPass.Decorations,
-                    CacheKey,
-                    RenderSurface,
-                    ProgressMapper.Subrange(Progress, PROGRESS_2D_TOPO_LAYER_END_PERCENT, PROGRESS_COMPLETE_PERCENT));
-                Result = new PreparedFrameBuild
-                {
-                    Snapshot = FrameSnapshot,
-                    CacheKey = CacheKey,
-                    BasePacket = BasePacket,
-                    TopoPacket = TopoPacket,
-                    DecorationsPacket = DecorationsPacket,
-                    BuildSurface = BuildSurface,
-                    ShouldReplaceSharedSurface = ShouldReplaceSharedSurface,
-                    HaulThreeDChannelBuilt = HaulThreeDChannelBuilt
-                };
+                return null;
             }
-            else
-            {
-                if (BackgroundPrewarmGeneration.HasValue &&
-                    !WaitAtBackgroundPrewarmCheckpoint(BackgroundPrewarmGeneration.Value, "frame-monolithic"))
-                {
-                    return null;
-                }
 
-                RenderedFramePacket? MonolithicPacket = BuildLayerFrame(
+            PreparedFrameBuild Result = new PreparedFrameBuild
+            {
+                Snapshot = FrameSnapshot,
+                CacheKey = CacheKey,
+                MonolithicPacket = BuildLayerFrame(
                     FrameSnapshot,
                     FieldRenderPass.Monolithic,
                     CacheKey,
                     RenderSurface,
-                    Progress);
-                Result = new PreparedFrameBuild
-                {
-                    Snapshot = FrameSnapshot,
-                    CacheKey = CacheKey,
-                    MonolithicPacket = MonolithicPacket,
-                    BuildSurface = BuildSurface,
-                    ShouldReplaceSharedSurface = ShouldReplaceSharedSurface,
-                    HaulThreeDChannelBuilt = HaulThreeDChannelBuilt
-                };
-            }
+                    Progress),
+                BuildSurface = BuildSurface,
+                ShouldReplaceSharedSurface = ShouldReplaceSharedSurface,
+                SurfaceRebuilt = SurfaceRebuilt,
+                HaulThreeDChannelBuilt = HaulThreeDChannelBuilt
+            };
 
             ImportDiagnosticsLog.Write(
                 "FrameBuild",
@@ -5220,6 +5106,11 @@ namespace AgGradeDesigner.Controls
 
             try
             {
+                // Made from ground, a haul, or water that has been replaced since.
+                if (!string.Equals(Build.Snapshot.DataStamp, ViewerFrameCacheKey.DescribeData(_ShownProject), StringComparison.Ordinal) ||
+                    (_SurfaceDirty && !Build.SurfaceRebuilt))
+                    return false;
+
                 CommitPreparedFrameBuildCore(Build);
                 return true;
             }
@@ -5251,7 +5142,11 @@ namespace AgGradeDesigner.Controls
                 }
                 else
                 {
-                    _Surface.ReplaceFrom(Build.BuildSurface);
+                    if (_SurfaceDirty || (_Surface.SampleWidth <= 0))
+                        _Surface.ReplaceFrom(Build.BuildSurface);
+                    else
+                        _Surface.AdoptFrom(Build.BuildSurface, Build.HaulThreeDChannelBuilt);
+
                     _SurfaceDirty = false;
                     if (Build.HaulThreeDChannelBuilt)
                         _CommittedHaulThreeDRouteScrubIndex = Build.Snapshot.HaulThreeDRouteScrubIndex;
@@ -5259,12 +5154,7 @@ namespace AgGradeDesigner.Controls
             }
 
             if (Build.MonolithicPacket.HasValue)
-            {
                 StoreMonolithicFramePixelCacheForMode(Build.MonolithicPacket.Value);
-                return;
-            }
-
-            CommitTwoDFrameLayerCaches(Build.BasePacket, Build.TopoPacket, Build.DecorationsPacket);
         }
 
         /// <summary>
@@ -5279,6 +5169,7 @@ namespace AgGradeDesigner.Controls
             return new RenderSnapshot
             {
                 Project = Source.Project,
+                DataStamp = Source.DataStamp,
                 ViewMode = Source.ViewMode,
                 ContentView = ContentView,
                 Display = Source.Display,
@@ -5463,36 +5354,6 @@ namespace AgGradeDesigner.Controls
                     || (EffectivePass is FieldRenderPass.Base or FieldRenderPass.Monolithic
                         && AreVisibleSatelliteTilesCached(Snapshot, Surface));
             }
-            else if (ShouldUseMonolithic3DPath(Display) || Pass == FieldRenderPass.Monolithic)
-            {
-                double OrbitLat = ResolveOrbitCentreLatitude(Snapshot.OrbitCentreLatitude);
-                double OrbitLon = ResolveOrbitCentreLongitude(Snapshot.OrbitCentreLongitude);
-                FieldRenderer.Draw3D(
-                    Canvas,
-                    Viewport,
-                    Snapshot.Project,
-                    Surface,
-                    ContentView,
-                    Display,
-                    Snapshot.OrbitHeadingDeg,
-                    Snapshot.OrbitPitchDeg,
-                    Snapshot.OrbitDistanceM,
-                    Display.VerticalExaggeration,
-                    OrbitLat,
-                    OrbitLon,
-                    Display.Satellite ? _Satellite : null,
-                    Pass,
-                    UsePlanViewSatellite: false,
-                    Progress,
-                    RequestedContentView: Snapshot.ContentView,
-                    HaulRouteScrubIndex: HaulThreeDGeometryScrubIndex);
-
-                if (Pass is FieldRenderPass.Base or FieldRenderPass.Monolithic)
-                {
-                    SatelliteTilesComplete = !Display.Satellite
-                        || AreVisibleSatelliteTilesCached(Snapshot, Surface);
-                }
-            }
             else
             {
                 double OrbitLat = ResolveOrbitCentreLatitude(Snapshot.OrbitCentreLatitude);
@@ -5517,7 +5378,7 @@ namespace AgGradeDesigner.Controls
                     RequestedContentView: Snapshot.ContentView,
                     HaulRouteScrubIndex: HaulThreeDGeometryScrubIndex);
 
-                if (Pass == FieldRenderPass.Base)
+                if (Pass is FieldRenderPass.Base or FieldRenderPass.Monolithic)
                 {
                     SatelliteTilesComplete = !Display.Satellite
                         || AreVisibleSatelliteTilesCached(Snapshot, Surface);
@@ -5649,7 +5510,7 @@ namespace AgGradeDesigner.Controls
             if (!TryCommitPreparedFrameBuild(Build, CommitTimeoutMs))
                 return null;
 
-            return Build.BasePacket ?? Build.MonolithicPacket;
+            return Build.MonolithicPacket;
         }
 
         /// <summary>
@@ -5677,36 +5538,6 @@ namespace AgGradeDesigner.Controls
             {
                 Monitor.Exit(_PrepareLock);
             }
-        }
-
-        /// <summary>
-        /// Stores all 2D frame layers atomically so cache keys never advance ahead of topo pixels.
-        /// Caller must hold <see cref="_PrepareLock"/>.
-        /// </summary>
-        private void CommitTwoDFrameLayerCaches
-            (
-            RenderedFramePacket? BasePacket,
-            RenderedFramePacket? TopoPacket,
-            RenderedFramePacket? DecorationsPacket
-            )
-        {
-            if (!BasePacket.HasValue || !TopoPacket.HasValue || !DecorationsPacket.HasValue)
-                return;
-
-            RenderedFramePacket Base = BasePacket.Value;
-            int Index = ContentViewCacheIndex(Base.ContentView);
-            if (Index < 0)
-                return;
-
-            _FrameCaches2D[Index] = null;
-            _FramePixelCaches2D[Index] = Base;
-            _FrameCacheKeys2D[Index] = Base.CacheKey;
-            _FrameSatelliteGenerations2D[Index] = Base.ShowSatellite ? _Satellite.CacheGeneration : 0;
-            _FrameSatelliteTilesComplete2D[Index] = !Base.ShowSatellite || Base.SatelliteTilesComplete;
-            _FrameTopoCaches2D[Index] = null;
-            _FrameTopoPixelCaches2D[Index] = TopoPacket.Value;
-            _FrameDecorationsCaches2D[Index] = null;
-            _FrameDecorationsPixelCaches2D[Index] = DecorationsPacket.Value;
         }
 
         /// <summary>
@@ -5920,6 +5751,8 @@ namespace AgGradeDesigner.Controls
         {
             /// <summary>Project document captured for background render.</summary>
             public ProjectDocument? Project { get; init; }
+            /// <summary>What the project held at capture time.</summary>
+            public string? DataStamp { get; init; }
             /// <summary>Active view mode at capture time.</summary>
             public ViewMode ViewMode { get; init; }
             /// <summary>Field content view at capture time.</summary>
@@ -5971,18 +5804,14 @@ namespace AgGradeDesigner.Controls
             public RenderSnapshot Snapshot { get; init; } = null!;
             /// <summary>Cache fingerprint for the built frame.</summary>
             public string CacheKey { get; init; } = "";
-            /// <summary>2D base layer pixels when built.</summary>
-            public RenderedFramePacket? BasePacket { get; init; }
-            /// <summary>2D topo overlay pixels when built.</summary>
-            public RenderedFramePacket? TopoPacket { get; init; }
-            /// <summary>2D decorations overlay pixels when built.</summary>
-            public RenderedFramePacket? DecorationsPacket { get; init; }
-            /// <summary>3D monolithic frame pixels when built.</summary>
+            /// <summary>Frame pixels when built.</summary>
             public RenderedFramePacket? MonolithicPacket { get; init; }
             /// <summary>Isolated surface state to publish on commit.</summary>
             public FieldSurfaceSampler? BuildSurface { get; init; }
             /// <summary>When false, commit only publishes frame pixels and leaves shared display caches intact.</summary>
             public bool ShouldReplaceSharedSurface { get; init; } = true;
+            /// <summary>True when the surface was sampled again for this build.</summary>
+            public bool SurfaceRebuilt { get; init; }
             /// <summary>True when leveled haul elevations were stamped during this build.</summary>
             public bool HaulThreeDChannelBuilt { get; init; }
         }
@@ -6404,7 +6233,7 @@ namespace AgGradeDesigner.Controls
                 Height = Height,
                 ContentView = View,
                 Display = DisplaySource,
-                ProjectKey = ProjectSource?.FilePath ?? "",
+                ProjectKey = (ProjectSource?.FilePath ?? "") + "|" + (Snapshot?.DataStamp ?? ViewerFrameCacheKey.DescribeData(ProjectSource)),
                 CentreLat = Snapshot?.CentreLatitude ?? CentreLatitude,
                 CentreLon = Snapshot?.CentreLongitude ?? CentreLongitude,
                 ZoomFactor = Snapshot?.ZoomFactor ?? ZoomFactor,
@@ -7011,8 +6840,6 @@ namespace AgGradeDesigner.Controls
                 }
 
                 StopViewCubeAnimation();
-                if (ViewMode == ViewMode.ThreeD)
-                    BeginLayered3DInteractionDefer();
 
                 _IsDragging = true;
                 _LastPointer = Args.GetPosition(this);
@@ -7032,9 +6859,7 @@ namespace AgGradeDesigner.Controls
                 BeginPivotMenuPress(Position);
                 _LastPointer = Position;
 
-                if (ViewMode == ViewMode.ThreeD)
-                    BeginLayered3DInteractionDefer();
-                else
+                if (ViewMode != ViewMode.ThreeD)
                     Args.Pointer.Capture(this);
             }
         }
@@ -7163,8 +6988,6 @@ namespace AgGradeDesigner.Controls
                 _PendingRightPress = false;
                 Args.Pointer.Capture(null);
                 Args.Handled = true;
-                if (ViewMode == ViewMode.ThreeD)
-                    EndLayered3DInteractionDefer();
                 return;
             }
 
@@ -7175,8 +6998,6 @@ namespace AgGradeDesigner.Controls
                 _PendingRightPress = false;
                 Args.Pointer.Capture(null);
                 Args.Handled = true;
-                if (ViewMode == ViewMode.ThreeD)
-                    EndLayered3DInteractionDefer();
                 return;
             }
 
@@ -7195,8 +7016,6 @@ namespace AgGradeDesigner.Controls
             _IsRightDragging = false;
             _PendingRightPress = false;
             Args.Pointer.Capture(null);
-            if (ViewMode == ViewMode.ThreeD)
-                EndLayered3DInteractionDefer();
             if (Args.InitialPressMouseButton == MouseButton.Right)
                 Args.Handled = TryOpenPivotMenu(Position);
         }
@@ -7310,7 +7129,6 @@ namespace AgGradeDesigner.Controls
                     OrbitDistanceM * ((Delta > 0) ? ORBIT_WHEEL_ZOOM_IN_FACTOR : ORBIT_WHEEL_ZOOM_OUT_FACTOR),
                     MIN_ORBIT_DISTANCE_M,
                     MAX_ORBIT_DISTANCE_M);
-                ScheduleLayered3DDeferRelease();
             }
 
             RaiseViewCameraChanged();
@@ -7532,7 +7350,6 @@ namespace AgGradeDesigner.Controls
             _ViewCubeAnimTargetHeadingDeg = TargetHeadingDeg;
             _ViewCubeAnimTargetPitchDeg = TargetPitchDeg;
             _ViewCubeAnimStartTicks = Environment.TickCount64;
-            BeginLayered3DInteractionDefer();
 
             if (_ViewCubeAnimTimer == null)
             {
@@ -7599,7 +7416,6 @@ namespace AgGradeDesigner.Controls
                 OrbitHeadingDeg = _ViewCubeAnimTargetHeadingDeg;
                 OrbitPitchDeg = _ViewCubeAnimTargetPitchDeg;
                 _ViewCubeAnimTimer?.Stop();
-                EndLayered3DInteractionDefer();
             }
         }
 

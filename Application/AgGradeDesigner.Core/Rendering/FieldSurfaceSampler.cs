@@ -1012,6 +1012,32 @@ namespace AgGradeDesigner.Core.Rendering
             HaulLeveledMinElevation = Source.HaulLeveledMinElevation;
             HaulLeveledMaxElevation = Source.HaulLeveledMaxElevation;
             BoundaryLatLon = Source.BoundaryLatLon;
+            _RingLookup = Source._RingLookup;
+        }
+
+        /// <summary>
+        /// Takes display caches, and the haul ground when it was built, from a sampler of the same survey and design.
+        /// The caches of every other view are kept, so going back to a view does not work them out again.
+        /// </summary>
+        /// <param name="Source">Sampler of the same ground. It is empty afterwards.</param>
+        /// <param name="TakeHaul">True when the source holds newly built haul ground.</param>
+        public void AdoptFrom
+            (
+            FieldSurfaceSampler Source,
+            bool TakeHaul
+            )
+        {
+            if (TakeHaul)
+            {
+                _ViewDisplayCaches.Get(FieldContentView.Haul).InvalidateAll();
+                HaulLeveled = Source.HaulLeveled;
+                HaulLeveledIsBuilt = Source.HaulLeveledIsBuilt;
+                HaulLeveledMinElevation = Source.HaulLeveledMinElevation;
+                HaulLeveledMaxElevation = Source.HaulLeveledMaxElevation;
+            }
+
+            _ViewDisplayCaches.AdoptFrom(Source._ViewDisplayCaches);
+            Source.Clear();
         }
 
         /// <summary>
@@ -1992,7 +2018,7 @@ namespace AgGradeDesigner.Core.Rendering
 
                     double Lon = MinLon + (MaxLon - MinLon) * Sx / Math.Max(1, Width - 1);
                     if (BoundaryLatLon != null &&
-                        !BoundaryMask.IsInsideBoundaryLatLon(Lat, Lon, BoundaryLatLon))
+                        !IsInsideRing(Lat, Lon, BoundaryLatLon))
                         continue;
 
                     UTM.UTMCoordinate Utm = UTM.FromLatLon(Lat, Lon);
@@ -2228,7 +2254,7 @@ namespace AgGradeDesigner.Core.Rendering
 
                     double Lon = MinLon + (MaxLon - MinLon) * Sx / Math.Max(1, SampleWidth - 1);
                     if (BoundaryLatLon != null &&
-                        !BoundaryMask.IsInsideBoundaryLatLon(Lat, Lon, BoundaryLatLon))
+                        !IsInsideRing(Lat, Lon, BoundaryLatLon))
                         continue;
 
                     UTM.UTMCoordinate Utm = UTM.FromLatLon(Lat, Lon);
@@ -2315,7 +2341,7 @@ namespace AgGradeDesigner.Core.Rendering
 
                     double Lon = MinLon + LonSpan * Sx / Math.Max(1, Width - 1);
                     if (BoundaryLatLon != null &&
-                        !BoundaryMask.IsInsideBoundaryLatLon(Lat, Lon, BoundaryLatLon))
+                        !IsInsideRing(Lat, Lon, BoundaryLatLon))
                         continue;
 
                     UTM.UTMCoordinate Utm = UTM.FromLatLon(Lat, Lon);
@@ -2512,7 +2538,7 @@ namespace AgGradeDesigner.Core.Rendering
 
                     double Lon = MinLon + LonSpan * Sx / Math.Max(1, SampleWidth - 1);
 
-                    if (BoundaryMask.IsInsideBoundaryLatLon(Lat, Lon, BoundaryLatLon))
+                    if (IsInsideRing(Lat, Lon, BoundaryLatLon))
 
                         InsideCount++;
 
@@ -2548,7 +2574,7 @@ namespace AgGradeDesigner.Core.Rendering
 
                     double Lon = MinLon + LonSpan * Sx / Math.Max(1, SampleWidth - 1);
 
-                    if (!BoundaryMask.IsInsideBoundaryLatLon(Lat, Lon, BoundaryLatLon))
+                    if (!IsInsideRing(Lat, Lon, BoundaryLatLon))
 
                         Valid[Idx] = false;
 
@@ -3403,11 +3429,6 @@ namespace AgGradeDesigner.Core.Rendering
         private const int SURVEY_RASTERIZE_EXPAND_PASSES = 8;
 
         /// <summary>
-        /// Lock stripes for parallel survey rasterization; cells sharing a stripe serialize writes.
-        /// </summary>
-        private const int SURVEY_RASTERIZE_LOCK_STRIPE_COUNT = 4096;
-
-        /// <summary>
         /// Row divisor used to throttle progress reporting during parallel proposed overlay sampling.
         /// </summary>
         private const int PROPOSED_OVERLAY_ROW_REPORT_DIVISOR = 10;
@@ -3595,7 +3616,7 @@ namespace AgGradeDesigner.Core.Rendering
 
                     if (BoundaryLatLonRing != null &&
 
-                        !BoundaryMask.IsInsideBoundaryLatLon(Lat, Lon, BoundaryLatLonRing))
+                        !IsInsideRing(Lat, Lon, BoundaryLatLonRing))
 
                         continue;
 
@@ -3671,7 +3692,7 @@ namespace AgGradeDesigner.Core.Rendering
 
                     if (BoundaryLatLonRing != null &&
 
-                        !BoundaryMask.IsInsideBoundaryLatLon(Lat, Lon, BoundaryLatLonRing))
+                        !IsInsideRing(Lat, Lon, BoundaryLatLonRing))
 
                         continue;
 
@@ -3753,108 +3774,51 @@ namespace AgGradeDesigner.Core.Rendering
 
             int Height = SampleHeight;
 
-            object[] StripeLocks = new object[SURVEY_RASTERIZE_LOCK_STRIPE_COUNT];
-
-            for (int LockIndex = 0; LockIndex < SURVEY_RASTERIZE_LOCK_STRIPE_COUNT; LockIndex++)
-
-                StripeLocks[LockIndex] = new object();
-
-
-
-            void PlacePointParallel
-
+            void PlacePoint
                 (
-
-                double Lat,
-
-                double Lon,
-
-                double Elev
-
+                TopologyPoint Pt
                 )
-
             {
+                double Lat = Pt.Latitude;
+                double Lon = Pt.Longitude;
+                double Elev = Pt.ExistingElevation;
+                ProcessedCount++;
+                if ((ProcessedCount % ReportStep) == 0)
+                {
+                    ProgressMapper.ReportSegment(
+                        Progress,
+                        0,
+                        PROGRESS_SURVEY_RASTERIZE_END_PERCENT,
+                        ProcessedCount * PROGRESS_COMPLETE_PERCENT / TotalPoints);
+                }
 
                 if (BoundaryLatLonRing != null &&
-
-                    !BoundaryMask.IsInsideBoundaryLatLon(Lat, Lon, BoundaryLatLonRing))
-
+                    !IsInsideRing(Lat, Lon, BoundaryLatLonRing))
                     return;
 
-
-
-                int Sx = (int)Math.Round((Lon - MinLon) / LonSpan * (Width - 1));
-
-                int Sy = (int)Math.Round((MaxLat - Lat) / LatSpan * (Height - 1));
-
-                Sx = Math.Clamp(Sx, 0, Width - 1);
-
-                Sy = Math.Clamp(Sy, 0, Height - 1);
-
+                int Sx = Math.Clamp((int)Math.Round((Lon - MinLon) / LonSpan * (Width - 1)), 0, Width - 1);
+                int Sy = Math.Clamp((int)Math.Round((MaxLat - Lat) / LatSpan * (Height - 1)), 0, Height - 1);
                 int Idx = Sy * Width + Sx;
-
-                object StripeLock = StripeLocks[Idx % SURVEY_RASTERIZE_LOCK_STRIPE_COUNT];
-
-                lock (StripeLock)
-
+                if (Valid[Idx])
                 {
-
-                    if (Valid[Idx])
-
-                    {
-
-                        Existing[Idx] = (Existing[Idx] + Elev) * DUPLICATE_SAMPLE_AVERAGE_FACTOR;
-
-                        Proposed[Idx] = (Proposed[Idx] + Elev) * DUPLICATE_SAMPLE_AVERAGE_FACTOR;
-
-                    }
-
-                    else
-
-                    {
-
-                        Existing[Idx] = Elev;
-
-                        Proposed[Idx] = Elev;
-
-                        Valid[Idx] = true;
-
-                    }
-
+                    Existing[Idx] = (Existing[Idx] + Elev) * DUPLICATE_SAMPLE_AVERAGE_FACTOR;
+                    Proposed[Idx] = (Proposed[Idx] + Elev) * DUPLICATE_SAMPLE_AVERAGE_FACTOR;
                 }
-
-
-
-                int Done = Interlocked.Increment(ref ProcessedCount);
-
-                if ((Done % ReportStep) == 0)
-
+                else
                 {
-
-                    ProgressMapper.ReportSegment(
-
-                        Progress,
-
-                        0,
-
-                        PROGRESS_SURVEY_RASTERIZE_END_PERCENT,
-
-                        Done * PROGRESS_COMPLETE_PERCENT / TotalPoints);
-
+                    Existing[Idx] = Elev;
+                    Proposed[Idx] = Elev;
+                    Valid[Idx] = true;
                 }
-
             }
 
+            // Points that share a cell are averaged as they come, so they are placed in survey order.
+            // In parallel the order changed from run to run, and the ground with it.
+            foreach (TopologyPoint Pt in Survey.InteriorPoints)
+                PlacePoint(Pt);
 
-
-            // intent: each point maps to one raster cell; stripe locks serialize duplicate-cell averaging safely
-            Parallel.ForEach(Survey.InteriorPoints, Pt =>
-
-                PlacePointParallel(Pt.Latitude, Pt.Longitude, Pt.ExistingElevation));
-
-            Parallel.ForEach(Survey.BoundaryPoints, Pt =>
-
-                PlacePointParallel(Pt.Latitude, Pt.Longitude, Pt.ExistingElevation));
+            foreach (TopologyPoint Pt in Survey.BoundaryPoints)
+                PlacePoint(Pt);
 
 
 
@@ -3968,6 +3932,38 @@ namespace AgGradeDesigner.Core.Rendering
 
 
 
+        /// <summary>Lookup of the ring tested last, with that ring.</summary>
+        private (IReadOnlyList<(double Lat, double Lon)> Ring, BoundaryRingLookup Lookup)? _RingLookup;
+
+        /// <summary>Guards <see cref="_RingLookup"/>. Rows are sampled in parallel.</summary>
+        private readonly object _RingLookupLock = new object();
+
+        /// <summary>
+        /// Tests a place against a field ring. The ring is prepared once, because every sample and pixel is tested.
+        /// </summary>
+        /// <param name="Lat">Latitude in decimal degrees.</param>
+        /// <param name="Lon">Longitude in decimal degrees.</param>
+        /// <param name="Ring">Closed field ring.</param>
+        /// <returns>True when inside.</returns>
+        private bool IsInsideRing
+            (
+            double Lat,
+            double Lon,
+            IReadOnlyList<(double Lat, double Lon)> Ring
+            )
+        {
+            BoundaryRingLookup Lookup;
+            lock (_RingLookupLock)
+            {
+                if ((_RingLookup == null) || !ReferenceEquals(_RingLookup.Value.Ring, Ring))
+                    _RingLookup = (Ring, BoundaryRingLookup.FromLatLon(Ring));
+
+                Lookup = _RingLookup.Value.Lookup;
+            }
+
+            return Lookup.IsInside(Lon, Lat);
+        }
+
         /// <summary>
         /// Returns true when a geographic point lies inside the rendered topo region.
         /// Uses the survey boundary ring when available, otherwise the valid mesh quads.
@@ -3978,7 +3974,7 @@ namespace AgGradeDesigner.Core.Rendering
                 return false;
 
             if (BoundaryLatLon != null && BoundaryLatLon.Count >= MIN_BOUNDARY_VERTEX_COUNT)
-                return BoundaryMask.IsInsideBoundaryLatLon(Lat, Lon, BoundaryLatLon);
+                return IsInsideRing(Lat, Lon, BoundaryLatLon);
 
             int W = SampleWidth;
             int H = SampleHeight;

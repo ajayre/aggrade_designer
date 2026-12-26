@@ -12,6 +12,9 @@ namespace AgGradeDesigner.Core.Rendering
 
     static public class ContourRenderer
     {
+        /// <summary>Side of a grid square for merging points, as a multiple of the merge distance.</summary>
+        private const double MERGE_SQUARE_FACTOR = 1.01;
+
         /// <summary>
         /// Supersample factor applied when building the fine contour grid.
         /// </summary>
@@ -285,6 +288,11 @@ namespace AgGradeDesigner.Core.Rendering
 
             double CentreLat = (Surface.MinLat + Surface.MaxLat) * FieldConstants.EXTENT_MIDPOINT_FRACTION;
             double MergeEpsilonMetres = ComputeMergeEpsilonMetres(Surface, FineWidth, FineHeight, CentreLat);
+            IReadOnlyList<(double Lat, double Lon)>? FieldRing = Surface.BoundaryLatLon;
+            BoundaryRingLookup? Boundary = FieldRing != null && FieldRing.Count >= MIN_BOUNDARY_VERTEX_COUNT
+                ? BoundaryRingLookup.FromMetres(BoundaryMask.BuildUtmRing(FieldRing))
+                : null;
+
             var LevelResults = new ConcurrentBag<(double Level, IReadOnlyList<(double Lat, double Lon)> Points)>();
             int CompletedLevels = 0;
 
@@ -313,7 +321,7 @@ namespace AgGradeDesigner.Core.Rendering
                 foreach (IReadOnlyList<(double Lat, double Lon)> Polyline in TracePolylines(Segments, CentreLat, MergeEpsilonMetres))
                 {
                     List<(double Lat, double Lon)> Smoothed = ContourSmoother.Smooth(Polyline);
-                    foreach (List<(double Lat, double Lon)> Clipped in ClipPolylineToBoundary(Smoothed, Surface, CentreLat))
+                    foreach (List<(double Lat, double Lon)> Clipped in ClipPolylineToBoundary(Smoothed, Surface, Boundary, CentreLat))
                     {
                         if (Clipped.Count >= MIN_POLYLINE_VERTEX_COUNT)
                             LevelResults.Add((Level, Clipped));
@@ -546,19 +554,49 @@ namespace AgGradeDesigner.Core.Rendering
 
             List<(double Lat, double Lon)> Points = new List<(double Lat, double Lon)>();
 
+            // Points are kept by grid square, a little larger than the merge distance, so only near ones are compared.
+            double MetresPerLat = FieldConstants.METRES_PER_DEGREE_LAT;
+            double MetresPerLon = MetresPerLat * Math.Cos(CentreLat * Math.PI / FieldConstants.DEGREES_PER_RADIAN);
+            double SquareM = MergeEpsilonMetres * MERGE_SQUARE_FACTOR;
+            (double Lat, double Lon) Corner = (Segments[0].LatA, Segments[0].LonA);
+            Dictionary<(int X, int Y), List<int>> Squares = new Dictionary<(int X, int Y), List<int>>();
+
             int Register
                 (
                 double Lat,
                 double Lon
                 )
             {
-                for (int I = 0; I < Points.Count; I++)
+                int SquareX = (int)Math.Floor((Lon - Corner.Lon) * MetresPerLon / SquareM);
+                int SquareY = (int)Math.Floor((Lat - Corner.Lat) * MetresPerLat / SquareM);
+                int First = int.MaxValue;
+                for (int Y = SquareY - 1; Y <= SquareY + 1; Y++)
                 {
-                    if (DistanceMetres(Points[I].Lat, Points[I].Lon, Lat, Lon, CentreLat) <= MergeEpsilonMetres)
-                        return I;
+                    for (int X = SquareX - 1; X <= SquareX + 1; X++)
+                    {
+                        if (!Squares.TryGetValue((X, Y), out List<int>? Near))
+                            continue;
+
+                        foreach (int I in Near)
+                        {
+                            // The point registered first wins when more than one is close enough.
+                            if ((I < First) && (DistanceMetres(Points[I].Lat, Points[I].Lon, Lat, Lon, CentreLat) <= MergeEpsilonMetres))
+                                First = I;
+                        }
+                    }
                 }
 
+                if (First != int.MaxValue)
+                    return First;
+
                 Points.Add((Lat, Lon));
+                if (!Squares.TryGetValue((SquareX, SquareY), out List<int>? Square))
+                {
+                    Square = new List<int>();
+                    Squares[(SquareX, SquareY)] = Square;
+                }
+
+                Square.Add(Points.Count - 1);
                 return Points.Count - 1;
             }
 
@@ -601,22 +639,23 @@ namespace AgGradeDesigner.Core.Rendering
         /// Clips a polyline to the field boundary, returning one or more inside chains.
         /// </summary>
         /// <param name="Polyline">Input polyline in geographic coordinates.</param>
-        /// <param name="BoundaryLatLon">Field boundary ring, or null to skip clipping.</param>
+        /// <param name="Surface">Surface whose valid region clips the line when there is no boundary.</param>
+        /// <param name="Boundary">Field boundary in metres, or null when the field has none.</param>
         /// <param name="CentreLat">Map centre latitude for distance scaling.</param>
         /// <returns>Boundary-clipped polylines.</returns>
         static private List<List<(double Lat, double Lon)>> ClipPolylineToBoundary
             (
             IReadOnlyList<(double Lat, double Lon)> Polyline,
             FieldSurfaceSampler Surface,
+            BoundaryRingLookup? Boundary,
             double CentreLat
             )
         {
             if (Polyline.Count < MIN_POLYLINE_VERTEX_COUNT)
                 return new List<List<(double Lat, double Lon)>>();
 
-            IReadOnlyList<(double Lat, double Lon)>? BoundaryLatLon = Surface.BoundaryLatLon;
-            if (BoundaryLatLon != null && BoundaryLatLon.Count >= MIN_BOUNDARY_VERTEX_COUNT)
-                return ClipPolylineToPolygon(Polyline, BoundaryLatLon, CentreLat);
+            if (Boundary != null)
+                return ClipPolylineToPolygon(Polyline, Boundary, CentreLat);
 
             return ClipPolylineToValidRegion(Polyline, Surface, CentreLat);
         }
@@ -627,20 +666,19 @@ namespace AgGradeDesigner.Core.Rendering
         static private List<List<(double Lat, double Lon)>> ClipPolylineToPolygon
             (
             IReadOnlyList<(double Lat, double Lon)> Polyline,
-            IReadOnlyList<(double Lat, double Lon)> BoundaryLatLon,
+            BoundaryRingLookup Boundary,
             double CentreLat
             )
         {
             if (Polyline.Count < MIN_POLYLINE_VERTEX_COUNT)
                 return new List<List<(double Lat, double Lon)>>();
 
-            List<(double X, double Y)> Ring = BoundaryMask.BuildUtmRing(BoundaryLatLon);
             List<List<(double Lat, double Lon)>> Chains = new List<List<(double Lat, double Lon)>>();
             List<(double Lat, double Lon)>? Current = null;
 
             for (int I = 0; I < Polyline.Count - 1; I++)
             {
-                foreach (( (double Lat, double Lon) Start, (double Lat, double Lon) End) Segment in ClipSegmentToPolygon(Polyline[I], Polyline[I + 1], Ring))
+                foreach (( (double Lat, double Lon) Start, (double Lat, double Lon) End) Segment in ClipSegmentToPolygon(Polyline[I], Polyline[I + 1], Boundary))
                 {
                     if (Current == null)
                     {
@@ -807,13 +845,13 @@ namespace AgGradeDesigner.Core.Rendering
         /// </summary>
         /// <param name="Start">Segment start in geographic coordinates.</param>
         /// <param name="End">Segment end in geographic coordinates.</param>
-        /// <param name="Ring">Closed polygon in UTM coordinates.</param>
+        /// <param name="Boundary">Closed polygon in UTM coordinates.</param>
         /// <returns>Inside sub-segments.</returns>
         static private List<((double Lat, double Lon) Start, (double Lat, double Lon) End)> ClipSegmentToPolygon
             (
             (double Lat, double Lon) Start,
             (double Lat, double Lon) End,
-            IReadOnlyList<(double X, double Y)> Ring
+            BoundaryRingLookup Boundary
             )
         {
             UTM.UTMCoordinate UtmStart = UTM.FromLatLon(Start.Lat, Start.Lon);
@@ -826,11 +864,10 @@ namespace AgGradeDesigner.Core.Rendering
             double Dy = By - Ay;
 
             List<double> Params = new List<double> { SEGMENT_PARAM_MIN, SEGMENT_PARAM_MAX };
-            int Count = Ring.Count;
-            for (int I = 0; I < Count; I++)
+            foreach (int Edge in Boundary.EdgesBetween(Ay, By))
             {
-                int J = (I + 1) % Count;
-                if (TrySegmentEdgeIntersection(Ax, Ay, Dx, Dy, Ring[I].X, Ring[I].Y, Ring[J].X, Ring[J].Y, out double T)
+                ((double X, double Y) From, (double X, double Y) To) = Boundary.EdgeAt(Edge);
+                if (TrySegmentEdgeIntersection(Ax, Ay, Dx, Dy, From.X, From.Y, To.X, To.Y, out double T)
                     && T > INTERSECTION_PARAM_INTERIOR_MIN && T < SEGMENT_PARAM_MAX - INTERSECTION_PARAM_INTERIOR_MIN)
                 {
                     Params.Add(T);
@@ -857,7 +894,7 @@ namespace AgGradeDesigner.Core.Rendering
 
                 double MidX = Ax + Dx * (T0 + T1) * FieldConstants.EXTENT_MIDPOINT_FRACTION;
                 double MidY = Ay + Dy * (T0 + T1) * FieldConstants.EXTENT_MIDPOINT_FRACTION;
-                if (!BoundaryMask.IsInsideBoundary(MidX, MidY, Ring))
+                if (!Boundary.IsInside(MidX, MidY))
                     continue;
 
                 (double Lat, double Lon) Pa = (

@@ -588,7 +588,12 @@ namespace AgGradeDesigner.ViewModels
                 }
             }
 
-            InvalidateViewerSurface?.Invoke();
+            // Showing the same haul again changes no ground.
+            if (Generated || Planed)
+                InvalidateViewerSurface?.Invoke();
+            else
+                InvalidateViewerVisual?.Invoke();
+
             ViewerLifecycleDiagnostics.Write(
                 "HaulView.Activate.Done",
                 FormatViewerLifecycleState($"generated={Generated}"));

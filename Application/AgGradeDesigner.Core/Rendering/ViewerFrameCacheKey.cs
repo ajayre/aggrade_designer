@@ -64,6 +64,53 @@ namespace AgGradeDesigner.Core.Rendering
         private const int CACHE_SCHEMA_VERSION = 3;
 
         /// <summary>
+        /// Identifies the ground a project holds now. It changes when the survey or design is replaced or edited.
+        /// </summary>
+        /// <param name="Project">Open project.</param>
+        /// <returns>Text that is the same only while the ground is.</returns>
+        static public string DescribeGround
+            (
+            ProjectDocument? Project
+            )
+        {
+            return Project == null
+                ? ""
+                : String.Join("-", Id(Project), Id(Project.Survey), Id(Project.DesignGrid), Project.TopoGeometryDirty.GroundRevision);
+        }
+
+        /// <summary>
+        /// Identifies everything in a project that a frame is drawn from: the ground, the haul, and the water.
+        /// A frame made from other data then has another key, so it is never shown in place of a new one.
+        /// </summary>
+        /// <param name="Project">Open project.</param>
+        /// <returns>Text that is the same only while the data is.</returns>
+        static public string DescribeData
+            (
+            ProjectDocument? Project
+            )
+        {
+            return Project == null
+                ? ""
+                : String.Join(
+                    "-",
+                    DescribeGround(Project),
+                    Id(Project.HaulData),
+                    Id(Project.HaulData?.Landplane),
+                    Id(Project.Water.Settings),
+                    Id(Project.Water.ExistingSurfaceCache),
+                    Id(Project.Water.ProposedSurfaceCache));
+        }
+
+        /// <summary>Tells one object from another without looking inside it.</summary>
+        static private int Id
+            (
+            object? Item
+            )
+        {
+            return Item == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Item);
+        }
+
+        /// <summary>
         /// Returns true when the elevation mesh must be rebuilt before rendering.
         /// </summary>
         static public bool NeedsSurfaceRebuild

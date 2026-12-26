@@ -1539,7 +1539,6 @@ namespace AgGradeDesigner.ViewModels
 
                 bool NeedsInitialCameraFit = Mode == ViewMode.ThreeD && _ApplyInitial3DCameraOnNextEntry && HasSurvey;
                 bool HasCachedFrame = !NeedsInitialCameraFit && (HasCachedViewerFrame?.Invoke(Mode) ?? false);
-                bool CanReusePreparedFrame = HasCachedFrame;
                 ViewerLifecycleDiagnostics.Write(
                     "ViewMode.Prepare",
                     FormatViewerLifecycleState(
@@ -1551,14 +1550,6 @@ namespace AgGradeDesigner.ViewModels
                         QueueInitial3DCameraFit?.Invoke();
                         _ApplyInitial3DCameraOnNextEntry = false;
                     }
-
-                    // Keep warm 3D frames when the cache fingerprint still matches after the mode switch.
-                    if (!CanReusePreparedFrame)
-                        InvalidateViewer3DFrameCache?.Invoke();
-                }
-                else if (!CanReusePreparedFrame)
-                {
-                    InvalidateViewer2DFrameCache?.Invoke();
                 }
 
                 IProgress<int>? Progress = null;
