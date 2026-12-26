@@ -102,6 +102,9 @@ namespace AgGradeDesigner.Core.Export
             DesignGrid Grid = Project.DesignGrid!;
             Grid.EnsureCentroidsFromUtm();
 
+            // intent: worked out before the old file is deleted, so a failure here does not lose it
+            IReadOnlyList<FillSpot> FillSpots = FindFillSpots(Project);
+
             // intent: replace any prior file so schema and rows match this export exactly (§7.1.5 overwrite)
             if (File.Exists(ResolvedPath))
                 File.Delete(ResolvedPath);
@@ -137,6 +140,7 @@ namespace AgGradeDesigner.Core.Export
 
                         WriteFlowArrows(Connection, Transaction, Grid, Project);
                         WritePivot(Connection, Transaction, Project.HaulData);
+                        WriteFillSpots(Connection, Transaction, Project, FillSpots);
                         ReportProgress(Progress, AgControlConstants.PROGRESS_OVERLAYS_PERCENT);
                     }
 
@@ -720,6 +724,68 @@ namespace AgGradeDesigner.Core.Export
             {
                 Command.Transaction = Transaction;
                 Command.CommandText = Sql;
+                Command.ExecuteNonQuery();
+            }
+        }
+
+        /// <summary>
+        /// Finds the low spots to fill before planing. The planing is not saved with the project, so it is worked out
+        /// here when the haul has not been shown yet or the landplane size has changed since.
+        /// </summary>
+        /// <param name="Project">Project being exported.</param>
+        /// <returns>Spots in the order Designer numbers them. Empty without a haul plan or a landplane.</returns>
+        static private IReadOnlyList<FillSpot> FindFillSpots
+            (
+            ProjectDocument Project
+            )
+        {
+            if (!Project.HasHaulData || Project.HaulData is not HaulData Haul || Haul.Payload.Grid == null)
+                return Array.Empty<FillSpot>();
+
+            LandplaneResult? Landplane = LandplaneService.IsCurrent(Haul, Project.HaulSettings)
+                ? Haul.Landplane
+                : LandplaneService.Simulate(Project, Haul, Project.HaulSettings);
+            return Landplane?.FillFirst ?? Array.Empty<FillSpot>();
+        }
+
+        /// <summary>
+        /// Writes the low spots to fill with the scraper before planing, numbered as on Designer's map.
+        /// </summary>
+        /// <param name="Connection">Open SQLite connection.</param>
+        /// <param name="Transaction">Active write transaction.</param>
+        /// <param name="Project">Project being exported, with a haul plan.</param>
+        /// <param name="Spots">Spots in number order.</param>
+        static private void WriteFillSpots
+            (
+            SqliteConnection Connection,
+            SqliteTransaction Transaction,
+            ProjectDocument Project,
+            IReadOnlyList<FillSpot> Spots
+            )
+        {
+            if (Spots.Count == 0)
+                return;
+
+            HaulGrid Grid = Project.HaulData!.Grid;
+            // Dirt packs down, so a yard of fill takes more than a yard of cut. Designer lists the spots the same way.
+            double CutPerFill = (Project.DesignParameters ?? new DesignParameters()).CutFillRatio;
+            for (int Index = 0; Index < Spots.Count; Index++)
+            {
+                FillSpot Spot = Spots[Index];
+                UTM.ToLatLon(Grid.Zone, Grid.IsNorthern, Spot.X, Spot.Y, out double Latitude, out double Longitude);
+                using SqliteCommand Command = Connection.CreateCommand();
+                Command.Transaction = Transaction;
+                Command.CommandText =
+                    "INSERT INTO FillSpots (SpotNumber, Latitude, Longitude, EastingM, NorthingM, RadiusM, FillBcy, DepthMm) " +
+                    "VALUES ($Number, $Lat, $Lon, $Easting, $Northing, $Radius, $Fill, $Depth);";
+                Command.Parameters.AddWithValue("$Number", Index + 1);
+                Command.Parameters.AddWithValue("$Lat", Latitude);
+                Command.Parameters.AddWithValue("$Lon", Longitude);
+                Command.Parameters.AddWithValue("$Easting", Spot.X);
+                Command.Parameters.AddWithValue("$Northing", Spot.Y);
+                Command.Parameters.AddWithValue("$Radius", Spot.RadiusM);
+                Command.Parameters.AddWithValue("$Fill", Spot.Yards * CutPerFill);
+                Command.Parameters.AddWithValue("$Depth", Spot.DepthM * AgControlConstants.MM_PER_METRE);
                 Command.ExecuteNonQuery();
             }
         }

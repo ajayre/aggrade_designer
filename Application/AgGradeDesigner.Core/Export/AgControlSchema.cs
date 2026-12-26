@@ -142,6 +142,18 @@ namespace AgGradeDesigner.Core.Export
               HaulPath INTEGER NOT NULL PRIMARY KEY,
               BearingDeg REAL NOT NULL
             );
+            """,
+            """
+            CREATE TABLE FillSpots (
+              SpotNumber INTEGER PRIMARY KEY,
+              Latitude REAL NOT NULL,
+              Longitude REAL NOT NULL,
+              EastingM REAL NOT NULL,
+              NorthingM REAL NOT NULL,
+              RadiusM REAL NOT NULL,
+              FillBcy REAL NOT NULL,
+              DepthMm REAL NOT NULL
+            );
             """
         };
     }

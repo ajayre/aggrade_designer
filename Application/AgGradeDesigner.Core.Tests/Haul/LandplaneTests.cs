@@ -3,6 +3,9 @@ using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Tests.Import;
+using AgGradeDesigner.Core.Tests.TestFixtures;
+
+using Microsoft.Data.Sqlite;
 
 using Xunit.Abstractions;
 
@@ -134,6 +137,55 @@ namespace AgGradeDesigner.Core.Tests.Haul
             {
                 Assert.NotEmpty(Pass.Change.Cells);
                 Assert.DoesNotContain(Pass.Change.Cells, Cell => Cell % SIZE is >= 70 and < 80);
+            }
+        }
+
+        [Fact]
+        public void TheShop2_FillSpotsAreExported_WithoutShowingTheHaulFirst
+            (
+            )
+        {
+            ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
+            // The planing is left out, as in a project that has just been opened.
+            HaulData Data = new HaulData { Payload = SharedHaulPlans.Get(Project, new HaulSettings()).Payload };
+            Project.HaulData = Data;
+            IReadOnlyList<FillSpot> Expected = LandplaneService.Simulate(Project, Data, Project.HaulSettings)!.FillFirst;
+            Assert.NotEmpty(Expected);
+            string ControlPath = TempFile.Write(AgControlConstants.FILE_EXTENSION, string.Empty);
+            try
+            {
+                AgControlExporter.Export(ControlPath, Project);
+                Assert.Null(Data.Landplane);
+                using (SqliteConnection Connection = new SqliteConnection($"Data Source={ControlPath};Mode=ReadOnly;Pooling=False"))
+                {
+                    Connection.Open();
+                    using SqliteCommand Command = Connection.CreateCommand();
+                    Command.CommandText =
+                        "SELECT SpotNumber, Latitude, Longitude, EastingM, NorthingM, RadiusM, FillBcy, DepthMm FROM FillSpots ORDER BY SpotNumber;";
+                    using SqliteDataReader Reader = Command.ExecuteReader();
+                    double CutPerFill = (Project.DesignParameters ?? new DesignParameters()).CutFillRatio;
+                    for (int Index = 0; Index < Expected.Count; Index++)
+                    {
+                        FillSpot Spot = Expected[Index];
+                        Assert.True(Reader.Read());
+                        Assert.Equal(Index + 1, Reader.GetInt32(0));
+                        UTM.UTMCoordinate Place = UTM.FromLatLon(Reader.GetDouble(1), Reader.GetDouble(2));
+                        Assert.Equal(Spot.X, Place.Easting, 2);
+                        Assert.Equal(Spot.Y, Place.Northing, 2);
+                        Assert.Equal(Spot.X, Reader.GetDouble(3), 6);
+                        Assert.Equal(Spot.Y, Reader.GetDouble(4), 6);
+                        Assert.Equal(Spot.RadiusM, Reader.GetDouble(5), 6);
+                        Assert.Equal(Spot.Yards * CutPerFill, Reader.GetDouble(6), 6);
+                        Assert.Equal(Spot.DepthM * 1000.0, Reader.GetDouble(7), 6);
+                        _Output.WriteLine($"{Index + 1}: {Reader.GetDouble(1):F7} {Reader.GetDouble(2):F7}  {Reader.GetDouble(6):F1} BCY  {Reader.GetDouble(7):F0} mm");
+                    }
+
+                    Assert.False(Reader.Read());
+                }
+            }
+            finally
+            {
+                TempFile.DeleteIfExists(ControlPath);
             }
         }
 

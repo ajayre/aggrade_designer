@@ -46,7 +46,8 @@ namespace AgGradeDesigner.Core.Tests.Export
             "HaulRoutes",
             "PivotConfig",
             "PivotMoves",
-            "PivotPassBearings"
+            "PivotPassBearings",
+            "FillSpots"
         };
 
         /// <summary>
@@ -83,6 +84,7 @@ namespace AgGradeDesigner.Core.Tests.Export
                     Assert.Equal(0, CountRows(Connection, "HaulRoutes"));
                     Assert.Equal(0, CountRows(Connection, "HaulArrows"));
                     Assert.Equal(0, CountRows(Connection, "PivotMoves"));
+                    Assert.Equal(0, CountRows(Connection, "FillSpots"));
                     Assert.Equal(0, CountRows(Connection, "Events"));
                     Assert.Equal(0, CountRows(Connection, "LevelingOperation"));
 
