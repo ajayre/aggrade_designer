@@ -3170,6 +3170,7 @@ namespace AgGradeDesigner.Controls
                 Contours = Source.Contours,
                 Hillshade = Source.Hillshade,
                 Benchmarks = Source.Benchmarks,
+                Features = Source.Features,
                 HaulFlow = Source.HaulFlow,
                 Water = Source.Water,
                 DesignOverlay = Source.DesignOverlay,

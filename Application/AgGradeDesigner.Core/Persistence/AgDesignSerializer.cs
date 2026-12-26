@@ -645,6 +645,7 @@ namespace AgGradeDesigner.Core.Persistence
                     new XAttribute("contours", State.Display.Contours ? "true" : "false"),
                     new XAttribute("hillshade", State.Display.Hillshade ? "true" : "false"),
                     new XAttribute("benchmarks", State.Display.Benchmarks ? "true" : "false"),
+                    new XAttribute("features", State.Display.Features ? "true" : "false"),
                     new XAttribute("haulFlow", State.Display.HaulFlow ? "true" : "false"),
                     new XAttribute("water", State.Display.Water ? "true" : "false"),
                     new XAttribute("designOverlay", State.Display.DesignOverlay ? "true" : "false"),
@@ -690,6 +691,7 @@ namespace AgGradeDesigner.Core.Persistence
                 State.Display.Contours = ParseBoolAttr(Toggles, "contours", true);
                 State.Display.Hillshade = ParseBoolAttr(Toggles, "hillshade", true);
                 State.Display.Benchmarks = ParseBoolAttr(Toggles, "benchmarks", true);
+                State.Display.Features = ParseBoolAttr(Toggles, "features", true);
                 State.Display.HaulFlow = ParseBoolAttr(Toggles, "haulFlow", false);
                 State.Display.Water = ParseBoolAttr(Toggles, "water", false);
                 State.Display.DesignOverlay = ParseBoolAttr(Toggles, "designOverlay", false);

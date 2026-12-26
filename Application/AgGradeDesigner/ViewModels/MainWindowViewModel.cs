@@ -390,6 +390,17 @@ namespace AgGradeDesigner.ViewModels
         private bool _BenchmarksToggle = true;
 
         /// <summary>
+        /// Saved road and well pad visibility toggle.
+        /// </summary>
+        [ObservableProperty]
+        private bool _FeaturesToggle = true;
+
+        /// <summary>
+        /// Feature edit mode at the last session change, so the start of an edit can be told from a later step.
+        /// </summary>
+        private FeatureEditMode _LastFeatureEditMode = FeatureEditMode.None;
+
+        /// <summary>
         /// Haul transport flow arrow overlay visibility toggle.
         /// </summary>
         [ObservableProperty]
@@ -996,6 +1007,19 @@ namespace AgGradeDesigner.ViewModels
                 Avalonia.Threading.Dispatcher.UIThread.Post(() => OnFeatureEditChanged(Kind));
                 return;
             }
+
+            FeatureEditMode Mode = FeatureEdits.Mode;
+            bool EditStarted = Mode != _LastFeatureEditMode;
+            _LastFeatureEditMode = Mode;
+            bool IsRoadOrWellEdit =
+                (Mode == FeatureEditMode.AddWells) ||
+                (Mode == FeatureEditMode.EditWell) ||
+                (Mode == FeatureEditMode.AddRoad) ||
+                (Mode == FeatureEditMode.AddEdgeRoad) ||
+                (Mode == FeatureEditMode.EditRoad);
+            // Otherwise a road or pad would vanish from the map as soon as it was saved.
+            if (EditStarted && IsRoadOrWellEdit)
+                FeaturesToggle = true;
 
             InvalidateViewerVisual?.Invoke();
         }
@@ -2051,6 +2075,23 @@ namespace AgGradeDesigner.ViewModels
 
             SyncDisplayToProject();
             OnPropertyChanged(nameof(Display));
+        }
+
+        /// <summary>
+        /// Mirrors the features toggle into project display settings.
+        /// </summary>
+        /// <param name="Value">New road and well pad visibility.</param>
+        partial void OnFeaturesToggleChanged
+            (
+            bool Value
+            )
+        {
+            if (_SuppressDisplaySync)
+                return;
+
+            SyncDisplayToProject();
+            // Features are drawn over the finished frame, so the frame itself does not need rebuilding.
+            InvalidateViewerVisual?.Invoke();
         }
 
         /// <summary>
@@ -3171,6 +3212,7 @@ namespace AgGradeDesigner.ViewModels
             ContoursToggle = _Project.ViewerState.Display.Contours;
             HillshadeToggle = _Project.ViewerState.Display.Hillshade;
             BenchmarksToggle = _Project.ViewerState.Display.Benchmarks;
+            FeaturesToggle = _Project.ViewerState.Display.Features;
             HaulFlowToggle = _Project.ViewerState.Display.HaulFlow;
             WaterToggle = _Project.ViewerState.Display.Water;
             DesignOverlayToggle = _Project.ViewerState.Display.DesignOverlay;
@@ -3295,6 +3337,7 @@ namespace AgGradeDesigner.ViewModels
             D.Contours = ContoursToggle;
             D.Hillshade = HillshadeToggle;
             D.Benchmarks = BenchmarksToggle;
+            D.Features = FeaturesToggle;
             D.HaulFlow = HaulFlowToggle;
             D.Water = WaterToggle;
             D.DesignOverlay = DesignOverlayToggle;

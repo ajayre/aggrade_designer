@@ -1112,6 +1112,8 @@ namespace AgGradeDesigner.Controls
 
             DrawPivot(Context, Width, Height);
             FieldFeatureSet Features = Project.Features;
+            // The Features toggle hides saved roads and well pads only. A draft always shows, so it can be placed.
+            bool ShowSaved = Project.ViewerState.Display.Features;
             FeatureEditSession? Session = FeatureEditSession;
             if ((Session != null) &&
                 Session.ShowRoadReach &&
@@ -1147,7 +1149,7 @@ namespace AgGradeDesigner.Controls
             if ((Features.Roads.Count > 0) || ((Session != null) && Session.IsAddingRoad))
                 EnsureRoadCheck();
 
-            for (int Index = 0; Index < Features.Roads.Count; Index++)
+            for (int Index = 0; ShowSaved && (Index < Features.Roads.Count); Index++)
             {
                 RoadFeature Road = Features.Roads[Index];
                 if ((Mode == FeatureEditMode.EditRoad) && string.Equals(Road.Id, EditingId, StringComparison.Ordinal))
@@ -1199,7 +1201,7 @@ namespace AgGradeDesigner.Controls
             if ((Session != null) && (Mode == FeatureEditMode.AddEdgeRoad))
                 DrawEdgeRoadDraft(Context, Session);
 
-            for (int Index = 0; Index < Features.Wells.Count; Index++)
+            for (int Index = 0; ShowSaved && (Index < Features.Wells.Count); Index++)
             {
                 WellFeature Well = Features.Wells[Index];
                 if ((Mode == FeatureEditMode.EditWell) && string.Equals(Well.Id, EditingId, StringComparison.Ordinal))

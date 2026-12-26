@@ -55,6 +55,7 @@ namespace AgGradeDesigner.Core.Tests.Models
             Assert.True(Display.Contours);
             Assert.True(Display.Hillshade);
             Assert.True(Display.Benchmarks);
+            Assert.True(Display.Features);
             Assert.False(Display.DesignOverlay);
         }
     }
