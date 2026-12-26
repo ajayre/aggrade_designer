@@ -14,10 +14,21 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
             Vk VkApi,
             PhysicalDevice PhysicalDevice,
             uint TypeFilter,
-            MemoryPropertyFlags RequiredProperties
+            MemoryPropertyFlags RequiredProperties,
+            MemoryPropertyFlags PreferredProperties = 0
             )
         {
             VkApi.GetPhysicalDeviceMemoryProperties(PhysicalDevice, out PhysicalDeviceMemoryProperties MemoryProperties);
+            MemoryPropertyFlags WantedProperties = RequiredProperties | PreferredProperties;
+            for (uint Index = 0; (PreferredProperties != 0) && (Index < MemoryProperties.MemoryTypeCount); Index++)
+            {
+                if (((TypeFilter & (1u << (int)Index)) != 0)
+                    && (MemoryProperties.MemoryTypes[(int)Index].PropertyFlags & WantedProperties) == WantedProperties)
+                {
+                    return Index;
+                }
+            }
+
             for (uint Index = 0; Index < MemoryProperties.MemoryTypeCount; Index++)
             {
                 if (((TypeFilter & (1u << (int)Index)) != 0)
@@ -38,7 +49,8 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
             ulong Size,
             BufferUsageFlags Usage,
             MemoryPropertyFlags Properties,
-            out DeviceMemory Memory
+            out DeviceMemory Memory,
+            MemoryPropertyFlags PreferredProperties = 0
             )
         {
             BufferCreateInfo BufferInfo = new BufferCreateInfo
@@ -58,7 +70,7 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
             {
                 SType = StructureType.MemoryAllocateInfo,
                 AllocationSize = Requirements.Size,
-                MemoryTypeIndex = FindMemoryType(VkApi, PhysicalDevice, Requirements.MemoryTypeBits, Properties)
+                MemoryTypeIndex = FindMemoryType(VkApi, PhysicalDevice, Requirements.MemoryTypeBits, Properties, PreferredProperties)
             };
 
             Result AllocateResult = VkApi.AllocateMemory(Device, in AllocateInfo, null, out Memory);

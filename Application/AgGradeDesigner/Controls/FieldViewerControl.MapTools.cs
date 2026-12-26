@@ -700,7 +700,7 @@ namespace AgGradeDesigner.Controls
                 out double OrbitLon,
                 OverlayCameraSource);
 
-            FieldCamera3D Camera = new FieldCamera3D(
+            FieldCamera3D Camera = _FeatureOverlayCamera ?? new FieldCamera3D(
                 _Surface,
                 HeadingDeg,
                 PitchDeg,
@@ -709,6 +709,8 @@ namespace AgGradeDesigner.Controls
                 OrbitLat,
                 OrbitLon,
                 ContentView);
+            if (_IsDrawingFeatureOverlay)
+                _FeatureOverlayCamera = Camera;
 
             double DisplayElevation = ResolveToolFeatureDisplayElevation(Latitude, Longitude);
             // A road point past the field has no surface sample. Project it on the field's lowest ground so the marker stays on the map.

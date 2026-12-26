@@ -263,6 +263,9 @@ namespace AgGradeDesigner.Controls
         /// <summary>Coalesced interactive view refresh interval in milliseconds.</summary>
         private const int INTERACTIVE_VIEW_REFRESH_MS = 150;
 
+        /// <summary>The same interval in 3D, where the graphics card makes the frames.</summary>
+        private const int INTERACTIVE_3D_VIEW_REFRESH_MS = 33;
+
         /// <summary>Coalesced satellite tile arrival handling interval in milliseconds.</summary>
         private const int SATELLITE_TILE_REFRESH_MS = 150;
 
@@ -2926,12 +2929,20 @@ namespace AgGradeDesigner.Controls
             (
             )
         {
+            TimeSpan Interval = TimeSpan.FromMilliseconds(
+                ViewMode == ViewMode.ThreeD ? INTERACTIVE_3D_VIEW_REFRESH_MS : INTERACTIVE_VIEW_REFRESH_MS);
             if (_InteractiveViewRefreshTimer != null)
+            {
+                // Setting the interval restarts the wait, so set it only when the view mode has changed it.
+                if (_InteractiveViewRefreshTimer.Interval != Interval)
+                    _InteractiveViewRefreshTimer.Interval = Interval;
+
                 return;
+            }
 
             Avalonia.Threading.DispatcherTimer Timer = new Avalonia.Threading.DispatcherTimer
             {
-                Interval = TimeSpan.FromMilliseconds(INTERACTIVE_VIEW_REFRESH_MS)
+                Interval = Interval
             };
             Timer.Tick += OnInteractiveViewRefreshTick;
             Timer.Start();
@@ -2964,6 +2975,10 @@ namespace AgGradeDesigner.Controls
             )
         {
             if (!_InteractiveViewNeedsRefresh)
+                return;
+
+            // A 3D frame is still being made. It redraws the view when it is done, and the next tick starts the latest one.
+            if ((ViewMode == ViewMode.ThreeD) && !string.IsNullOrEmpty(_InFlightInteractive3DCacheKey))
                 return;
 
             _InteractiveViewNeedsRefresh = false;

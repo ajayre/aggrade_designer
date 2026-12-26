@@ -6,6 +6,7 @@ using Avalonia.Media;
 
 using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Models;
+using AgGradeDesigner.Rendering;
 
 namespace AgGradeDesigner.Controls
 {
@@ -1060,13 +1061,46 @@ namespace AgGradeDesigner.Controls
             return true;
         }
 
+        /// <summary>True while features are being drawn, when every point is projected with the same camera.</summary>
+        private bool _IsDrawingFeatureOverlay;
+
+        /// <summary>Camera for the feature drawing in progress, or null until its first point is projected.</summary>
+        private FieldCamera3D? _FeatureOverlayCamera;
+
+        /// <summary>
+        /// Draws the features with one camera for the whole drawing.
+        /// Making a camera reads every surface sample, which is too slow to do for each road point.
+        /// </summary>
+        /// <param name="Context">Avalonia drawing context.</param>
+        /// <param name="Width">Viewport width in pixels.</param>
+        /// <param name="Height">Viewport height in pixels.</param>
+        private void DrawFieldFeatureOverlay
+            (
+            DrawingContext Context,
+            int Width,
+            int Height
+            )
+        {
+            _FeatureOverlayCamera = null;
+            _IsDrawingFeatureOverlay = true;
+            try
+            {
+                DrawFieldFeatures(Context, Width, Height);
+            }
+            finally
+            {
+                _IsDrawingFeatureOverlay = false;
+                _FeatureOverlayCamera = null;
+            }
+        }
+
         /// <summary>
         /// Draws committed wells, roads, and reference points, plus the unsaved draft, above the field.
         /// </summary>
         /// <param name="Context">Avalonia drawing context.</param>
         /// <param name="Width">Viewport width in pixels.</param>
         /// <param name="Height">Viewport height in pixels.</param>
-        private void DrawFieldFeatureOverlay
+        private void DrawFieldFeatures
             (
             DrawingContext Context,
             int Width,

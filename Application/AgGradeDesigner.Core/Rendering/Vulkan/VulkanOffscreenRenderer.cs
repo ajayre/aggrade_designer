@@ -1270,7 +1270,9 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
                 _ReadbackSize,
                 BufferUsageFlags.TransferDstBit,
                 MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit,
-                out _ReadbackMemory);
+                out _ReadbackMemory,
+                // The processor reads the whole frame from here, which is very slow from uncached memory.
+                PreferredProperties: MemoryPropertyFlags.HostCachedBit);
         }
 
         /// <summary>

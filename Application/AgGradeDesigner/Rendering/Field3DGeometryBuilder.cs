@@ -180,7 +180,7 @@ namespace AgGradeDesigner.Rendering
                     haulRouteScrubIndex));
 
             // intent: exaggeration is applied after cache lookup so slider drags reuse mesh topology
-            StaticGeometry = ApplyVerticalExaggerationToStaticGeometry(StaticGeometry, Camera, FlatPlane);
+            StaticGeometry = ResolveExaggeratedGeometry(StaticGeometry, Camera, FlatPlane);
 
             if (ShowSatellite && Satellite != null)
             {
@@ -1407,6 +1407,50 @@ namespace AgGradeDesigner.Rendering
                 VerticalExaggeration: MIN_VERTICAL_EXAGGERATION,
                 ReliefView: ContentView,
                 GroundPlaneClearanceM: FLAT_OVERLAY_Z_LIFT_NONE);
+        }
+
+        /// <summary>Guards the exaggerated geometry made last.</summary>
+        static private readonly object ExaggeratedSync = new object();
+
+        /// <summary>True-scale geometry that <see cref="_Exaggerated"/> was made from.</summary>
+        static private GpuFieldStaticGeometry? _ExaggeratedSource;
+
+        /// <summary>Camera values that <see cref="_Exaggerated"/> was made with.</summary>
+        static private (double Exaggeration, double ReliefScale, double MinElevation, double ClearanceM) _ExaggeratedFor;
+
+        /// <summary>Exaggerated geometry made last.</summary>
+        static private GpuFieldStaticGeometry? _Exaggerated;
+
+        /// <summary>
+        /// Applies the active camera's vertical exaggeration, or gives back the last result when nothing it depends on has changed.
+        /// Orbiting changes none of it, and the renderer does not upload the same arrays twice.
+        /// </summary>
+        /// <param name="Source">Cached model-space geometry stored at true-scale relief.</param>
+        /// <param name="Camera">Active orbit camera carrying exaggeration and ground clearance.</param>
+        /// <param name="FlatPlane">When true, cached Z already represents flat overlay lift only.</param>
+        /// <returns>Geometry with relief vertices remapped for the active exaggeration setting.</returns>
+        static private GpuFieldStaticGeometry ResolveExaggeratedGeometry
+            (
+            GpuFieldStaticGeometry Source,
+            FieldCamera3D Camera,
+            bool FlatPlane
+            )
+        {
+            if (FlatPlane)
+                return Source;
+
+            (double, double, double, double) For = (Camera.VerticalExaggeration, Camera.ReliefScale, Camera.MinElevation, Camera.GroundPlaneClearanceM);
+            lock (ExaggeratedSync)
+            {
+                if ((_Exaggerated == null) || !ReferenceEquals(Source, _ExaggeratedSource) || !For.Equals(_ExaggeratedFor))
+                {
+                    _Exaggerated = ApplyVerticalExaggerationToStaticGeometry(Source, Camera, FlatPlane);
+                    _ExaggeratedSource = Source;
+                    _ExaggeratedFor = For;
+                }
+
+                return _Exaggerated;
+            }
         }
 
         /// <summary>

@@ -1,6 +1,7 @@
 using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Rendering;
+using AgGradeDesigner.Core.Rendering.Vulkan;
 using AgGradeDesigner.Core.Tests.TestFixtures;
 using AgGradeDesigner.Rendering;
 
@@ -62,6 +63,35 @@ namespace AgGradeDesigner.Core.Tests.Performance
                 FieldRenderer3DBenchmark.SeedSolidSatelliteTile(Satellite, Zoom, TileX, TileY, new SKColor(90, 110, 70));
 
             FieldRenderer3DBenchmark.Render3DFrame(Surface, Project, Display, Satellite: Satellite);
+        }
+
+        /// <summary>
+        /// Orbiting must reuse the exaggerated vertices, and changing the exaggeration must not.
+        /// </summary>
+        [Fact]
+        public void BuildFrame_ReusesVerticesUntilExaggerationChanges
+            (
+            )
+        {
+            (FieldSurfaceSampler Surface, ProjectDocument Project) = FieldRenderer3DBenchmark.BuildFakeField01Scene();
+            DisplaySettings Display = FieldRenderer3DBenchmark.CreateDefaultDisplay(Satellite: false);
+            GpuFieldFrame Frame(double HeadingDeg, double Exaggeration) => Field3DGeometryBuilder.BuildFrame(
+                Surface,
+                Project,
+                FieldContentView.Existing,
+                Display,
+                new FieldCamera3D(Surface, HeadingDeg, 35.0, 800.0, Exaggeration, null, null, FieldContentView.Existing),
+                SKRect.Create(0, 0, 640, 480));
+
+            GpuFieldFrame First = Frame(45.0, 1.0);
+            GpuFieldFrame Turned = Frame(90.0, 1.0);
+            GpuFieldFrame Taller = Frame(90.0, 2.0);
+            GpuFieldFrame Back = Frame(90.0, 1.0);
+
+            Assert.NotEmpty(First.MeshVertices);
+            Assert.Same(First.MeshVertices, Turned.MeshVertices);
+            Assert.NotEqual(First.MeshVertices.Max(Vertex => Vertex.ModelZ), Taller.MeshVertices.Max(Vertex => Vertex.ModelZ));
+            Assert.Equal(First.MeshVertices.Select(Vertex => Vertex.ModelZ), Back.MeshVertices.Select(Vertex => Vertex.ModelZ));
         }
     }
 }
