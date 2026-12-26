@@ -15,6 +15,12 @@ namespace AgGradeDesigner.Core.Features
         /// <summary>Centreline or single pad centre being drawn or dragged.</summary>
         private readonly List<DraftVertex> _EditableVertices = new List<DraftVertex>();
 
+        /// <summary>Places clicked along the field edge during <see cref="FeatureEditMode.AddEdgeRoad"/>.</summary>
+        private readonly List<FeatureVertex> _EdgeRoadClicks = new List<FeatureVertex>();
+
+        /// <summary>Lays a road along the field edge through the clicks, for a bed width, height, and side slope. Null until it is ready.</summary>
+        private Func<IReadOnlyList<FeatureVertex>, double, double, double, List<FeatureVertex>>? _EdgeRoadPlanner;
+
         /// <summary>Pad diameter copied onto each new well click.</summary>
         private double _NewWellPadDiameterM = FieldFeatureSet.DefaultPadDiameterM;
 
@@ -51,6 +57,12 @@ namespace AgGradeDesigner.Core.Features
         /// <summary>True while an add or edit operation is open.</summary>
         public bool IsActive => Mode != FeatureEditMode.None;
 
+        /// <summary>True while a new road is being placed, point by point or along the field edge.</summary>
+        public bool IsAddingRoad => (Mode == FeatureEditMode.AddRoad) || (Mode == FeatureEditMode.AddEdgeRoad);
+
+        /// <summary>Places clicked along the field edge for the road being laid.</summary>
+        public IReadOnlyList<FeatureVertex> EdgeRoadClicks => _EdgeRoadClicks;
+
         /// <summary>Wells placed in the current add operation, not yet saved.</summary>
         public IReadOnlyList<WellDraft> DraftWells => _DraftWells;
 
@@ -77,7 +89,7 @@ namespace AgGradeDesigner.Core.Features
 
         /// <summary>True when the map should draw an unsaved well, reference point, or centreline.</summary>
         public bool HasDraftGeometry =>
-            (_DraftWells.Count > 0) || (_DraftReferencePoints.Count > 0) || (_EditableVertices.Count > 0);
+            (_DraftWells.Count > 0) || (_DraftReferencePoints.Count > 0) || (_EditableVertices.Count > 0) || (_EdgeRoadClicks.Count > 0);
 
         /// <summary>
         /// Starts placing new wells. Each map click adds one pad centre.
@@ -109,6 +121,96 @@ namespace AgGradeDesigner.Core.Features
             ResetDraft(FeatureEditMode.AddRoad);
             AssignRoadSection(BedWidthM, HeightM, SideSlope);
             Changed?.Invoke(FeatureEditChangeKind.Structure);
+        }
+
+        /// <summary>
+        /// Starts laying one road just inside the field edge. Each map click picks a place along the edge,
+        /// and the road follows the edge from the first click to the last.
+        /// </summary>
+        /// <param name="BedWidthM">Road bed width applied when the road is saved, in metres.</param>
+        /// <param name="HeightM">Embankment height applied when the road is saved, in metres.</param>
+        /// <param name="SideSlope">Side slope applied when the road is saved, as horizontal run per one vertical.</param>
+        public void BeginAddEdgeRoad
+            (
+            double BedWidthM,
+            double HeightM,
+            double SideSlope
+            )
+        {
+            ResetDraft(FeatureEditMode.AddEdgeRoad);
+            AssignRoadSection(BedWidthM, HeightM, SideSlope);
+            Changed?.Invoke(FeatureEditChangeKind.Structure);
+        }
+
+        /// <summary>
+        /// Sets what lays roads along the field edge. It takes a moment to get ready after a project opens,
+        /// so clicks made before then are kept and laid now.
+        /// </summary>
+        /// <param name="Planner">Takes the clicks, bed width, height, and side slope. Null when there is no field.</param>
+        public void SetEdgeRoadPlanner
+            (
+            Func<IReadOnlyList<FeatureVertex>, double, double, double, List<FeatureVertex>>? Planner
+            )
+        {
+            _EdgeRoadPlanner = Planner;
+            if (Mode == FeatureEditMode.AddEdgeRoad)
+                LayEdgeRoad();
+        }
+
+        /// <summary>
+        /// Adds one place along the field edge and lays the road again.
+        /// </summary>
+        /// <param name="Latitude">Click latitude in decimal degrees.</param>
+        /// <param name="Longitude">Click longitude in decimal degrees.</param>
+        public void AddEdgeRoadClick
+            (
+            double Latitude,
+            double Longitude
+            )
+        {
+            if (Mode != FeatureEditMode.AddEdgeRoad)
+                return;
+
+            _EdgeRoadClicks.Add(new FeatureVertex(Latitude, Longitude));
+            LayEdgeRoad();
+        }
+
+        /// <summary>
+        /// Gives the edge road as it would be with one more click. Nothing is stored.
+        /// </summary>
+        /// <param name="Latitude">Pointer latitude in decimal degrees.</param>
+        /// <param name="Longitude">Pointer longitude in decimal degrees.</param>
+        /// <returns>Centreline vertices. Empty until there is a road.</returns>
+        public List<FeatureVertex> PreviewEdgeRoad
+            (
+            double Latitude,
+            double Longitude
+            )
+        {
+            if ((Mode != FeatureEditMode.AddEdgeRoad) || (_EdgeRoadPlanner == null) || (_EdgeRoadClicks.Count == 0))
+                return new List<FeatureVertex>();
+
+            List<FeatureVertex> Clicks = new List<FeatureVertex>(_EdgeRoadClicks) { new FeatureVertex(Latitude, Longitude) };
+            return _EdgeRoadPlanner(Clicks, _RoadBedWidthM, _RoadHeightM, _RoadSideSlope);
+        }
+
+        /// <summary>
+        /// Lays the edge road through the clicks and tells listeners.
+        /// </summary>
+        private void LayEdgeRoad
+            (
+            )
+        {
+            bool HadRoad = _EditableVertices.Count > 0;
+            _EditableVertices.Clear();
+            if (_EdgeRoadPlanner != null)
+            {
+                foreach (FeatureVertex Vertex in _EdgeRoadPlanner(_EdgeRoadClicks, _RoadBedWidthM, _RoadHeightM, _RoadSideSlope))
+                    _EditableVertices.Add(new DraftVertex(Vertex.Latitude, Vertex.Longitude));
+            }
+
+            // The draft row comes and goes with the road. Otherwise only its labels change.
+            Changed?.Invoke(HadRoad == (_EditableVertices.Count > 0) ? FeatureEditChangeKind.Geometry : FeatureEditChangeKind.Structure);
         }
 
         /// <summary>
@@ -482,7 +584,7 @@ namespace AgGradeDesigner.Core.Features
             double SideSlope
             )
         {
-            if ((Mode != FeatureEditMode.AddRoad) && (Mode != FeatureEditMode.EditRoad))
+            if (!IsAddingRoad && (Mode != FeatureEditMode.EditRoad))
                 return;
 
             bool ChangedSection = false;
@@ -504,7 +606,13 @@ namespace AgGradeDesigner.Core.Features
                 ChangedSection = true;
             }
 
-            if (ChangedSection)
+            if (!ChangedSection)
+                return;
+
+            // A wider road has to keep further from the edge.
+            if (Mode == FeatureEditMode.AddEdgeRoad)
+                LayEdgeRoad();
+            else
                 Changed?.Invoke(FeatureEditChangeKind.Geometry);
         }
 
@@ -542,7 +650,7 @@ namespace AgGradeDesigner.Core.Features
                 return Wrote;
             }
 
-            if (Mode == FeatureEditMode.AddRoad)
+            if (IsAddingRoad)
             {
                 bool Wrote = false;
                 if (_EditableVertices.Count >= FieldFeatureSet.MIN_ROAD_VERTICES)
@@ -646,6 +754,7 @@ namespace AgGradeDesigner.Core.Features
             _DraftWells.Clear();
             _DraftReferencePoints.Clear();
             _EditableVertices.Clear();
+            _EdgeRoadClicks.Clear();
             EditingFeatureId = null;
             _NewReferenceName = "";
             _EditingReferenceName = "";

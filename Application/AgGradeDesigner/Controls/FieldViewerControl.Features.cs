@@ -272,7 +272,7 @@ namespace AgGradeDesigner.Controls
             }
 
             if ((Session.Mode == FeatureEditMode.AddWells) ||
-                (Session.Mode == FeatureEditMode.AddRoad) ||
+                Session.IsAddingRoad ||
                 (Session.Mode == FeatureEditMode.AddReferencePoints))
             {
                 _FeatureAddArmed = true;
@@ -409,7 +409,7 @@ namespace AgGradeDesigner.Controls
             if (FeatureEditSession == null)
                 return;
 
-            bool AllowOutside = FeatureEditSession.Mode == FeatureEditMode.AddRoad;
+            bool AllowOutside = FeatureEditSession.IsAddingRoad;
             if (!TryPickWellOrRoadLatLon(Position, PreviewPick: false, AllowOutside, out double Latitude, out double Longitude, out Point Screen))
                 return;
 
@@ -423,6 +423,8 @@ namespace AgGradeDesigner.Controls
                 FeatureEditSession.AddReferenceAt(Latitude, Longitude);
             else if (FeatureEditSession.Mode == FeatureEditMode.AddRoad)
                 FeatureEditSession.AppendRoadVertex(Latitude, Longitude);
+            else if (FeatureEditSession.Mode == FeatureEditMode.AddEdgeRoad)
+                FeatureEditSession.AddEdgeRoadClick(Latitude, Longitude);
 
             InvalidateVisual();
         }
@@ -446,7 +448,7 @@ namespace AgGradeDesigner.Controls
 
             FeatureEditSession? Session = FeatureEditSession;
             bool WantPreview = (Session != null) &&
-                (Session.Mode == FeatureEditMode.AddRoad) &&
+                Session.IsAddingRoad &&
                 !_IsFeatureVertexDragging &&
                 CanUseFieldFeaturePointer();
             if (!WantPreview)
@@ -846,6 +848,7 @@ namespace AgGradeDesigner.Controls
             FeatureEditMode Mode = FeatureEditSession.Mode;
             return (Mode == FeatureEditMode.AddWells) ||
                 (Mode == FeatureEditMode.AddRoad) ||
+                (Mode == FeatureEditMode.AddEdgeRoad) ||
                 (Mode == FeatureEditMode.EditWell) ||
                 (Mode == FeatureEditMode.EditRoad);
         }
@@ -1039,7 +1042,7 @@ namespace AgGradeDesigner.Controls
                 return false;
 
             if ((Session.Mode != FeatureEditMode.AddWells) &&
-                (Session.Mode != FeatureEditMode.AddRoad) &&
+                !Session.IsAddingRoad &&
                 (Session.Mode != FeatureEditMode.AddReferencePoints))
                 return false;
 
@@ -1098,6 +1101,8 @@ namespace AgGradeDesigner.Controls
 
             string? EditingId = Session?.EditingFeatureId;
             FeatureEditMode Mode = Session?.Mode ?? FeatureEditMode.None;
+            if ((Features.Roads.Count > 0) || ((Session != null) && Session.IsAddingRoad))
+                EnsureRoadCheck();
 
             for (int Index = 0; Index < Features.Roads.Count; Index++)
             {
@@ -1143,6 +1148,9 @@ namespace AgGradeDesigner.Controls
                     FeatureEditRoadPen,
                     FeatureEditFillBrush);
             }
+
+            if ((Session != null) && (Mode == FeatureEditMode.AddEdgeRoad))
+                DrawEdgeRoadDraft(Context, Session);
 
             for (int Index = 0; Index < Features.Wells.Count; Index++)
             {
@@ -1441,7 +1449,7 @@ namespace AgGradeDesigner.Controls
             for (int PieceIndex = 0; PieceIndex < Pieces.Count; PieceIndex++)
             {
                 DrawRoadGuides(Context, Pieces[PieceIndex], BedWidthM, HeightM, SideSlope);
-                DrawCentreline(Context, Pieces[PieceIndex], RoadPen);
+                DrawCheckedCentreline(Context, Pieces[PieceIndex], BedWidthM, HeightM, SideSlope, RoadPen);
             }
 
             if (!DrawHandles)
@@ -1485,17 +1493,15 @@ namespace AgGradeDesigner.Controls
             for (int PieceIndex = 0; PieceIndex < Pieces.Count; PieceIndex++)
                 DrawRoadGuides(Context, Pieces[PieceIndex], BedWidthM, HeightM, SideSlope);
 
-            Point? Previous = null;
+            // The part outside the field keeps the draft colour. The part haul would build is drawn over it.
+            DrawCentreline(Context, Centre, RoadPen);
+            for (int PieceIndex = 0; PieceIndex < Pieces.Count; PieceIndex++)
+                DrawCheckedCentreline(Context, Pieces[PieceIndex], BedWidthM, HeightM, SideSlope, RoadPen);
+
             for (int Index = 0; Index < Vertices.Count; Index++)
             {
                 if (!TryProjectFeature(Vertices[Index].Latitude, Vertices[Index].Longitude, out Point Screen))
-                {
-                    Previous = null;
                     continue;
-                }
-
-                if (Previous.HasValue)
-                    Context.DrawLine(RoadPen, Previous.Value, Screen);
 
                 // The pointer extends the lines but is not a vertex until the user clicks.
                 if (Index < MarkedVertexCount)
@@ -1505,8 +1511,6 @@ namespace AgGradeDesigner.Controls
                     else
                         DrawFeatureMarker(Context, Screen, FEATURE_WELL_RADIUS_PX, PointBrush);
                 }
-
-                Previous = Screen;
             }
         }
 

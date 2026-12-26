@@ -23,6 +23,17 @@ namespace AgGradeDesigner.Core.Features
         /// </summary>
         private const double ENDPOINT_T = 1e-9;
 
+        /// <summary>The ring projected last.</summary>
+        static private volatile RingInMetres? _LastRing;
+
+        /// <summary>A field ring and the same ring in metres.</summary>
+        private sealed record RingInMetres
+            (
+            IReadOnlyList<(double Lat, double Lon)> Source,
+            UTM.UTMCoordinate Zone,
+            List<(double X, double Y)> Ring
+            );
+
         /// <summary>
         /// Keeps the parts of a centreline that lie inside the field.
         /// A road that leaves and comes back becomes more than one piece. Each piece starts
@@ -47,13 +58,9 @@ namespace AgGradeDesigner.Core.Features
                 return Unclipped;
             }
 
-            UTM.UTMCoordinate Zone = UTM.FromLatLon(BoundaryLatLon[0].Lat, BoundaryLatLon[0].Lon);
-            List<(double X, double Y)> Ring = new List<(double X, double Y)>(BoundaryLatLon.Count);
-            for (int Index = 0; Index < BoundaryLatLon.Count; Index++)
-            {
-                UTM.UTMCoordinate BoundaryPoint = UTM.FromLatLon(BoundaryLatLon[Index].Lat, BoundaryLatLon[Index].Lon);
-                Ring.Add((BoundaryPoint.Easting, BoundaryPoint.Northing));
-            }
+            RingInMetres Field = InMetres(BoundaryLatLon);
+            UTM.UTMCoordinate Zone = Field.Zone;
+            List<(double X, double Y)> Ring = Field.Ring;
 
             (double X, double Y)[] Centre = new (double X, double Y)[Vertices.Count];
             for (int Index = 0; Index < Vertices.Count; Index++)
@@ -92,6 +99,36 @@ namespace AgGradeDesigner.Core.Features
             }
 
             return Result;
+        }
+
+        /// <summary>
+        /// Projects a field ring, or gives back the last one projected when it is the same list.
+        /// The map clips every line of every road each time it is drawn, always to the same ring of thousands of points.
+        /// </summary>
+        /// <param name="BoundaryLatLon">Closed field ring.</param>
+        /// <returns>The ring in easting and northing.</returns>
+        static private RingInMetres InMetres
+            (
+            IReadOnlyList<(double Lat, double Lon)> BoundaryLatLon
+            )
+        {
+            RingInMetres? Last = _LastRing;
+            if ((Last != null) && ReferenceEquals(Last.Source, BoundaryLatLon) && (Last.Ring.Count == BoundaryLatLon.Count))
+                return Last;
+
+            List<(double X, double Y)> Ring = new List<(double X, double Y)>(BoundaryLatLon.Count);
+            for (int Index = 0; Index < BoundaryLatLon.Count; Index++)
+            {
+                UTM.UTMCoordinate BoundaryPoint = UTM.FromLatLon(BoundaryLatLon[Index].Lat, BoundaryLatLon[Index].Lon);
+                Ring.Add((BoundaryPoint.Easting, BoundaryPoint.Northing));
+            }
+
+            RingInMetres Made = new RingInMetres(
+                BoundaryLatLon,
+                UTM.FromLatLon(BoundaryLatLon[0].Lat, BoundaryLatLon[0].Lon),
+                Ring);
+            _LastRing = Made;
+            return Made;
         }
 
         /// <summary>

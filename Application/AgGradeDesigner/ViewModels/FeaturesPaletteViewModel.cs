@@ -119,6 +119,10 @@ namespace AgGradeDesigner.ViewModels
         [ObservableProperty]
         private bool _ShowRoadSave;
 
+        /// <summary>What to click, and what the colours mean, while a road is being placed or edited.</summary>
+        [ObservableProperty]
+        private string _RoadHint = "";
+
         /// <summary>True when Save is shown on the Reference Points tab.</summary>
         [ObservableProperty]
         private bool _ShowReferenceSave;
@@ -188,7 +192,7 @@ namespace AgGradeDesigner.ViewModels
             if (_Session.Mode == FeatureEditMode.AddWells)
                 SeedWellDiameterText();
 
-            if ((_Session.Mode == FeatureEditMode.AddRoad) || (_Session.Mode == FeatureEditMode.EditRoad))
+            if (_Session.IsAddingRoad || (_Session.Mode == FeatureEditMode.EditRoad))
                 SeedRoadParameterText();
 
             if (_Session.Mode == FeatureEditMode.AddReferencePoints)
@@ -386,6 +390,26 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
+        /// Starts a road that follows the inside of the field edge. Each map click picks a place along the edge until Save.
+        /// </summary>
+        [RelayCommand(CanExecute = nameof(CanAddFeature))]
+        private void AddEdgeRoad
+            (
+            )
+        {
+            if (!CanAddFeature())
+                return;
+
+            SelectTab(ROAD_TAB);
+            _RoadBedFollowsDefault = true;
+            double SideSlope = RoadCrossSection.DEFAULT_SIDE_SLOPE;
+            _Session.BeginAddEdgeRoad(
+                RoadCrossSection.DefaultBedWidthM(_Project().HaulSettings.BladeWidthMm, SideSlope),
+                RoadCrossSection.DefaultHeightM,
+                SideSlope);
+        }
+
+        /// <summary>
         /// Writes the current draft into the project when it is complete.
         /// </summary>
         [RelayCommand]
@@ -425,7 +449,7 @@ namespace AgGradeDesigner.ViewModels
                 return;
 
             bool WellEdit = (_Session.Mode == FeatureEditMode.AddWells) || (_Session.Mode == FeatureEditMode.EditWell);
-            bool RoadEdit = (_Session.Mode == FeatureEditMode.AddRoad) || (_Session.Mode == FeatureEditMode.EditRoad);
+            bool RoadEdit = _Session.IsAddingRoad || (_Session.Mode == FeatureEditMode.EditRoad);
             bool ReferenceEdit = (_Session.Mode == FeatureEditMode.AddReferencePoints) || (_Session.Mode == FeatureEditMode.EditReferencePoint);
             if (WellEdit && (Value != WELL_TAB))
                 _Session.Cancel();
@@ -460,7 +484,7 @@ namespace AgGradeDesigner.ViewModels
             CanAddWellByCoordinates = CanAddWellUsingCoordinates();
             ShowWellSave = (_Session.Mode == FeatureEditMode.AddWells) || (_Session.Mode == FeatureEditMode.EditWell);
             ShowWellSettings = _Session.Mode == FeatureEditMode.AddWells;
-            ShowRoadSave = (_Session.Mode == FeatureEditMode.AddRoad) || (_Session.Mode == FeatureEditMode.EditRoad);
+            ShowRoadSave = _Session.IsAddingRoad || (_Session.Mode == FeatureEditMode.EditRoad);
             ShowReferenceSave = (_Session.Mode == FeatureEditMode.AddReferencePoints) || (_Session.Mode == FeatureEditMode.EditReferencePoint);
             ShowReferenceSettings = _Session.Mode == FeatureEditMode.AddReferencePoints;
             HasWells = Wells.Count > 0;
@@ -470,6 +494,10 @@ namespace AgGradeDesigner.ViewModels
             AddWellCommand.NotifyCanExecuteChanged();
             AddWellUsingCoordinatesCommand.NotifyCanExecuteChanged();
             AddRoadCommand.NotifyCanExecuteChanged();
+            AddEdgeRoadCommand.NotifyCanExecuteChanged();
+            RoadHint = (_Session.Mode == FeatureEditMode.AddEdgeRoad)
+                ? "Click along the field edge where the road starts, passes, and ends. Double-click to finish. The machine cannot build the red parts."
+                : "The machine cannot build the red parts from where it is allowed to drive.";
             AddReferencePointCommand.NotifyCanExecuteChanged();
             AddReferenceUsingCoordinatesCommand.NotifyCanExecuteChanged();
         }
@@ -593,7 +621,7 @@ namespace AgGradeDesigner.ViewModels
                     Delete: DeleteRoadAsync));
             }
 
-            if ((_Session.Mode == FeatureEditMode.AddRoad) && (_Session.EditableVertices.Count > 0))
+            if (_Session.IsAddingRoad && (_Session.EditableVertices.Count > 0))
             {
                 string EndText = _Session.EditableVertices.Count >= FieldFeatureSet.MIN_ROAD_VERTICES
                     ? FormatDraftEndpoint(_Session.EditableVertices.Count - 1, "End")
@@ -776,7 +804,7 @@ namespace AgGradeDesigner.ViewModels
                 return;
             }
 
-            if ((_Session.Mode == FeatureEditMode.AddRoad) && (_Session.EditableVertices.Count > 0))
+            if (_Session.IsAddingRoad && (_Session.EditableVertices.Count > 0))
             {
                 string Start = FormatDraftEndpoint(0, "Start");
                 string End = _Session.EditableVertices.Count >= FieldFeatureSet.MIN_ROAD_VERTICES
@@ -1182,7 +1210,7 @@ namespace AgGradeDesigner.ViewModels
                 return;
 
             double BedWidthM = _Session.RoadBedWidthM;
-            if (_RoadBedFollowsDefault && (_Session.Mode == FeatureEditMode.AddRoad))
+            if (_RoadBedFollowsDefault && _Session.IsAddingRoad)
             {
                 BedWidthM = RoadCrossSection.DefaultBedWidthM(_Project().HaulSettings.BladeWidthMm, SideSlope);
                 _SuppressRoadParamWrite = true;
@@ -1201,7 +1229,7 @@ namespace AgGradeDesigner.ViewModels
             (
             )
         {
-            if (!_RoadBedFollowsDefault || (_Session.Mode != FeatureEditMode.AddRoad))
+            if (!_RoadBedFollowsDefault || !_Session.IsAddingRoad)
                 return;
 
             double BedWidthM = RoadCrossSection.DefaultBedWidthM(

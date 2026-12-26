@@ -145,12 +145,31 @@ namespace AgGradeDesigner.Core.Haul
                 Projected[Index] = ToProjectMetres(Vertex.Latitude, Vertex.Longitude);
             }
 
-            return new HaulBuilder.RoadCentreline(Projected)
+            return ToRoadCentreline(Projected, Road.BedWidthM, Road.HeightM, Road.SideSlope);
+        }
+
+        /// <summary>
+        /// Builds one engine centreline from vertices already in project metres.
+        /// </summary>
+        /// <param name="Vertices">Centreline vertices in project metres.</param>
+        /// <param name="BedWidthM">Full road bed width in metres.</param>
+        /// <param name="HeightM">Embankment height in metres.</param>
+        /// <param name="SideSlope">Horizontal run per one vertical.</param>
+        /// <returns>Centreline with the bed, height, and side slope in feet.</returns>
+        internal static HaulBuilder.RoadCentreline ToRoadCentreline
+            (
+            IReadOnlyList<(double X, double Y)> Vertices,
+            double BedWidthM,
+            double HeightM,
+            double SideSlope
+            )
+        {
+            return new HaulBuilder.RoadCentreline(Vertices)
             {
                 MinLanes = PLACED_ROAD_MIN_LANES,
-                MinRoadbedFt = MetresToFeet(Road.BedWidthM),
-                HeightFt = MetresToFeet(Road.HeightM),
-                SideSlope = Road.SideSlope
+                MinRoadbedFt = MetresToFeet(BedWidthM),
+                HeightFt = MetresToFeet(HeightM),
+                SideSlope = SideSlope
             };
         }
 

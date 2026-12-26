@@ -175,6 +175,11 @@
                             <TextBlock Classes="feature-label" Text="Add"/>
                         </StackPanel>
                     </Button>
+                    <Button Classes="feature-add-button"
+                            Command="{Binding AddEdgeRoadCommand}"
+                            IsEnabled="{Binding CanPlace}">
+                        <TextBlock Classes="feature-label" Text="Add Edge Road"/>
+                    </Button>
                     <Button Content="Save"
                             Classes="dialog-button primary"
                             Command="{Binding SaveCommand}"
@@ -191,6 +196,8 @@
                     <TextBox Classes="feature-size" Text="{Binding RoadSideSlopeText}"/>
                     <TextBlock Classes="feature-label" Text=":1"/>
                 </StackPanel>
+                <TextBlock DockPanel.Dock="Top" Classes="feature-label" Text="{Binding RoadHint}" TextWrapping="Wrap"
+                           IsVisible="{Binding ShowRoadSave}" Margin="0,0,0,8"/>
                 <TextBlock DockPanel.Dock="Top" Classes="feature-label" Text="No roads"
                            IsVisible="{Binding !HasRoads}" Margin="0,0,0,8"/>
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">

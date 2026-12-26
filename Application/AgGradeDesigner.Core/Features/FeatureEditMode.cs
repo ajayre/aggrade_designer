@@ -25,5 +25,8 @@ namespace AgGradeDesigner.Core.Features
 
         /// <summary>One existing reference point can be moved until Save.</summary>
         EditReferencePoint = 6,
+
+        /// <summary>Clicks along the field edge lay one new road just inside it until Save.</summary>
+        AddEdgeRoad = 7,
     }
 }

@@ -490,6 +490,9 @@
             pad may hang over its edge, where the spill becomes the side slope.
             </summary>
         </member>
+        <member name="F:HaulBuilder.FieldLanes.SHARPEST_SHARED_BEND">
+            <summary>Runs that meet at a sharper bend than this, in radians, are left to overlap.</summary>
+        </member>
         <member name="F:HaulBuilder.FieldLanes.OFF_LINE_M">
             <summary>Keeps survey points from landing exactly on the line between two lanes.</summary>
         </member>
@@ -556,6 +559,22 @@
         </member>
         <member name="M:HaulBuilder.FieldLanes.Survey(System.Int32)">
             <summary>Finds where the machine can be on a lane, and where it can get on and off.</summary>
+        </member>
+        <member name="M:HaulBuilder.FieldLanes.ShareBends(System.Collections.Generic.IReadOnlyList{HaulBuilder.LaneGuide})">
+            <summary>
+            Splits the ground at each bend in a road between the two runs that meet there.
+            Left to overlap, each run fills some of the other's ground. All that is left between them is a slot across
+            the road, too short to be worth a dump, and water would run out through it.
+            </summary>
+        </member>
+        <member name="M:HaulBuilder.FieldLanes.Works(System.Int32,System.Int32)">
+            <summary>True when the machine can be driven onto a lane before a station, over it, and off after it.</summary>
+        </member>
+        <member name="M:HaulBuilder.FieldLanes.CloseFill(System.Int32,System.Int32,System.Int32)">
+            <summary>Stops a lane building the road over some of its stations. It may still drive over them and cut.</summary>
+        </member>
+        <member name="M:HaulBuilder.FieldLanes.CanLeave(HaulBuilder.Pose,HaulBuilder.Machine,HaulBuilder.Clearance)">
+            <summary>True when the machine can drive straight on from a place for its own length and then has room to turn round.</summary>
         </member>
         <member name="T:HaulBuilder.FieldLanes.LaneSet">
             <summary>Parallel lanes at one heading.</summary>
@@ -1242,6 +1261,52 @@
             </summary>
             <returns>A new centreline with the same vertices and overrides.</returns>
         </member>
+        <member name="T:HaulBuilder.RoadStretch">
+            <summary>A stretch of road, and whether the machine can build it.</summary>
+            <param name="Segment">The stretch lies between this vertex and the next one.</param>
+            <param name="FromM">Where it starts, in metres from the first vertex of the segment.</param>
+            <param name="ToM">Where it ends.</param>
+            <param name="CanBuild">False when some blade width across the road cannot be driven.</param>
+        </member>
+        <member name="M:HaulBuilder.RoadStretch.#ctor(System.Int32,System.Double,System.Double,System.Boolean)">
+            <summary>A stretch of road, and whether the machine can build it.</summary>
+            <param name="Segment">The stretch lies between this vertex and the next one.</param>
+            <param name="FromM">Where it starts, in metres from the first vertex of the segment.</param>
+            <param name="ToM">Where it ends.</param>
+            <param name="CanBuild">False when some blade width across the road cannot be driven.</param>
+        </member>
+        <member name="P:HaulBuilder.RoadStretch.Segment">
+            <summary>The stretch lies between this vertex and the next one.</summary>
+        </member>
+        <member name="P:HaulBuilder.RoadStretch.FromM">
+            <summary>Where it starts, in metres from the first vertex of the segment.</summary>
+        </member>
+        <member name="P:HaulBuilder.RoadStretch.ToM">
+            <summary>Where it ends.</summary>
+        </member>
+        <member name="P:HaulBuilder.RoadStretch.CanBuild">
+            <summary>False when some blade width across the road cannot be driven.</summary>
+        </member>
+        <member name="T:HaulBuilder.RoadChecker">
+            <summary>
+            Tells which parts of a road the machine has room to build, before any haul is planned.
+            It uses the planner's own rules: every blade width needs a straight run in, a straight run out and room to turn.
+            Only the field edge and the keep-out areas count. Wells and the pivot are left to the planner, which builds round them.
+            </summary>
+        </member>
+        <member name="M:HaulBuilder.RoadChecker.#ctor(HaulBuilder.HaulBuilderOptions,HaulBuilder.AgdField)">
+            <summary>Initializes a new instance of the <see cref="T:HaulBuilder.RoadChecker"/> class.</summary>
+            <param name="Options">The machine, how far it may leave the field, and the keep-out areas.</param>
+            <param name="Field">The survey.</param>
+        </member>
+        <member name="M:HaulBuilder.RoadChecker.Check(HaulBuilder.RoadCentreline)">
+            <summary>Checks one road from end to end.</summary>
+            <param name="Road">The road, in project metres.</param>
+            <returns>Stretches in order. Neighbours in one segment differ in whether they can be built.</returns>
+        </member>
+        <member name="M:HaulBuilder.RoadChecker.MarkLane(HaulBuilder.Pose,System.Double,System.Boolean[])">
+            <summary>Clears every station of one lane that the machine cannot be driven onto before, over, and off after.</summary>
+        </member>
         <member name="T:HaulBuilder.LaneGuide">
             <summary>A straight run of lanes that must line up with a road or a pad.</summary>
             <param name="Surface">Surface number the lanes build.</param>
@@ -1250,8 +1315,10 @@
             <param name="Heading">Direction of the lanes, in radians from east.</param>
             <param name="HalfLength">Half the length of the run.</param>
             <param name="Lanes">Blade widths across the run.</param>
+            <param name="Follows">The guide this one carries on from at a bend in a road, or -1.</param>
+            <param name="Beyond">How far each end of the run reaches past the road vertex there, in metres.</param>
         </member>
-        <member name="M:HaulBuilder.LaneGuide.#ctor(System.Int32,System.Double,System.Double,System.Double,System.Double,System.Int32)">
+        <member name="M:HaulBuilder.LaneGuide.#ctor(System.Int32,System.Double,System.Double,System.Double,System.Double,System.Int32,System.Int32,System.Double)">
             <summary>A straight run of lanes that must line up with a road or a pad.</summary>
             <param name="Surface">Surface number the lanes build.</param>
             <param name="X">A place on the middle of the run.</param>
@@ -1259,6 +1326,8 @@
             <param name="Heading">Direction of the lanes, in radians from east.</param>
             <param name="HalfLength">Half the length of the run.</param>
             <param name="Lanes">Blade widths across the run.</param>
+            <param name="Follows">The guide this one carries on from at a bend in a road, or -1.</param>
+            <param name="Beyond">How far each end of the run reaches past the road vertex there, in metres.</param>
         </member>
         <member name="P:HaulBuilder.LaneGuide.Surface">
             <summary>Surface number the lanes build.</summary>
@@ -1277,6 +1346,12 @@
         </member>
         <member name="P:HaulBuilder.LaneGuide.Lanes">
             <summary>Blade widths across the run.</summary>
+        </member>
+        <member name="P:HaulBuilder.LaneGuide.Follows">
+            <summary>The guide this one carries on from at a bend in a road, or -1.</summary>
+        </member>
+        <member name="P:HaulBuilder.LaneGuide.Beyond">
+            <summary>How far each end of the run reaches past the road vertex there, in metres.</summary>
         </member>
         <member name="T:HaulBuilder.RaisedSurface">
             <summary>What was built for one road or pad.</summary>
@@ -1325,6 +1400,9 @@
         </member>
         <member name="P:HaulBuilder.RoadPads.FieldLoweredM">
             <summary>Metres the field design was lowered to supply the roads and pads.</summary>
+        </member>
+        <member name="M:HaulBuilder.RoadPads.LanesAcross(HaulBuilder.RoadCentreline,HaulBuilder.HaulBuilderOptions,HaulBuilder.Machine)">
+            <summary>Enough whole blade widths that the finished top, after one side slope is trimmed, is the roadbed.</summary>
         </member>
         <member name="M:HaulBuilder.RoadPads.NearestRoadHeading(HaulBuilder.Ground,HaulBuilder.HaulBuilderOptions,HaulBuilder.WellPad)">
             <summary>A pad is worked in line with the road that reaches it.</summary>
