@@ -127,6 +127,18 @@ namespace AgGradeDesigner.Core.Persistence
             if (SlicesEl != null)
                 ReadSlices(SlicesEl, Project);
 
+            XElement? PropertyEl = Root.Element(Ns + "Property");
+            if (PropertyEl != null)
+            {
+                Project.Property = new PropertyDetails
+                {
+                    Landowner = PropertyEl.Attribute("landowner")?.Value ?? string.Empty,
+                    County = PropertyEl.Attribute("county")?.Value ?? string.Empty,
+                    FarmNumber = PropertyEl.Attribute("farmNumber")?.Value ?? string.Empty,
+                    TractNumber = PropertyEl.Attribute("tractNumber")?.Value ?? string.Empty
+                };
+            }
+
             XElement? ViewerEl = Root.Element(Ns + "ViewerState");
             if (ViewerEl != null)
                 Project.ViewerState = ReadViewerState(ViewerEl);
@@ -190,6 +202,15 @@ namespace AgGradeDesigner.Core.Persistence
                 Root.Add(WriteFeatures(Project.Features));
             if ((Project.Slices.Lines.Count > 0) || !Project.Slices.LockAxes)
                 Root.Add(WriteSlices(Project.Slices));
+            if (!Project.Property.IsEmpty)
+            {
+                Root.Add(new XElement(Ns + "Property",
+                    new XAttribute("landowner", Project.Property.Landowner),
+                    new XAttribute("county", Project.Property.County),
+                    new XAttribute("farmNumber", Project.Property.FarmNumber),
+                    new XAttribute("tractNumber", Project.Property.TractNumber)));
+            }
+
             Root.Add(WriteViewerState(Project.ViewerState));
             return Root;
         }

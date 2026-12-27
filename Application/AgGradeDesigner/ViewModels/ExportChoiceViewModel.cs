@@ -18,6 +18,7 @@ namespace AgGradeDesigner.ViewModels
             SurveyMultiplane,
             DesignAgd,
             AgControl,
+            CutSheet,
             HaulSurfaceObj,
             HaulSurfaceGeoTiff,
             ViewPng,
@@ -79,7 +80,7 @@ namespace AgGradeDesigner.ViewModels
         /// </summary>
         public string AgControlDisabledHint => HasDesign
             ? string.Empty
-            : "AgGrade Control export requires a proposed surface (create a design first).";
+            : "AgGrade Control and cut sheet exports require a proposed surface (create a design first).";
 
         /// <summary>
         /// Whether the user confirmed an export kind selection.
@@ -157,6 +158,19 @@ namespace AgGradeDesigner.ViewModels
         {
             // Select Control SQLite export; enabled only when a proposed surface exists (§7.1).
             SelectedKind = ExportKind.AgControl;
+            Confirmed = true;
+            CloseToken++;
+        }
+
+        /// <summary>
+        /// Selects the PDF cut sheet and closes the dialog.
+        /// </summary>
+        [RelayCommand]
+        private void ExportCutSheet
+            (
+            )
+        {
+            SelectedKind = ExportKind.CutSheet;
             Confirmed = true;
             CloseToken++;
         }

@@ -25,6 +25,9 @@
             <Button Content="AgGrade Control (.agcontrol)" Classes="sidebar-button"
                     IsEnabled="{Binding HasDesign}"
                     Command="{Binding ExportAgControlCommand}"/>
+            <Button Content="Cut sheet (.pdf)" Classes="sidebar-button"
+                    IsEnabled="{Binding HasDesign}"
+                    Command="{Binding ExportCutSheetCommand}"/>
             <TextBlock Text="{Binding AgControlDisabledHint}"
                        TextWrapping="Wrap"
                        FontSize="12"

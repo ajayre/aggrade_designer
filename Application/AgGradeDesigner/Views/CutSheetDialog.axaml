@@ -1,0 +1,37 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AgGradeDesigner.ViewModels"
+        x:Class="AgGradeDesigner.Views.CutSheetDialog"
+        x:DataType="vm:CutSheetDialogViewModel"
+        Title="Export Cut Sheet"
+        Width="440"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource AgBackgroundBrush}"
+        CanResize="False">
+    <Border Padding="20,20,20,16">
+        <StackPanel Spacing="12">
+            <TextBlock Text="These are printed on the first page and kept with the project. Leave any of them blank."
+                       TextWrapping="Wrap"
+                       Foreground="{StaticResource AgTextSecondaryBrush}"/>
+            <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="8">
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="Landowner" VerticalAlignment="Center"
+                           Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Landowner}" MaxLength="80"/>
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="County and state" VerticalAlignment="Center"
+                           Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding County}" MaxLength="60"/>
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="Farm number" VerticalAlignment="Center"
+                           Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding FarmNumber}" MaxLength="20"/>
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="Tract number" VerticalAlignment="Center"
+                           Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding TractNumber}" MaxLength="20"/>
+            </Grid>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Content="Cancel" Classes="dialog-button" IsCancel="True" Command="{Binding CancelCommand}"/>
+                <Button Content="Export" Classes="dialog-button primary" IsDefault="True" Command="{Binding ExportCommand}"/>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

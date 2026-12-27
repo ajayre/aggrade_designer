@@ -65,6 +65,11 @@ namespace AgGradeDesigner.Core.Models
         /// <summary>Slice lines for cross sections.</summary>
         public SliceSet Slices { get; set; } = new SliceSet();
 
+        /// <summary>
+        /// Landowner and USDA numbers printed on the cut sheet.
+        /// </summary>
+        public PropertyDetails Property { get; set; } = new PropertyDetails();
+
         /// <summary>Persisted viewer mode, overlays, and camera settings.</summary>
         public ViewerState ViewerState { get; set; } = new ViewerState();
 
@@ -142,6 +147,7 @@ namespace AgGradeDesigner.Core.Models
             Water = new WaterLayerState();
             Features = new FieldFeatureSet();
             Slices = new SliceSet();
+            Property = new PropertyDetails();
             FilePath = null;
             IsModified = false;
             CreatedUtc = DateTime.UtcNow;

@@ -1,0 +1,466 @@
+using System.Text;
+
+using AgGradeDesigner.Core.Export.CutSheet;
+using AgGradeDesigner.Core.Features;
+using AgGradeDesigner.Core.Geo;
+using AgGradeDesigner.Core.Haul;
+using AgGradeDesigner.Core.Models;
+using AgGradeDesigner.Core.Survey;
+using AgGradeDesigner.Core.Tests.TestFixtures;
+using AgGradeDesigner.Core.Units;
+
+namespace AgGradeDesigner.Core.Tests.Export
+{
+    /// <summary>
+    /// Checks the numbers and pages of the PDF cut sheet.
+    /// </summary>
+    public sealed class CutSheetTests
+    {
+        /// <summary>Cells along each side of the test field.</summary>
+        private const int SIZE = 100;
+
+        /// <summary>UTM easting of the test field in metres.</summary>
+        private const double WEST_M = 703810.0;
+
+        /// <summary>UTM northing of the test field in metres.</summary>
+        private const double SOUTH_M = 4035817.0;
+
+        /// <summary>UTM zone of the test field.</summary>
+        private const int ZONE = 15;
+
+        /// <summary>Proposed height in the south-west corner in metres.</summary>
+        private const double BASE_M = 30.0;
+
+        /// <summary>Cut on the west half and fill on the east half, in metres.</summary>
+        private const double DEPTH_M = 0.3;
+
+        /// <summary>Drop of the whole field that supplies the road, in metres.</summary>
+        private const double LOWERED_M = 0.02;
+
+        /// <summary>
+        /// Verifies the totals, the extremes and the table all say the same thing.
+        /// </summary>
+        [Fact]
+        public void Summary_AddsUp
+            (
+            )
+        {
+            CutSheetSummary Summary = CutSheetSummary.Build(CreateProject(), new CutSheetUnits(DisplayUnitSystem.Imperial));
+
+            double CellM2 = FieldConstants.BIN_SIZE_M * FieldConstants.BIN_SIZE_M;
+            double HalfM3 = SIZE * SIZE * CellM2 * DEPTH_M / 2.0;
+            Assert.Equal(SIZE * SIZE * CellM2, Summary.AreaM2, 6);
+            Assert.Equal(HalfM3, Summary.CutM3, 6);
+            Assert.Equal(HalfM3, Summary.FillM3, 6);
+            Assert.Equal(1.0, Summary.CutFillRatio!.Value, 6);
+            Assert.Equal(DEPTH_M, Summary.MaxCutM, 9);
+            Assert.Equal(DEPTH_M, Summary.MaxFillM, 9);
+            Assert.True(Summary.IsPlane);
+            Assert.True(Summary.MaxCutAt.East < Summary.MaxFillAt.East);
+            Assert.Equal(double.NegativeInfinity, Summary.DepthBands[0].LowM);
+            Assert.Equal(double.PositiveInfinity, Summary.DepthBands[Summary.DepthBands.Count - 1].HighM);
+            for (int Index = 1; Index < Summary.DepthBands.Count; Index++)
+                Assert.Equal(Summary.DepthBands[Index - 1].HighM, Summary.DepthBands[Index].LowM, 9);
+        }
+
+        /// <summary>
+        /// Verifies benchmark distances against the ones OptiSurface printed for The Shop 2.
+        /// </summary>
+        [Fact]
+        public void Frame_MatchesOptiSurface
+            (
+            )
+        {
+            const double WITHIN_FT = 0.05;
+            CutSheetFrame Frame = new CutSheetFrame(36.44767194, -90.7239125);
+
+            (double East, double North) = Frame.ToLocal(36.4494386, -90.72492812);
+
+            Assert.InRange(East / FieldConstants.METERS_PER_FOOT, -298.72 - WITHIN_FT, -298.72 + WITHIN_FT);
+            Assert.InRange(North / FieldConstants.METERS_PER_FOOT, 643.18 - WITHIN_FT, 643.18 + WITHIN_FT);
+        }
+
+        /// <summary>
+        /// Verifies the master benchmark comes first without its point number, and one away from the field has no proposed height.
+        /// </summary>
+        [Fact]
+        public void Benchmarks_StartAtMaster
+            (
+            )
+        {
+            ProjectDocument Project = CreateProject();
+            UTM.ToLatLon(ZONE, true, WEST_M - 50.0, SOUTH_M, out double Latitude, out double Longitude);
+            Project.Survey!.Benchmarks.Insert(0, new Benchmark(Latitude, Longitude, "0BM1", BASE_M));
+
+            CutSheetSummary Summary = CutSheetSummary.Build(Project, new CutSheetUnits(DisplayUnitSystem.Imperial));
+
+            Assert.Equal(new[] { "MB", "BM1" }, Summary.Benchmarks.Select(Mark => Mark.Name));
+            Assert.Equal((0.0, 0.0), (Summary.Benchmarks[0].EastM, Summary.Benchmarks[0].NorthM));
+            Assert.NotNull(Summary.Benchmarks[0].ProposedM);
+            Assert.Null(Summary.Benchmarks[1].ProposedM);
+        }
+
+        /// <summary>
+        /// Verifies the haul plan's ground is reported only while it has the roads that are on the field now.
+        /// </summary>
+        [Fact]
+        public void Surface_UsesHaulPlanOnlyWhileCurrent
+            (
+            )
+        {
+            ProjectDocument Project = CreateProject();
+            AddRoad(Project, 0.3);
+            Assert.False(CutSheetSurface.FromProject(Project).IncludesFeatures);
+
+            Project.HaulData = CreateHaul(Project);
+            Assert.True(CutSheetSurface.FromProject(Project).IncludesFeatures);
+
+            // Another road that the plan does not have.
+            AddRoad(Project, 0.8);
+            Assert.False(CutSheetSurface.FromProject(Project).IncludesFeatures);
+            Project.Features.RemoveRoad(Project.Features.Roads[1].Id);
+            Assert.True(CutSheetSurface.FromProject(Project).IncludesFeatures);
+
+            // The plan still has the road, but it moved.
+            Project.Features.RemoveRoad(Project.Features.Roads[0].Id);
+            AddRoad(Project, 0.6);
+            Assert.False(CutSheetSurface.FromProject(Project).IncludesFeatures);
+        }
+
+        /// <summary>
+        /// Verifies a design made after the haul plan is reported instead of the plan.
+        /// </summary>
+        [Fact]
+        public void Surface_IgnoresPlanForAnOlderDesign
+            (
+            )
+        {
+            ProjectDocument Project = CreateProject();
+            AddRoad(Project, 0.3);
+            Project.HaulData = CreateHaul(Project);
+            foreach (GridBinData Bin in Project.DesignGrid!.Bins)
+                Bin.ProposedM += Bin.Y * 0.002;
+
+            Assert.False(CutSheetSurface.FromProject(Project).IncludesFeatures);
+        }
+
+        /// <summary>
+        /// Verifies a road drawn past the field stops at the edge, and one that is all outside is left out.
+        /// </summary>
+        [Fact]
+        public void Roads_StopAtFieldEdge
+            (
+            )
+        {
+            ProjectDocument Project = CreateProject();
+            AddRoad(Project, 0.3, 0.5, 1.5);
+            AddRoad(Project, 0.3, 1.2, 1.5);
+
+            CutSheetSummary Summary = CutSheetSummary.Build(Project, new CutSheetUnits(DisplayUnitSystem.Imperial));
+
+            CutSheetRoad Road = Assert.Single(Summary.Roads);
+            Assert.InRange(Road.LengthM, (SIZE * FieldConstants.BIN_SIZE_M / 2.0) - 0.1, (SIZE * FieldConstants.BIN_SIZE_M / 2.0) + 0.1);
+            (_, double EdgeLongitude) = PlaceAt(1.0, 0.3);
+            Assert.All(Road.Pieces.SelectMany(Piece => Piece), Vertex => Assert.True(Vertex.Longitude <= EdgeLongitude + 1e-7));
+        }
+
+        /// <summary>
+        /// Verifies an empty cell in the field is drawn, but does not add to the area.
+        /// </summary>
+        [Fact]
+        public void Surface_DrawsOverPinholes
+            (
+            )
+        {
+            ProjectDocument Project = CreateProject();
+            Project.DesignGrid!.Bins.RemoveAll(Bin => Bin.X == 20 && Bin.Y == 20);
+            Project.DesignGrid.InvalidateBinIndex();
+
+            CutSheetSurface Surface = CutSheetSurface.FromProject(Project);
+
+            Assert.False(Surface.Valid[20, 20]);
+            Assert.True(Surface.TrySampleCell(20.0, 20.0, out double ExistingM, out double ProposedM));
+            Assert.Equal(DEPTH_M, ExistingM - ProposedM, 6);
+        }
+
+        /// <summary>
+        /// Verifies contours of an even slope are straight lines at the right heights.
+        /// </summary>
+        [Fact]
+        public void Contours_FollowAnEvenSlope
+            (
+            )
+        {
+            double[,] HeightM = new double[20, 40];
+            bool[,] Valid = new bool[20, 40];
+            for (int Row = 0; Row < 20; Row++)
+            {
+                for (int Col = 0; Col < 40; Col++)
+                {
+                    HeightM[Row, Col] = Col * 0.1;
+                    Valid[Row, Col] = true;
+                }
+            }
+
+            List<(int Number, List<(double Col, double Row)> Line)> Lines = CutSheetContours.Trace(HeightM, Valid, 1.0);
+
+            // The one at zero runs along the edge itself.
+            foreach (int Number in new[] { 1, 2, 3 })
+            {
+                (_, List<(double Col, double Row)> Line) = Assert.Single(Lines, Item => Item.Number == Number);
+                Assert.Equal(20, Line.Count);
+                Assert.All(Line, Point => Assert.Equal(Number * 10.0, Point.Col, 4));
+            }
+        }
+
+        /// <summary>
+        /// Verifies the file is a PDF with every page, in both unit systems, and warns about roads that are not in the volumes.
+        /// </summary>
+        /// <param name="System">Units.</param>
+        [Theory]
+        [InlineData(DisplayUnitSystem.Imperial)]
+        [InlineData(DisplayUnitSystem.Metric)]
+        public async Task Export_WritesEveryPage
+            (
+            DisplayUnitSystem System
+            )
+        {
+            ProjectDocument Project = CreateProject();
+            Assert.Equal((5, 0), await ExportAsync(Project, System));
+
+            AddRoad(Project, 0.3);
+            Assert.Equal((5, 1), await ExportAsync(Project, System));
+
+            // Too many benchmarks for the site plan go on a page of their own.
+            for (int Number = 1; Number <= 60; Number++)
+                Project.Survey!.Benchmarks.Add(new Benchmark(Project.Survey.Benchmarks[0].Location, "BM" + Number, BASE_M));
+            Assert.Equal((6, 1), await ExportAsync(Project, System));
+        }
+
+        /// <summary>
+        /// Verifies the cut sheet is still written without internet, and says that the photo is missing.
+        /// </summary>
+        [Fact]
+        public async Task Export_WorksOffline
+            (
+            )
+        {
+            using HttpClient Client = new HttpClient(new OfflineHandler());
+            Assert.Equal((5, 1), await ExportAsync(CreateProject(), DisplayUnitSystem.Imperial, new SatelliteTileService(Client)));
+        }
+
+        /// <summary>Fails every download.</summary>
+        private sealed class OfflineHandler : HttpMessageHandler
+        {
+            /// <summary>
+            /// Fails.
+            /// </summary>
+            /// <param name="Request">Request.</param>
+            /// <param name="Token">Stops the request.</param>
+            /// <returns>Never returns.</returns>
+            protected override Task<HttpResponseMessage> SendAsync
+                (
+                HttpRequestMessage Request,
+                CancellationToken Token
+                )
+            {
+                throw new HttpRequestException("Offline");
+            }
+        }
+
+        /// <summary>
+        /// Verifies every row of a table that is split over columns is still there.
+        /// </summary>
+        [Fact]
+        public void Paginate_KeepsEveryRow
+            (
+            )
+        {
+            List<CutSheetTable> Tables = new[] { 1, 37, 5, 90 }
+                .Select(Count => new CutSheetTable
+                {
+                    Title = Count.ToString(),
+                    Columns = new[] { ("Name", 1.0f) },
+                    Rows = Enumerable.Range(0, Count).Select(Row => new[] { $"{Count}-{Row}" }).ToList()
+                })
+                .ToList();
+
+            List<List<CutSheetTable>> Columns = CutSheetTable.Paginate(Tables, 200.0f, 500.0f);
+
+            Assert.Equal(
+                Tables.SelectMany(Table => Table.Rows).Select(Row => Row[0]),
+                Columns.SelectMany(Column => Column).SelectMany(Table => Table.Rows).Select(Row => Row[0]));
+            Assert.All(Columns.Skip(1), Column => Assert.True(Column.Sum(Table => Table.Height) <= 500.0f + CutSheetTable.GAP));
+        }
+
+        /// <summary>
+        /// Verifies a project without a design is refused and leaves no file.
+        /// </summary>
+        [Fact]
+        public async Task Export_NeedsADesign
+            (
+            )
+        {
+            ProjectDocument Project = CreateProject();
+            Project.DesignGrid = null;
+            string FilePath = TempFile.Path(".pdf");
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => CutSheetPdfExporter.ExportAsync(
+                FilePath, Project, DisplayUnitSystem.Imperial, new CutSheetAssets(), null, DateTime.Now));
+            Assert.False(File.Exists(FilePath));
+        }
+
+        /// <summary>
+        /// Exports a project without fonts, logo or photo.
+        /// </summary>
+        /// <param name="Project">Project.</param>
+        /// <param name="System">Units.</param>
+        /// <param name="Tiles">Imagery service, or null for none.</param>
+        /// <returns>Pages and notes.</returns>
+        private static async Task<(int Pages, int Notes)> ExportAsync
+            (
+            ProjectDocument Project,
+            DisplayUnitSystem System,
+            SatelliteTileService? Tiles = null
+            )
+        {
+            string FilePath = TempFile.Path(".pdf");
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            try
+            {
+                IReadOnlyList<string> Notes = await CutSheetPdfExporter.ExportAsync(
+                    FilePath, Project, System, new CutSheetAssets(), Tiles, new DateTime(2026, 12, 26));
+                string Text = Encoding.Latin1.GetString(File.ReadAllBytes(FilePath));
+                Assert.StartsWith("%PDF-", Text, StringComparison.Ordinal);
+                return (Text.Split("/Type /Page\n").Length - 1, Notes.Count);
+            }
+            finally
+            {
+                TempFile.DeleteIfExists(FilePath);
+            }
+        }
+
+        /// <summary>
+        /// Creates a square field on a 0.1% slope, with cut on the west half and fill on the east half.
+        /// </summary>
+        /// <returns>Project.</returns>
+        private static ProjectDocument CreateProject
+            (
+            )
+        {
+            DesignGrid Grid = new DesignGrid
+            {
+                Width = SIZE,
+                Height = SIZE,
+                UtmZone = ZONE,
+                UtmNorth = true,
+                OriginEastingM = WEST_M,
+                OriginNorthingM = SOUTH_M,
+                PlaneA = 0.001,
+                PlaneC = BASE_M,
+                CompositeSlopePercent = 0.1,
+                CompositeSlopeHeadingDeg = 270.0
+            };
+            for (int Y = 0; Y < SIZE; Y++)
+            {
+                for (int X = 0; X < SIZE; X++)
+                {
+                    double ProposedM = BASE_M + (0.001 * (X + 0.5) * Grid.BinSizeM);
+                    Grid.Bins.Add(new GridBinData
+                    {
+                        X = X,
+                        Y = Y,
+                        ProposedM = ProposedM,
+                        ExistingM = ProposedM + (X < SIZE / 2 ? DEPTH_M : -DEPTH_M),
+                        Valid = true
+                    });
+                }
+            }
+
+            Grid.EnsureCentroidsFromUtm();
+            SurveyModel Survey = new SurveyModel();
+            foreach ((double Across, double Up) in new[] { (0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0) })
+            {
+                (double Latitude, double Longitude) = PlaceAt(Across, Up);
+                Survey.BoundaryPoints.Add(new TopologyPoint { Latitude = Latitude, Longitude = Longitude, ExistingElevation = BASE_M });
+            }
+
+            (double MasterLatitude, double MasterLongitude) = PlaceAt(0.5, 0.5);
+            Survey.Benchmarks.Add(new Benchmark(MasterLatitude, MasterLongitude, "0MB", BASE_M));
+            return new ProjectDocument
+            {
+                Survey = Survey,
+                DesignGrid = Grid,
+                DesignParameters = new DesignParameters { MainSlopeDirectionDeg = 270.0 }
+            };
+        }
+
+        /// <summary>
+        /// Gets a place in the field.
+        /// </summary>
+        /// <param name="Across">Share of the way east.</param>
+        /// <param name="Up">Share of the way north.</param>
+        /// <returns>Latitude and longitude in degrees.</returns>
+        private static (double Latitude, double Longitude) PlaceAt
+            (
+            double Across,
+            double Up
+            )
+        {
+            double SideM = SIZE * FieldConstants.BIN_SIZE_M;
+            UTM.ToLatLon(ZONE, true, WEST_M + (Across * SideM), SOUTH_M + (Up * SideM), out double Latitude, out double Longitude);
+            return (Latitude, Longitude);
+        }
+
+        /// <summary>
+        /// Adds a road that runs east, from one side of the field to the other unless told otherwise.
+        /// </summary>
+        /// <param name="Project">Project.</param>
+        /// <param name="Up">Share of the way north.</param>
+        /// <param name="From">Share of the way east where it starts.</param>
+        /// <param name="To">Share of the way east where it ends. More than one is past the field.</param>
+        private static void AddRoad
+            (
+            ProjectDocument Project,
+            double Up,
+            double From = 0.0,
+            double To = 1.0
+            )
+        {
+            (double WestLatitude, double WestLongitude) = PlaceAt(From, Up);
+            (double EastLatitude, double EastLongitude) = PlaceAt(To, Up);
+            Project.Features.AddRoad(
+                new[] { new FeatureVertex(WestLatitude, WestLongitude), new FeatureVertex(EastLatitude, EastLongitude) },
+                4.0,
+                0.3,
+                3.0);
+        }
+
+        /// <summary>
+        /// Creates the haul plan's ground: the whole field a little lower, and the first road built.
+        /// </summary>
+        /// <param name="Project">Project with a road at 0.3 of the way north.</param>
+        /// <returns>Haul plan.</returns>
+        private static HaulData CreateHaul
+            (
+            ProjectDocument Project
+            )
+        {
+            double[,] Existing = new double[SIZE, SIZE];
+            double[,] Target = new double[SIZE, SIZE];
+            bool[,] Valid = new bool[SIZE, SIZE];
+            foreach (GridBinData Bin in Project.DesignGrid!.Bins)
+            {
+                bool OnRoad = Math.Abs(Bin.Y + 0.5 - (0.3 * SIZE)) * FieldConstants.BIN_SIZE_M <= 2.0;
+                Existing[Bin.Y, Bin.X] = Bin.ExistingM;
+                Target[Bin.Y, Bin.X] = Bin.ProposedM - LOWERED_M + (OnRoad ? 0.3 : 0.0);
+                Valid[Bin.Y, Bin.X] = true;
+            }
+
+            HaulData Data = new HaulData();
+            Data.Payload.OrderedPasses.Add(new HaulPassDto());
+            Data.Payload.Grid = new HaulGrid(FieldConstants.BIN_SIZE_M, SIZE, SIZE, WEST_M, SOUTH_M, ZONE, true, Existing, Target, Valid);
+            return Data;
+        }
+    }
+}

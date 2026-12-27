@@ -11,6 +11,7 @@ using AgGradeDesigner.Core.Ai.SurfaceTools;
 using AgGradeDesigner.Core.Color;
 using AgGradeDesigner.Core.Design;
 using AgGradeDesigner.Core.Export;
+using AgGradeDesigner.Core.Export.CutSheet;
 using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Haul;
@@ -158,7 +159,7 @@ namespace AgGradeDesigner.ViewModels
         public string ApplicationBranding { get; } = FormatApplicationBranding();
 
         /// <summary>
-        /// Formats the product name and major.minor version for the toolbar.
+        /// Formats the product name and major.minor.patch version for the toolbar.
         /// </summary>
         /// <returns>Branding text shown in the main window toolbar.</returns>
         static private string FormatApplicationBranding
@@ -166,7 +167,7 @@ namespace AgGradeDesigner.ViewModels
             )
         {
             Version Version = Version.Parse(ProjectDocument.APPLICATION_VERSION);
-            return $"AgGrade Designer V{Version.Major}.{Version.Minor:D2}";
+            return $"AgGrade Designer V{Version.ToString(3)}";
         }
 
         /// <summary>
@@ -2553,6 +2554,10 @@ namespace AgGradeDesigner.ViewModels
                 {
                     await ExportAgControlAsync();
                 }
+                else if (Kind == ExportChoiceViewModel.ExportKind.CutSheet)
+                {
+                    await ExportCutSheetAsync();
+                }
                 else if (Kind == ExportChoiceViewModel.ExportKind.HaulSurfaceObj)
                 {
                     await ExportHaulSurfaceAsync("Export 3D Model", HaulSurfaceObjExporter.FILE_EXTENSION, HaulSurfaceObjExporter.Export);
@@ -2644,6 +2649,58 @@ namespace AgGradeDesigner.ViewModels
             {
                 EndViewerBusy();
             }
+        }
+
+        /// <summary>
+        /// Asks for the landowner details and a path, and writes the PDF cut sheet for the contractor or the USDA.
+        /// </summary>
+        private async Task ExportCutSheetAsync
+            (
+            )
+        {
+            CutSheetDialogViewModel? Details = await DialogService.ShowCutSheetDialogAsync(_Project.Property);
+            if (Details == null)
+                return;
+
+            // Kept even when the save dialog is cancelled, so nothing has to be typed twice.
+            if (Details.ApplyTo(_Project.Property))
+            {
+                _Project.MarkModified();
+                RefreshTitle();
+            }
+
+            string? Path = await PickExportPathAsync(
+                "Export Cut Sheet",
+                CutSheetPdfExporter.SuggestFileName(_Project),
+                CutSheetPdfExporter.FILE_EXTENSION);
+            if (Path == null)
+                return;
+
+            BeginViewerBusy("Exporting cut sheet…");
+            await YieldUiAsync().ConfigureAwait(true);
+            IReadOnlyList<string> Notes;
+            try
+            {
+                ProjectDocument Project = _Project;
+                DisplayUnitSystem Units = UserSettingsService.Instance.ActiveDisplayUnitsSettings.System;
+                CutSheetAssets Assets = CutSheetAssetLoader.Load();
+                Notes = await Task.Run(() => CutSheetPdfExporter.ExportAsync(
+                    Path,
+                    Project,
+                    Units,
+                    Assets,
+                    new SatelliteTileService(),
+                    DateTime.Now)).ConfigureAwait(true);
+            }
+            finally
+            {
+                EndViewerBusy();
+            }
+
+            string Message = "Exported to:" + Environment.NewLine + Path;
+            foreach (string Note in Notes)
+                Message += Environment.NewLine + Environment.NewLine + Note;
+            await DialogService.ShowMessageAsync("Export complete", Message);
         }
 
         /// <summary>

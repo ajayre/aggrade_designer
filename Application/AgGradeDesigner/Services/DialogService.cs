@@ -105,6 +105,26 @@ namespace AgGradeDesigner.Services
         }
 
         /// <summary>
+        /// Asks for the landowner and USDA numbers printed on a cut sheet.
+        /// </summary>
+        /// <param name="Property">Details saved in the project, to pre-fill.</param>
+        /// <returns>Accepted view model, or null when cancelled.</returns>
+        static public async Task<CutSheetDialogViewModel?> ShowCutSheetDialogAsync
+            (
+            PropertyDetails Property
+            )
+        {
+            Window? Owner = GetOwner();
+            if (Owner == null)
+                return null;
+
+            CutSheetDialogViewModel Vm = new CutSheetDialogViewModel(Property);
+            Views.CutSheetDialog Dialog = new Views.CutSheetDialog { DataContext = Vm };
+            await Dialog.ShowDialog(Owner);
+            return Vm.Confirmed ? Vm : null;
+        }
+
+        /// <summary>
         /// Shows the design parameters dialog and returns accepted values.
         /// </summary>
         /// <param name="Existing">Current design parameters to pre-fill, if any.</param>

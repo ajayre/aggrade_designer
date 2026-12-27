@@ -61,6 +61,23 @@ namespace AgGradeDesigner.Core.Tests.Export
         }
 
         /// <summary>
+        /// Verifies the cut sheet button picks the PDF.
+        /// </summary>
+        [Fact]
+        public async Task CutSheetButton_PicksCutSheet
+            (
+            )
+        {
+            await HeadlessAvaloniaBootstrap.RunOnUiThreadAsync(async () =>
+            {
+                Assert.Equal(
+                    new[] { ExportChoiceViewModel.ExportKind.CutSheet },
+                    await PressButtonsAsync(new ExportChoiceViewModel { HasDesign = true }, "Cut sheet"));
+                return true;
+            });
+        }
+
+        /// <summary>
         /// Opens the dialog and presses each visible haul surface button.
         /// </summary>
         /// <param name="IsHaulDisplayed">Whether the haul display is active.</param>
