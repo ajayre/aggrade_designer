@@ -6817,6 +6817,13 @@ namespace AgGradeDesigner.Controls
                 }
             }
 
+            if (Props.IsLeftButtonPressed && TryBeginSlicePress(Position))
+            {
+                Args.Pointer.Capture(this);
+                Args.Handled = true;
+                return;
+            }
+
             if (Props.IsLeftButtonPressed)
             {
                 // The second press finishes the well, road, or reference points. The first press already placed the point.
@@ -6874,6 +6881,15 @@ namespace AgGradeDesigner.Controls
             PointerEventArgs Args
             )
         {
+            if (!_ImportInputBlocked &&
+                TryMoveSlice(Args.GetPosition(this), Args.GetCurrentPoint(this).Properties.IsLeftButtonPressed))
+            {
+                Point SlicePosition = Args.GetPosition(this);
+                UpdatePointerStatusPosition((float)SlicePosition.X, (float)SlicePosition.Y);
+                Args.Handled = true;
+                return;
+            }
+
             if (!_IsDragging && !_IsRightDragging && !_PendingRightPress && !_IsFeatureVertexDragging)
             {
                 Point HoverPosition = Args.GetPosition(this);
@@ -6982,6 +6998,13 @@ namespace AgGradeDesigner.Controls
             )
         {
             Point Position = Args.GetPosition(this);
+            if (Args.InitialPressMouseButton == MouseButton.Left && TryCompleteSlicePointer(Position))
+            {
+                Args.Pointer.Capture(null);
+                Args.Handled = true;
+                return;
+            }
+
             if (TryCompleteFieldFeaturePointer(Position, Args.KeyModifiers.HasFlag(KeyModifiers.Shift)))
             {
                 _IsDragging = false;

@@ -1,0 +1,116 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AgGradeDesigner.ViewModels"
+             xmlns:controls="using:AgGradeDesigner.Controls"
+             x:Class="AgGradeDesigner.Controls.SlicePalettePanel"
+             x:DataType="vm:SlicePaletteViewModel"
+             x:Name="Root"
+             ClipToBounds="True"
+             Background="{StaticResource AgPanelBrush}"
+             Foreground="{StaticResource AgTextPrimaryBrush}">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.slice-label">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{StaticResource AgTextPrimaryBrush}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.slice-button">
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Padding" Value="12,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Background" Value="{StaticResource AgPanelRaisedBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource AgBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="{StaticResource AgTextPrimaryBrush}"/>
+            <Setter Property="CornerRadius" Value="4"/>
+        </Style>
+        <Style Selector="TextBox.slice-name">
+            <Setter Property="Width" Value="200"/>
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="8,0"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Background" Value="{StaticResource AgPanelBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource AgBorderBrush}"/>
+            <Setter Property="Foreground" Value="{StaticResource AgTextPrimaryBrush}"/>
+        </Style>
+        <Style Selector="TextBox.slice-name /template/ ScrollViewer">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="ListBox.slice-list ListBoxItem">
+            <Setter Property="Padding" Value="8,4"/>
+        </Style>
+        <Style Selector="ListBox.slice-list ListBoxItem:selected /template/ ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource AgAccentGreenDimBrush}"/>
+        </Style>
+    </UserControl.Styles>
+    <TabControl SelectedIndex="{Binding SelectedTabIndex}" Margin="8,4,8,8">
+        <TabItem Header="Slices">
+            <DockPanel Margin="0,8,0,0">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+                    <Button Classes="slice-button" Command="{Binding AddNorthSouthCommand}">
+                        <TextBlock Classes="slice-label" Text="Add N-S Slice"/>
+                    </Button>
+                    <Button Classes="slice-button" Command="{Binding AddEastWestCommand}">
+                        <TextBlock Classes="slice-label" Text="Add E-W Slice"/>
+                    </Button>
+                    <Button Classes="slice-button" Command="{Binding ToggleDrawingCommand}">
+                        <Panel>
+                            <TextBlock Classes="slice-label" Text="Draw Slice" IsVisible="{Binding !IsDrawing}"/>
+                            <TextBlock Classes="slice-label" Text="Cancel" IsVisible="{Binding IsDrawing}"/>
+                        </Panel>
+                    </Button>
+                </StackPanel>
+                <TextBlock DockPanel.Dock="Top" Classes="slice-label" Text="{Binding Hint}" TextWrapping="Wrap"
+                           Foreground="{StaticResource AgTextSecondaryBrush}" Margin="0,0,0,8"/>
+                <ListBox Classes="slice-list"
+                         Background="Transparent"
+                         ItemsSource="{Binding Rows}"
+                         SelectedItem="{Binding SelectedRow}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SliceRowViewModel">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <TextBox Classes="slice-name" Text="{Binding Name}"
+                                         GotFocus="OnNameGotFocus" LostFocus="OnNameLostFocus"/>
+                                <TextBlock Classes="slice-label" Text="{Binding DirectionText}" Width="90"/>
+                                <Button Classes="slice-button"
+                                        Command="{Binding #Root.((vm:SlicePaletteViewModel)DataContext).DeleteCommand}"
+                                        CommandParameter="{Binding}">
+                                    <TextBlock Classes="slice-label" Text="Delete"/>
+                                </Button>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </TabItem>
+        <TabItem Header="Cross Section" IsVisible="{Binding HasSlices}">
+            <DockPanel Margin="0,8,0,0">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+                    <ComboBox ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}"
+                              MinWidth="160" Height="32" FontSize="12" Margin="0,0,12,0">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SliceRowViewModel">
+                                <TextBlock Text="{Binding Name}"/>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Rectangle Width="16" Height="3" Fill="{x:Static controls:SliceChart.OriginalBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Classes="slice-label" Text="Existing" Margin="0,0,12,0"/>
+                    <Rectangle Width="16" Height="3" Fill="{x:Static controls:SliceChart.CurrentBrush}" VerticalAlignment="Center"
+                               IsVisible="{Binding ShowCurrent}"/>
+                    <TextBlock Classes="slice-label" Text="Current" Margin="0,0,12,0" IsVisible="{Binding ShowCurrent}"/>
+                    <Rectangle Width="16" Height="3" Fill="{x:Static controls:SliceChart.ProposedBrush}" VerticalAlignment="Center"
+                               IsVisible="{Binding ShowProposed}"/>
+                    <TextBlock Classes="slice-label" Text="Proposed" Margin="0,0,12,0" IsVisible="{Binding ShowProposed}"/>
+                    <CheckBox IsChecked="{Binding LockAxes}" MinHeight="0" Height="32"
+                              ToolTip.Tip="Checked: the axes cover the whole field and stay put as you drag the slice. Unchecked: they fit the ground on the slice.">
+                        <TextBlock Classes="slice-label" Text="Lock Axes"/>
+                    </CheckBox>
+                </StackPanel>
+                <controls:SliceChart Profile="{Binding Profile}" Units="{Binding DisplayUnits}" LockAxes="{Binding LockAxes}"/>
+            </DockPanel>
+        </TabItem>
+    </TabControl>
+</UserControl>

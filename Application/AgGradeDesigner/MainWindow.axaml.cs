@@ -47,6 +47,7 @@ namespace AgGradeDesigner
             if (_FullViewer != null)
             {
                 _FullViewer.FeatureEditSession = Vm.FeatureEdits;
+                _FullViewer.SliceSession = Vm.SliceEdits;
                 _FullViewer.RequestCommitFieldFeatures = () => Vm.Features.SaveCommand.Execute(null);
                 WireViewerEvents(Vm, _FullViewer);
                 WireMapToolEvents(Vm, _FullViewer);
@@ -291,6 +292,17 @@ namespace AgGradeDesigner
                 return;
             }
 
+            if ((Args.Key == Key.Escape) && Vm.SliceEdits.IsDrawing)
+            {
+                Vm.SliceEdits.CancelDrawing();
+                Args.Handled = true;
+                return;
+            }
+
+            // Arrow keys move the text cursor or the choice there, not the haul slider.
+            if (Args.Source is TextBox or ComboBox or ListBoxItem or ComboBoxItem)
+                return;
+
             if (Vm.FieldContentView != FieldContentView.Haul ||
                 !Vm.ShowHaulRouteSection)
                 return;
@@ -406,7 +418,7 @@ namespace AgGradeDesigner
         /// Gives the docked palette a share of the central column, or collapses that row when no palette is open.
         /// The same field viewer stays mounted so its last frame remains on screen.
         /// </summary>
-        /// <param name="Open">True when AI or Features is docked.</param>
+        /// <param name="Open">True when a palette is docked.</param>
         private void ApplyBottomPaletteLayout
             (
             bool Open

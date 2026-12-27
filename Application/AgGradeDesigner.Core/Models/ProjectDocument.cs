@@ -1,5 +1,6 @@
 using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Haul;
+using AgGradeDesigner.Core.Slices;
 using AgGradeDesigner.Core.Survey;
 using AgGradeDesigner.Core.Water;
 
@@ -60,6 +61,9 @@ namespace AgGradeDesigner.Core.Models
 
         /// <summary>Wells and roads placed on the field.</summary>
         public FieldFeatureSet Features { get; set; } = new FieldFeatureSet();
+
+        /// <summary>Slice lines for cross sections.</summary>
+        public SliceSet Slices { get; set; } = new SliceSet();
 
         /// <summary>Persisted viewer mode, overlays, and camera settings.</summary>
         public ViewerState ViewerState { get; set; } = new ViewerState();
@@ -137,6 +141,7 @@ namespace AgGradeDesigner.Core.Models
             HaulData = null;
             Water = new WaterLayerState();
             Features = new FieldFeatureSet();
+            Slices = new SliceSet();
             FilePath = null;
             IsModified = false;
             CreatedUtc = DateTime.UtcNow;

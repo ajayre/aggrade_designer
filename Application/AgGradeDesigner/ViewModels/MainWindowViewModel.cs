@@ -18,6 +18,7 @@ using AgGradeDesigner.Core.Import;
 using AgGradeDesigner.Core.MapTools;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Persistence;
+using AgGradeDesigner.Core.Slices;
 using AgGradeDesigner.Core.Rendering;
 using AgGradeDesigner.Core.Units;
 using AgGradeDesigner.Core.Water;
@@ -309,6 +310,9 @@ namespace AgGradeDesigner.ViewModels
         /// </summary>
         public bool CanOpenFeaturesPanel => HasSurvey && !IsProjectPanelBusy;
 
+        /// <summary>Whether the Slice project-panel action is enabled.</summary>
+        public bool CanOpenSlicePanel => HasSurvey && !IsProjectPanelBusy;
+
         /// <summary>Whether the Settings project-panel action is enabled.</summary>
         public bool CanOpenSettingsPanel => !IsProjectPanelBusy;
 
@@ -509,6 +513,7 @@ namespace AgGradeDesigner.ViewModels
             OnPropertyChanged(nameof(CanOpenWaterPanel));
             OnPropertyChanged(nameof(CanOpenAiPanel));
             OnPropertyChanged(nameof(CanOpenFeaturesPanel));
+            OnPropertyChanged(nameof(CanOpenSlicePanel));
             OnPropertyChanged(nameof(CanOpenSettingsPanel));
             CanDesign = HasSurvey && !IsProjectPanelBusy;
             ShowSurveyStatisticsCommand.NotifyCanExecuteChanged();
@@ -517,8 +522,10 @@ namespace AgGradeDesigner.ViewModels
             NotifyGenerateHaulAvailability();
             ToggleAiPanelCommand.NotifyCanExecuteChanged();
             ToggleFeaturesPanelCommand.NotifyCanExecuteChanged();
+            ToggleSlicePanelCommand.NotifyCanExecuteChanged();
             OpenSettingsDialogCommand.NotifyCanExecuteChanged();
             Features.NotifyAvailability();
+            Slices.NotifyAvailability();
         }
 
         /// <summary>
@@ -610,14 +617,20 @@ namespace AgGradeDesigner.ViewModels
         private bool _IsFeaturesPanelVisible;
 
         /// <summary>
+        /// Whether the Slice panel is docked below the field viewer. The slice lines only show while it is.
+        /// </summary>
+        [ObservableProperty]
+        private bool _IsSlicePanelVisible;
+
+        /// <summary>
         /// True when the AI chat panel is hidden.
         /// </summary>
         public bool IsAiPanelHidden => !IsAiPanelVisible;
 
         /// <summary>
-        /// True when a bottom palette (AI chat or Features) is docked under the field viewer.
+        /// True when a bottom palette (AI chat, Features or Slice) is docked under the field viewer.
         /// </summary>
-        public bool IsBottomPaletteVisible => IsAiPanelVisible || IsFeaturesPanelVisible;
+        public bool IsBottomPaletteVisible => IsAiPanelVisible || IsFeaturesPanelVisible || IsSlicePanelVisible;
 
         /// <summary>
         /// True when no bottom palette is open and the field viewer uses the full central height.
@@ -649,6 +662,19 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
+        /// Shows or hides the slice lines with the Slice panel.
+        /// </summary>
+        /// <param name="Value">New Slice panel visibility.</param>
+        partial void OnIsSlicePanelVisibleChanged
+            (
+            bool Value
+            )
+        {
+            Slices.SetOpen(Value);
+            NotifyBottomPaletteLayout();
+        }
+
+        /// <summary>
         /// Notifies bindings that depend on which bottom palette, if any, is docked.
         /// </summary>
         private void NotifyBottomPaletteLayout
@@ -674,6 +700,16 @@ namespace AgGradeDesigner.ViewModels
         /// Wells and Roads lists shown in the bottom Features palette.
         /// </summary>
         public FeaturesPaletteViewModel Features { get; }
+
+        /// <summary>
+        /// Slice lines shared with the field viewer.
+        /// </summary>
+        public SliceEditSession SliceEdits { get; }
+
+        /// <summary>
+        /// Slice list and cross section shown in the bottom Slice panel.
+        /// </summary>
+        public SlicePaletteViewModel Slices { get; }
 
         /// <summary>
         /// Viewer preparation progress from 0 to 100.
@@ -950,6 +986,26 @@ namespace AgGradeDesigner.ViewModels
                 },
                 () => IsProjectPanelBusy);
             FeatureEdits.Changed += OnFeatureEditChanged;
+            SliceEdits = new SliceEditSession();
+            Slices = new SlicePaletteViewModel(
+                () => _Project,
+                SliceEdits,
+                () => RouteScrubIndex,
+                () => UserSettingsService.Instance.ActiveDisplayUnitsSettings.System,
+                () => IsProjectPanelBusy);
+            SliceEdits.Changed += _ => InvalidateViewerVisual?.Invoke();
+            SliceEdits.Edited += () =>
+            {
+                _Project.MarkModified();
+                RefreshTitle();
+                InvalidateViewerVisual?.Invoke();
+            };
+            PropertyChanged += (_, Args) =>
+            {
+                // The cross section shows the ground of the view and the haul on screen, and the benchmarks when they are on.
+                if (Args.PropertyName is nameof(FieldContentView) or nameof(RouteScrubIndex) or nameof(Display))
+                    Slices.RefreshProfile();
+            };
             AiChat = new AiChatViewModel(
                 () => _Project,
                 () => UserSettingsService.Instance.ActiveAiSettings,
@@ -1064,9 +1120,10 @@ namespace AgGradeDesigner.ViewModels
                 return;
             }
 
-            // Open AI before hiding Features so the dock stays open during the switch.
+            // Open AI before hiding the others so the dock stays open during the switch.
             IsAiPanelVisible = true;
             IsFeaturesPanelVisible = false;
+            IsSlicePanelVisible = false;
         }
 
         /// <summary>
@@ -1089,8 +1146,34 @@ namespace AgGradeDesigner.ViewModels
                 return;
             }
 
-            // Open Features before hiding AI so the dock stays open during the switch.
+            // Open Features before hiding the others so the dock stays open during the switch.
             IsFeaturesPanelVisible = true;
+            IsAiPanelVisible = false;
+            IsSlicePanelVisible = false;
+        }
+
+        /// <summary>
+        /// Opens the Slice panel and shows the slice lines, or closes it and hides them.
+        /// </summary>
+        [RelayCommand(CanExecute = nameof(CanOpenSlicePanel))]
+        private void ToggleSlicePanel
+            (
+            )
+        {
+            if (!CanOpenSlicePanel)
+                return;
+
+            DeactivateMapTool();
+            if (IsSlicePanelVisible)
+            {
+                IsSlicePanelVisible = false;
+                return;
+            }
+
+            // Features hides its Save button when it closes, so its unsaved edit goes too.
+            Features.CancelEdit();
+            IsSlicePanelVisible = true;
+            IsFeaturesPanelVisible = false;
             IsAiPanelVisible = false;
         }
 
@@ -2699,6 +2782,7 @@ namespace AgGradeDesigner.ViewModels
                 return;
 
             UpdateLegend();
+            Slices.Reload();
             bool EquipmentChanged = !_Project.HaulSettings.HasSameEquipment(Before);
             bool DieselPriceChanged = _Project.HaulSettings.PricePerGallon != Before.PricePerGallon;
             if (!EquipmentChanged && !DieselPriceChanged)
@@ -3193,6 +3277,8 @@ namespace AgGradeDesigner.ViewModels
                 Features.CancelEdit();
                 IsFeaturesPanelVisible = false;
             }
+            if (!HasSurvey)
+                IsSlicePanelVisible = false;
             CanProposedView = (HasSurvey) && (HasDesign);
             CanCutFillView = (HasSurvey) && (HasDesign);
             RefreshHaulState();
@@ -3227,6 +3313,7 @@ namespace AgGradeDesigner.ViewModels
 
             RefreshTitle();
             Features.Reload();
+            Slices.Reload();
             RefreshViewButtons();
             RefreshMapToolButtons();
             UpdateLegend();

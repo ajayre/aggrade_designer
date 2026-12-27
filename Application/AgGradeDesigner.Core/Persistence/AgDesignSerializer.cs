@@ -7,6 +7,7 @@ using AgGradeDesigner.Core.Design;
 using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
+using AgGradeDesigner.Core.Slices;
 using AgGradeDesigner.Core.Survey;
 using AgGradeDesigner.Core.Water;
 
@@ -122,6 +123,10 @@ namespace AgGradeDesigner.Core.Persistence
             if (FeaturesEl != null)
                 ReadFeatures(FeaturesEl, Project);
 
+            XElement? SlicesEl = Root.Element(Ns + "Slices");
+            if (SlicesEl != null)
+                ReadSlices(SlicesEl, Project);
+
             XElement? ViewerEl = Root.Element(Ns + "ViewerState");
             if (ViewerEl != null)
                 Project.ViewerState = ReadViewerState(ViewerEl);
@@ -183,6 +188,8 @@ namespace AgGradeDesigner.Core.Persistence
                 (Project.Features.Roads.Count > 0) ||
                 (Project.Features.ReferencePoints.Count > 0))
                 Root.Add(WriteFeatures(Project.Features));
+            if ((Project.Slices.Lines.Count > 0) || !Project.Slices.LockAxes)
+                Root.Add(WriteSlices(Project.Slices));
             Root.Add(WriteViewerState(Project.ViewerState));
             return Root;
         }
@@ -990,6 +997,67 @@ namespace AgGradeDesigner.Core.Persistence
                 ParseAttrInt(El, "nextWell", 1),
                 ParseAttrInt(El, "nextRoad", 1),
                 ParseAttrInt(El, "nextReference", 1));
+        }
+
+        /// <summary>
+        /// Serializes the slice lines.
+        /// </summary>
+        /// <param name="Slices">Slice lines to write.</param>
+        /// <returns>Slices XML element.</returns>
+        static private XElement WriteSlices
+            (
+            SliceSet Slices
+            )
+        {
+            XElement El = new XElement(Ns + "Slices",
+                new XAttribute("next", Slices.NextNumber.ToString(CultureInfo.InvariantCulture)),
+                new XAttribute("lockAxes", Slices.LockAxes ? "true" : "false"));
+            foreach (SliceLine Line in Slices.Lines)
+            {
+                El.Add(new XElement(Ns + "Slice",
+                    new XAttribute("id", Line.Id),
+                    new XAttribute("name", Line.Name),
+                    new XAttribute("kind", Line.Kind.ToString()),
+                    new XAttribute("startLat", Line.Ends.StartLatitude.ToString("G17", CultureInfo.InvariantCulture)),
+                    new XAttribute("startLon", Line.Ends.StartLongitude.ToString("G17", CultureInfo.InvariantCulture)),
+                    new XAttribute("endLat", Line.Ends.EndLatitude.ToString("G17", CultureInfo.InvariantCulture)),
+                    new XAttribute("endLon", Line.Ends.EndLongitude.ToString("G17", CultureInfo.InvariantCulture))));
+            }
+
+            return El;
+        }
+
+        /// <summary>
+        /// Reads the slice lines into the project.
+        /// </summary>
+        /// <param name="El">Slices element.</param>
+        /// <param name="Project">Project that receives the lines.</param>
+        static private void ReadSlices
+            (
+            XElement El,
+            ProjectDocument Project
+            )
+        {
+            List<SliceLine> Lines = new List<SliceLine>();
+            foreach (XElement SliceEl in El.Elements(Ns + "Slice"))
+            {
+                string Id = ParseAttrString(SliceEl, "id", "");
+                if (string.IsNullOrWhiteSpace(Id) || !Enum.TryParse(ParseAttrString(SliceEl, "kind", ""), out SliceKind Kind))
+                    continue;
+
+                Lines.Add(new SliceLine(
+                    Id,
+                    ParseAttrString(SliceEl, "name", Id),
+                    Kind,
+                    new SliceEnds(
+                        ParseAttrDouble(SliceEl, "startLat"),
+                        ParseAttrDouble(SliceEl, "startLon"),
+                        ParseAttrDouble(SliceEl, "endLat"),
+                        ParseAttrDouble(SliceEl, "endLon"))));
+            }
+
+            Project.Slices.Restore(Lines, ParseAttrInt(El, "next", 1));
+            Project.Slices.LockAxes = ParseBoolAttr(El, "lockAxes", true);
         }
 
         /// <summary>

@@ -1086,6 +1086,7 @@ namespace AgGradeDesigner.Controls
             try
             {
                 DrawFieldFeatures(Context, Width, Height);
+                DrawSlices(Context, Width, Height);
             }
             finally
             {
