@@ -12,7 +12,7 @@ using Avalonia.VisualTree;
 namespace AgGradeDesigner.Core.Tests.Export
 {
     /// <summary>
-    /// Checks the export dialog offers the haul surface only while the haul display is active.
+    /// Checks the export dialog offers the haul surface, view and slice exports when they apply.
     /// </summary>
     public sealed class ExportChoiceDialogTests
     {
@@ -40,13 +40,49 @@ namespace AgGradeDesigner.Core.Tests.Export
         }
 
         /// <summary>
+        /// Verifies the view buttons name the view on screen, and the slice buttons follow the cross section.
+        /// </summary>
+        [Fact]
+        public async Task PictureButtons_FollowViewAndSlice
+            (
+            )
+        {
+            await HeadlessAvaloniaBootstrap.RunOnUiThreadAsync(async () =>
+            {
+                ExportChoiceViewModel.ExportKind[] ViewKinds = { ExportChoiceViewModel.ExportKind.ViewPng, ExportChoiceViewModel.ExportKind.ViewJpeg };
+                ExportChoiceViewModel.ExportKind[] SliceKinds = { ExportChoiceViewModel.ExportKind.SlicePng, ExportChoiceViewModel.ExportKind.SliceJpeg };
+
+                Assert.Equal(ViewKinds, await PressButtonsAsync(new ExportChoiceViewModel { HasSurvey = true }, "2D view"));
+                Assert.Equal(ViewKinds, await PressButtonsAsync(new ExportChoiceViewModel { HasSurvey = true, IsThreeD = true }, "3D view"));
+                Assert.Empty(await PressButtonsAsync(new ExportChoiceViewModel { HasSurvey = true }, "Slice"));
+                Assert.Equal(SliceKinds, await PressButtonsAsync(new ExportChoiceViewModel { HasSurvey = true, HasSlice = true }, "Slice"));
+                return true;
+            });
+        }
+
+        /// <summary>
         /// Opens the dialog and presses each visible haul surface button.
         /// </summary>
         /// <param name="IsHaulDisplayed">Whether the haul display is active.</param>
         /// <returns>Export kind each visible button selects, top to bottom.</returns>
-        private static async Task<List<ExportChoiceViewModel.ExportKind>> VisibleHaulButtonsAsync
+        private static Task<List<ExportChoiceViewModel.ExportKind>> VisibleHaulButtonsAsync
             (
             bool IsHaulDisplayed
+            )
+        {
+            return PressButtonsAsync(new ExportChoiceViewModel { IsHaulDisplayed = IsHaulDisplayed }, "haul surface");
+        }
+
+        /// <summary>
+        /// Opens the dialog and presses each visible button whose caption holds a text.
+        /// </summary>
+        /// <param name="ViewModel">Dialog state.</param>
+        /// <param name="CaptionPart">Text to look for.</param>
+        /// <returns>Export kind each visible button selects, top to bottom.</returns>
+        private static async Task<List<ExportChoiceViewModel.ExportKind>> PressButtonsAsync
+            (
+            ExportChoiceViewModel ViewModel,
+            string CaptionPart
             )
         {
             Application App = Application.Current
@@ -67,7 +103,6 @@ namespace AgGradeDesigner.Core.Tests.Export
                     Source = new Uri("avares://AgGradeDesigner/Themes/AgGradeDesignerStyles.axaml")
                 });
 
-                ExportChoiceViewModel ViewModel = new ExportChoiceViewModel { IsHaulDisplayed = IsHaulDisplayed };
                 Dialog = new ExportChoiceDialog { DataContext = ViewModel };
                 Dialog.Show();
                 await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Background);
@@ -75,7 +110,7 @@ namespace AgGradeDesigner.Core.Tests.Export
                 List<Button> Buttons = Dialog.GetVisualDescendants().OfType<Button>()
                     .Where(Button => Button.IsEffectivelyVisible &&
                         Button.Content is string Caption &&
-                        Caption.Contains("haul surface", StringComparison.Ordinal))
+                        Caption.Contains(CaptionPart, StringComparison.Ordinal))
                     .ToList();
                 List<ExportChoiceViewModel.ExportKind> Kinds = new List<ExportChoiceViewModel.ExportKind>();
                 foreach (Button Button in Buttons)

@@ -19,7 +19,11 @@ namespace AgGradeDesigner.ViewModels
             DesignAgd,
             AgControl,
             HaulSurfaceObj,
-            HaulSurfaceGeoTiff
+            HaulSurfaceGeoTiff,
+            ViewPng,
+            ViewJpeg,
+            SlicePng,
+            SliceJpeg
         }
 
         /// <summary>
@@ -45,6 +49,30 @@ namespace AgGradeDesigner.ViewModels
         /// </summary>
         [ObservableProperty]
         private bool _IsHaulDisplayed;
+
+        /// <summary>
+        /// Whether the field viewer shows the 3D view. The picture buttons name the view they export.
+        /// </summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(ViewPngLabel))]
+        [NotifyPropertyChangedFor(nameof(ViewJpegLabel))]
+        private bool _IsThreeD;
+
+        /// <summary>
+        /// Whether a cross section is open, which offers it as a picture.
+        /// </summary>
+        [ObservableProperty]
+        private bool _HasSlice;
+
+        /// <summary>
+        /// Caption of the button that exports the field view as a PNG picture.
+        /// </summary>
+        public string ViewPngLabel => IsThreeD ? "3D view as .png" : "2D view as .png";
+
+        /// <summary>
+        /// Caption of the button that exports the field view as a JPEG picture.
+        /// </summary>
+        public string ViewJpegLabel => IsThreeD ? "3D view as .jpg" : "2D view as .jpg";
 
         /// <summary>
         /// Helper text explaining why AgGrade Control export is disabled, or empty when enabled.
@@ -155,6 +183,58 @@ namespace AgGradeDesigner.ViewModels
             )
         {
             SelectedKind = ExportKind.HaulSurfaceGeoTiff;
+            Confirmed = true;
+            CloseToken++;
+        }
+
+        /// <summary>
+        /// Selects PNG export of the field view and closes the dialog.
+        /// </summary>
+        [RelayCommand]
+        private void ExportViewPng
+            (
+            )
+        {
+            SelectedKind = ExportKind.ViewPng;
+            Confirmed = true;
+            CloseToken++;
+        }
+
+        /// <summary>
+        /// Selects JPEG export of the field view and closes the dialog.
+        /// </summary>
+        [RelayCommand]
+        private void ExportViewJpeg
+            (
+            )
+        {
+            SelectedKind = ExportKind.ViewJpeg;
+            Confirmed = true;
+            CloseToken++;
+        }
+
+        /// <summary>
+        /// Selects PNG export of the cross section and closes the dialog.
+        /// </summary>
+        [RelayCommand]
+        private void ExportSlicePng
+            (
+            )
+        {
+            SelectedKind = ExportKind.SlicePng;
+            Confirmed = true;
+            CloseToken++;
+        }
+
+        /// <summary>
+        /// Selects JPEG export of the cross section and closes the dialog.
+        /// </summary>
+        [RelayCommand]
+        private void ExportSliceJpeg
+            (
+            )
+        {
+            SelectedKind = ExportKind.SliceJpeg;
             Confirmed = true;
             CloseToken++;
         }

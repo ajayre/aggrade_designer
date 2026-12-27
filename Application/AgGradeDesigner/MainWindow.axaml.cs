@@ -9,6 +9,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 
 namespace AgGradeDesigner
 {
@@ -111,6 +112,13 @@ namespace AgGradeDesigner
                 ResolveActiveViewer().CancelInFlightInteractiveFrameBuilds(ViewMode.TwoD);
             Vm.InvalidateViewerSurface = () => _FullViewer?.InvalidateSurface();
             Vm.InvalidateViewerVisual = () => _FullViewer?.InvalidateVisual();
+            Vm.SaveViewerImage = Path => ViewImageExport.SaveView(ResolveActiveViewer(), RenderScaling, Path);
+            Vm.SaveSliceImage = Path =>
+            {
+                // The chart is not on screen while the list of slices is.
+                SliceChart? Chart = this.GetVisualDescendants().OfType<SliceChart>().FirstOrDefault(Shown => Shown.IsEffectivelyVisible);
+                ViewImageExport.SaveSlice(Vm.Slices, Chart?.Bounds.Size, RenderScaling, Path);
+            };
 
             Vm.PropertyChanged += (_, Args) =>
             {

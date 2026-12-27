@@ -841,6 +841,16 @@ namespace AgGradeDesigner.ViewModels
         public Action? InvalidateViewerVisual { get; set; }
 
         /// <summary>
+        /// Writes the field view on screen to a picture file.
+        /// </summary>
+        public Action<string>? SaveViewerImage { get; set; }
+
+        /// <summary>
+        /// Writes the open cross section to a picture file.
+        /// </summary>
+        public Action<string>? SaveSliceImage { get; set; }
+
+        /// <summary>
         /// While true, haul frame binding updates coalesce to a single viewer redraw.
         /// </summary>
         internal bool IsApplyingHaulFrame { get; set; }
@@ -2513,7 +2523,9 @@ namespace AgGradeDesigner.ViewModels
             ExportChoiceViewModel.ExportKind? Kind = await DialogService.ShowExportChoiceAsync(
                 HasSurvey,
                 HasDesign,
-                IsHaulActive && _Project.HasHaulData);
+                IsHaulActive && _Project.HasHaulData,
+                IsThreeD,
+                Slices.Profile != null);
             if ((Kind == null) || (Kind == ExportChoiceViewModel.ExportKind.None))
                 return;
 
@@ -2548,6 +2560,22 @@ namespace AgGradeDesigner.ViewModels
                 else if (Kind == ExportChoiceViewModel.ExportKind.HaulSurfaceGeoTiff)
                 {
                     await ExportHaulSurfaceAsync("Export GeoTIFF", HaulSurfaceGeoTiffExporter.FILE_EXTENSION, HaulSurfaceGeoTiffExporter.Export);
+                }
+                else if (Kind == ExportChoiceViewModel.ExportKind.ViewPng)
+                {
+                    await ExportViewImageAsync(ViewImageExport.PNG_EXTENSION);
+                }
+                else if (Kind == ExportChoiceViewModel.ExportKind.ViewJpeg)
+                {
+                    await ExportViewImageAsync(ViewImageExport.JPEG_EXTENSION);
+                }
+                else if (Kind == ExportChoiceViewModel.ExportKind.SlicePng)
+                {
+                    await ExportSliceImageAsync(ViewImageExport.PNG_EXTENSION);
+                }
+                else if (Kind == ExportChoiceViewModel.ExportKind.SliceJpeg)
+                {
+                    await ExportSliceImageAsync(ViewImageExport.JPEG_EXTENSION);
                 }
             }
             catch (Exception Ex)
@@ -2638,23 +2666,12 @@ namespace AgGradeDesigner.ViewModels
                 ? HaulThreeDRouteScrubIndex
                 : _HaulScrubController.DisplayedRouteScrubIndex;
 
-            string? PickedPath = await DialogService.PickSaveFileAsync(
+            string? Path = await PickExportPathAsync(
                 Title,
                 HaulSurfaceExport.SuggestFileName(_Project, RouteIndex, Extension),
-                "*" + Extension);
-            if (PickedPath == null)
+                Extension);
+            if (Path == null)
                 return;
-
-            // The save dialog confirmed the picked name, not the name with an extension added.
-            string Path = HaulSurfaceExport.EnsureExtension(PickedPath, Extension);
-            if (Path != PickedPath && File.Exists(Path))
-            {
-                bool Overwrite = await DialogService.ShowConfirmAsync(
-                    "Overwrite file?",
-                    "A file already exists at this location. Overwrite it?");
-                if (!Overwrite)
-                    return;
-            }
 
             BeginViewerBusy(BusyMessage);
             await YieldUiAsync().ConfigureAwait(true);
@@ -2669,6 +2686,92 @@ namespace AgGradeDesigner.ViewModels
             }
 
             await DialogService.ShowMessageAsync("Export complete", "Exported to:" + Environment.NewLine + Path);
+        }
+
+        /// <summary>
+        /// Prompts for a path and writes the 2D or 3D view on screen as a picture.
+        /// </summary>
+        /// <param name="Extension">File extension including the leading dot.</param>
+        private async Task ExportViewImageAsync
+            (
+            string Extension
+            )
+        {
+            string ViewName = IsThreeD ? "3D view" : "2D view";
+            await ExportImageAsync("Export " + ViewName, ViewName, Extension, SaveViewerImage);
+        }
+
+        /// <summary>
+        /// Prompts for a path and writes the open cross section as a picture.
+        /// </summary>
+        /// <param name="Extension">File extension including the leading dot.</param>
+        private async Task ExportSliceImageAsync
+            (
+            string Extension
+            )
+        {
+            await ExportImageAsync("Export Slice", Slices.SelectedRow?.Name ?? "slice", Extension, SaveSliceImage);
+        }
+
+        /// <summary>
+        /// Prompts for a path and writes a picture.
+        /// </summary>
+        /// <param name="Title">Save dialog title.</param>
+        /// <param name="PictureName">What the picture shows, for the suggested file name.</param>
+        /// <param name="Extension">File extension including the leading dot.</param>
+        /// <param name="Save">Writes the picture to a path.</param>
+        private async Task ExportImageAsync
+            (
+            string Title,
+            string PictureName,
+            string Extension,
+            Action<string>? Save
+            )
+        {
+            if (Save == null)
+                return;
+
+            string? Path = await PickExportPathAsync(
+                Title,
+                ViewImageExport.SuggestFileName(_Project.DisplayName, PictureName, Extension),
+                Extension);
+            if (Path == null)
+                return;
+
+            Save(Path);
+            await DialogService.ShowMessageAsync("Export complete", "Exported to:" + Environment.NewLine + Path);
+        }
+
+        /// <summary>
+        /// Prompts for a path that ends with the export's extension.
+        /// </summary>
+        /// <param name="Title">Save dialog title.</param>
+        /// <param name="SuggestedName">Default file name.</param>
+        /// <param name="Extension">File extension including the leading dot.</param>
+        /// <returns>Path to write, or null when cancelled.</returns>
+        private static async Task<string?> PickExportPathAsync
+            (
+            string Title,
+            string SuggestedName,
+            string Extension
+            )
+        {
+            string? PickedPath = await DialogService.PickSaveFileAsync(Title, SuggestedName, "*" + Extension);
+            if (PickedPath == null)
+                return null;
+
+            // The save dialog confirmed the picked name, not the name with an extension added.
+            string Path = HaulSurfaceExport.EnsureExtension(PickedPath, Extension);
+            if (Path != PickedPath && File.Exists(Path))
+            {
+                bool Overwrite = await DialogService.ShowConfirmAsync(
+                    "Overwrite file?",
+                    "A file already exists at this location. Overwrite it?");
+                if (!Overwrite)
+                    return null;
+            }
+
+            return Path;
         }
 
         /// <summary>

@@ -36,6 +36,18 @@
             <Button Content="Displayed haul surface for QGIS (.tif)" Classes="sidebar-button"
                     IsVisible="{Binding IsHaulDisplayed}"
                     Command="{Binding ExportHaulSurfaceGeoTiffCommand}"/>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12" IsEnabled="{Binding HasSurvey}">
+                <Button Grid.Column="0" Content="{Binding ViewPngLabel}" Classes="sidebar-button"
+                        Command="{Binding ExportViewPngCommand}"/>
+                <Button Grid.Column="1" Content="{Binding ViewJpegLabel}" Classes="sidebar-button"
+                        Command="{Binding ExportViewJpegCommand}"/>
+            </Grid>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12" IsVisible="{Binding HasSlice}">
+                <Button Grid.Column="0" Content="Slice as .png" Classes="sidebar-button"
+                        Command="{Binding ExportSlicePngCommand}"/>
+                <Button Grid.Column="1" Content="Slice as .jpg" Classes="sidebar-button"
+                        Command="{Binding ExportSliceJpegCommand}"/>
+            </Grid>
             <Button Content="Cancel" Classes="dialog-button" HorizontalAlignment="Right" Command="{Binding CancelCommand}"/>
         </StackPanel>
     </Border>
