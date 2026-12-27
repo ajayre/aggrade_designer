@@ -122,6 +122,9 @@ namespace AgGradeDesigner.Core.Haul
             if (LatSpan <= 0 || LonSpan <= 0 || LeveledGrid.GridSizeM <= 0)
                 return;
 
+            // intent: a cell without a survey point inside the field would leave a hole in the 3D mesh
+            LeveledGrid = FillInteriorGaps(LeveledGrid);
+
             int SampleWidthSpan = Math.Max(1, Sampler.SampleWidth - 1);
             int SampleHeightSpan = Math.Max(1, Sampler.SampleHeight - 1);
             double MaxEasting = LeveledGrid.MinX + LeveledGrid.Width * LeveledGrid.GridSizeM;
@@ -177,6 +180,117 @@ namespace AgGradeDesigner.Core.Haul
             }
 
             Sampler.SetHaulLeveledChannel(HaulLeveled);
+        }
+
+        /// <summary>
+        /// Gives cells without a survey point the average height of the cells around them, for drawing only.
+        /// Cells that connect to the outside of the grid are beyond the field edge and stay empty.
+        /// </summary>
+        /// <param name="Grid">Leveled haul grid. It is not changed.</param>
+        /// <returns>The same grid when it has no gaps, otherwise a filled copy.</returns>
+        internal static HaulGrid FillInteriorGaps
+            (
+            HaulGrid Grid
+            )
+        {
+            int Width = Grid.Width;
+            int Height = Grid.Height;
+            bool[,] Outside = new bool[Height, Width];
+            Queue<(int Row, int Col)> Pending = new Queue<(int Row, int Col)>();
+
+            void Visit(int Row, int Col)
+            {
+                if (Row < 0 || Row >= Height || Col < 0 || Col >= Width || Grid.Valid[Row, Col] || Outside[Row, Col])
+                    return;
+
+                Outside[Row, Col] = true;
+                Pending.Enqueue((Row, Col));
+            }
+
+            for (int Row = 0; Row < Height; Row++)
+            {
+                Visit(Row, 0);
+                Visit(Row, Width - 1);
+            }
+
+            for (int Col = 0; Col < Width; Col++)
+            {
+                Visit(0, Col);
+                Visit(Height - 1, Col);
+            }
+
+            while (Pending.Count > 0)
+            {
+                (int Row, int Col) = Pending.Dequeue();
+                Visit(Row - 1, Col);
+                Visit(Row + 1, Col);
+                Visit(Row, Col - 1);
+                Visit(Row, Col + 1);
+            }
+
+            List<(int Row, int Col)> Gaps = new List<(int Row, int Col)>();
+            for (int Row = 0; Row < Height; Row++)
+            {
+                for (int Col = 0; Col < Width; Col++)
+                {
+                    if (!Grid.Valid[Row, Col] && !Outside[Row, Col])
+                        Gaps.Add((Row, Col));
+                }
+            }
+
+            if (Gaps.Count == 0)
+                return Grid;
+
+            double[,] Existing = (double[,])Grid.Existing.Clone();
+            bool[,] Valid = (bool[,])Grid.Valid.Clone();
+
+            // Wider gaps fill from their rim inwards, one ring at a time.
+            while (Gaps.Count > 0)
+            {
+                List<(int Row, int Col, double Elevation)> Ring = new List<(int Row, int Col, double Elevation)>();
+                List<(int Row, int Col)> Left = new List<(int Row, int Col)>();
+                foreach ((int Row, int Col) in Gaps)
+                {
+                    double Sum = 0.0;
+                    int Count = 0;
+                    for (int NearRow = Math.Max(0, Row - 1); NearRow <= Math.Min(Height - 1, Row + 1); NearRow++)
+                    {
+                        for (int NearCol = Math.Max(0, Col - 1); NearCol <= Math.Min(Width - 1, Col + 1); NearCol++)
+                        {
+                            if (!Valid[NearRow, NearCol])
+                                continue;
+
+                            Sum += Existing[NearRow, NearCol];
+                            Count++;
+                        }
+                    }
+
+                    if (Count > 0)
+                        Ring.Add((Row, Col, Sum / Count));
+                    else
+                        Left.Add((Row, Col));
+                }
+
+                foreach ((int Row, int Col, double Elevation) in Ring)
+                {
+                    Existing[Row, Col] = Elevation;
+                    Valid[Row, Col] = true;
+                }
+
+                Gaps = Left;
+            }
+
+            return new HaulGrid(
+                Grid.GridSizeM,
+                Width,
+                Height,
+                Grid.MinX,
+                Grid.MinY,
+                Grid.Zone,
+                Grid.IsNorthern,
+                Existing,
+                Grid.Target,
+                Valid);
         }
 
         /// <summary>
