@@ -57,6 +57,7 @@
 | **0.12.0** | 2026-07-05 | Parallel **foreground** frame generation; **partial frame** preemption/resume; initial idle sequential prefetch (**§4.7.5**–**§4.7.7**, **§7.4.19**–**§7.4.25**). |
 | **0.13.0** | 2026-07-05 | **Frame cache tick marks** beside **route scrub** slider — **grey** / **green** cache status (**§4.7.8**, **§7.4.27**–**§7.4.29**). |
 | **0.14.0** | 2026-07-05 | Discrete **route scrub** slider with frame snap; **Left** / **Right** arrow and **Ctrl**+arrow keyboard scrub (**§7.4.31**–**§7.4.37**). |
+| **0.15.0** | 2026-12-26 | **Haul number box** above the **route scrub** slider jumps to a typed haul (**§7.4.39**); **Page Up** / **Page Down**, **Home** / **End**, mouse wheel and **fine slider** scrub (**§7.4.40**–**§7.4.45**). |
 
 **[0.1.2]** This document follows [semantic versioning](https://semver.org/): **MAJOR** = incompatible normative change, **MINOR** = backward-compatible addition, **PATCH** = clarification.
 
@@ -328,6 +329,20 @@
 **[7.4.37]** On each keyboard step, the **route scrub** slider thumb **shall** **snap** to the detent for the new **`k`**, the **route position label** **shall** update, and the **Haul scrub frame** for **`k`** **shall** be displayed per **§7.4.18** (cached frame immediately, otherwise **foreground frame generation** per **§7.4.19**). Keyboard scrub **shall not** use the **500 ms** **scrub pause** rule (**§7.4.16**). Repeated key presses **shall** step cumulatively within the **`0 ≤ k < N`** bounds.
 
 **[7.4.38]** *(Reserved — **Phase 2** normative rules for haul-flow arrow overlays and which **DISPLAY** toggles apply to **Haul** beyond the **cut/fill map** base (**§7.4.5**).)*
+
+**[7.4.39]** **Haul number box (normative)** — between the **route position label** and the **route scrub** slider, the section **shall** show a text box for a **1-based** haul number. **Enter** **shall** move the **route scrub index** to that haul and trigger **scrub frame commit** (**§7.4.18**) immediately; a number past either end **shall** go to the first or last haul. The box **shall** then clear and give keyboard focus to the slider so **§7.4.32** applies. Text that is not a whole number **shall not** move the **route scrub index**. **Escape** **shall** clear the box and leave the **route scrub index** unchanged. While the box has focus, the arrow keys **shall** edit its text and **shall not** scrub.
+
+**[7.4.40]** **Page Up** — next **100** frames: **`k ← min(N − 1, k + 100)`**, under the rules of **§7.4.32** and **§7.4.37**.
+
+**[7.4.41]** **Page Down** — previous **100** frames: **`k ← max(0, k − 100)`**, under the same rules.
+
+**[7.4.42]** **Home** — first haul: **`k ← 0`**, under the same rules.
+
+**[7.4.43]** **End** — last haul. When the current step is already the last haul or a landplane pass, **End** **shall** go to **`k ← N − 1`**. The same rules apply.
+
+**[7.4.44]** **Mouse wheel (normative)** — over the **HAUL ROUTE** section, each wheel notch **shall** step **1** frame, or **10** with **Ctrl**, and **shall** trigger **scrub frame commit** immediately. Wheel up **shall** move to later frames. The wheel **shall not** step while the slider is being dragged.
+
+**[7.4.45]** **Fine slider (normative)** — when **`N > 101`**, a second vertical slider **shall** be shown beside the **frame cache tick marks**, covering **101** consecutive frames that include **`k`**, with the haul number at each end. Dragging it **shall** follow the same rules as the **route scrub** slider (**§7.4.12**, **§7.4.15**). Its range **shall** hold still while it is dragged, and otherwise **shall** center on **`k`** when **`k`** comes within **10** frames of an end that is not an end of the plan.
 
 ### 7.5 Project file persistence (normative)
 

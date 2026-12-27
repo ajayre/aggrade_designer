@@ -32,7 +32,7 @@
 
             ClipToBounds="False">
 
-        <Grid RowDefinitions="Auto,*" MinHeight="220" MinWidth="112" Width="112">
+        <Grid RowDefinitions="Auto,Auto,*" MinHeight="220" MinWidth="112">
 
             <TextBlock Grid.Row="0"
 
@@ -44,9 +44,29 @@
 
                        Margin="2,0,2,8"/>
 
-            <Grid Grid.Row="1"
+            <!-- The panel is white, so the box uses the light theme inside the dark window. -->
 
-                  ColumnDefinitions="40,8,14"
+            <ThemeVariantScope Grid.Row="1" RequestedThemeVariant="Light" Margin="2,0,2,4">
+
+                <TextBox x:Name="HaulNumberBox"
+
+                         PlaceholderText="Go to haul"
+
+                         MaxLength="7"
+
+                         FontSize="13"
+
+                         TextAlignment="Center"
+
+                         ToolTip.Tip="Type a haul number and press Enter"
+
+                         KeyDown="OnHaulNumberKeyDown"/>
+
+            </ThemeVariantScope>
+
+            <Grid Grid.Row="2"
+
+                  ColumnDefinitions="40,8,14,Auto"
 
                   Margin="0,4,0,0"
 
@@ -99,6 +119,50 @@
                         VerticalAlignment="Stretch"
 
                         IsHitTestVisible="False"/>
+
+                <Grid Grid.Column="3"
+
+                      x:Name="FineScrubPanel"
+
+                      RowDefinitions="Auto,*,Auto"
+
+                      Width="44"
+
+                      Margin="8,0,0,0"
+
+                      ToolTip.Tip="Fine slider: the hauls around the current one">
+
+                    <TextBlock Grid.Row="0"
+
+                               x:Name="FineTopLabel"
+
+                               Classes="haul-fine-scrub-end"/>
+
+                    <Slider Grid.Row="1"
+
+                            x:Name="FineScrubSlider"
+
+                            Classes="haul-route-scrub-slider"
+
+                            TickFrequency="1"
+
+                            IsSnapToTickEnabled="True"
+
+                            Orientation="Vertical"
+
+                            VerticalAlignment="Stretch"
+
+                            HorizontalAlignment="Center"
+
+                            ValueChanged="OnRouteScrubValueChanged"/>
+
+                    <TextBlock Grid.Row="2"
+
+                               x:Name="FineBottomLabel"
+
+                               Classes="haul-fine-scrub-end"/>
+
+                </Grid>
 
             </Grid>
 

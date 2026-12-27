@@ -1,5 +1,6 @@
 using System.ComponentModel;
 
+using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Diagnostics;
 using AgGradeDesigner.ViewModels;
 
@@ -11,6 +12,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace AgGradeDesigner.Controls
 {
@@ -24,6 +26,27 @@ namespace AgGradeDesigner.Controls
 
         /// <summary>Green tick colour for cached frames (§7.4.28).</summary>
         private static readonly IBrush CachedTickBrush = new SolidColorBrush(Color.Parse("#2E7D32"));
+
+        /// <summary>Hauls moved by one mouse wheel notch.</summary>
+        private const int WHEEL_STEP = 1;
+
+        /// <summary>Hauls moved by one mouse wheel notch with Ctrl held.</summary>
+        private const int WHEEL_CTRL_STEP = 10;
+
+        /// <summary>First step the fine slider covers.</summary>
+        private int _FineStart;
+
+        /// <summary>Whether the fine slider is being dragged, which holds its range still.</summary>
+        private bool _FineDragging;
+
+        /// <summary>Part of a wheel notch not used yet. Touchpads send many small ones.</summary>
+        private double _WheelRemainder;
+
+        /// <summary>Hauls the wheel has asked for since the last step.</summary>
+        private int _WheelPendingSteps;
+
+        /// <summary>Whether a wheel step is already queued.</summary>
+        private bool _WheelStepScheduled;
 
         /// <summary>Bound view model when haul route scrub is active.</summary>
         private MainWindowViewModel? _ViewModel;
@@ -63,6 +86,95 @@ namespace AgGradeDesigner.Controls
             DataContextChanged += OnDataContextChanged;
             PropertyChanged += OnOverlayPropertyChanged;
             WirePointerDiagnostics();
+            WireFineSlider();
+            ScrubPanelBorder.PointerWheelChanged += OnScrubPanelWheel;
+        }
+
+        /// <summary>
+        /// Registers the handlers that hold the fine slider's range still during a drag.
+        /// </summary>
+        private void WireFineSlider
+            (
+            )
+        {
+            // The slider's own parts mark these events handled, so ask for them anyway.
+            FineScrubSlider.AddHandler(
+                PointerPressedEvent,
+                (_, _) => _FineDragging = true,
+                RoutingStrategies.Tunnel,
+                handledEventsToo: true);
+            FineScrubSlider.AddHandler(
+                PointerReleasedEvent,
+                (_, _) => EndFineDrag(),
+                RoutingStrategies.Bubble,
+                handledEventsToo: true);
+            FineScrubSlider.AddHandler(
+                PointerCaptureLostEvent,
+                (_, _) => EndFineDrag(),
+                RoutingStrategies.Bubble,
+                handledEventsToo: true);
+        }
+
+        /// <summary>
+        /// Commits a fine drag, then lets the range move if the drag ended near its edge.
+        /// </summary>
+        private void EndFineDrag
+            (
+            )
+        {
+            if (!_FineDragging)
+                return;
+
+            _FineDragging = false;
+            CommitScrubFromViewModel();
+            SyncSliderFromViewModel();
+        }
+
+        /// <summary>
+        /// Steps the hauls with the mouse wheel. Wheel up goes to later hauls, like the slider.
+        /// </summary>
+        /// <param name="Sender">Scrub panel.</param>
+        /// <param name="Args">Wheel event arguments.</param>
+        private void OnScrubPanelWheel
+            (
+            object? Sender,
+            PointerWheelEventArgs Args
+            )
+        {
+            Args.Handled = true;
+
+            // A step in the middle of a drag would fight the thumb.
+            if ((_ViewModel == null) || Args.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+                return;
+
+            _WheelRemainder += Args.Delta.Y;
+            int Notches = (int)Math.Truncate(_WheelRemainder);
+            if (Notches == 0)
+                return;
+
+            _WheelRemainder -= Notches;
+            bool Ctrl = Args.KeyModifiers.HasFlag(KeyModifiers.Control);
+            _WheelPendingSteps += Notches * (Ctrl ? WHEEL_CTRL_STEP : WHEEL_STEP);
+            if (_WheelStepScheduled)
+                return;
+
+            // Drawing a haul is slower than a fast wheel. Notches that arrive meanwhile become one step.
+            _WheelStepScheduled = true;
+            Dispatcher.UIThread.Post(ApplyWheelSteps, DispatcherPriority.Background);
+        }
+
+        /// <summary>
+        /// Moves by all the hauls the wheel has asked for.
+        /// </summary>
+        private void ApplyWheelSteps
+            (
+            )
+        {
+            int Steps = _WheelPendingSteps;
+            _WheelPendingSteps = 0;
+            _WheelStepScheduled = false;
+            if (Steps != 0)
+                _ViewModel?.StepHaulRouteScrub(Steps);
         }
 
         /// <summary>
@@ -155,6 +267,10 @@ namespace AgGradeDesigner.Controls
                 Args,
                 $"panel=({PanelPoint.X:0},{PanelPoint.Y:0}) {DescribeScrubPanelBounds}");
 
+            // The haul number box and the fine slider need the focus and the pointer for themselves.
+            if ((Args.Source is Visual Pressed) && (IsWithin(HaulNumberBox, Pressed) || IsWithin(FineScrubSlider, Pressed)))
+                return;
+
             if (ReferenceEquals(Args.Source, RouteScrubSlider) ||
                 ReferenceEquals(Args.Source, ScrubPanelBorder))
             {
@@ -164,6 +280,21 @@ namespace AgGradeDesigner.Controls
             RouteScrubSlider.Focus();
             if (Args.Pointer.Captured == null)
                 Args.Pointer.Capture(RouteScrubSlider);
+        }
+
+        /// <summary>
+        /// Tells whether a visual is a control or one of its parts.
+        /// </summary>
+        /// <param name="Owner">Control to test against.</param>
+        /// <param name="Part">Visual that may belong to it.</param>
+        /// <returns>True when the visual is the control or inside it.</returns>
+        private static bool IsWithin
+            (
+            Control Owner,
+            Visual Part
+            )
+        {
+            return ReferenceEquals(Owner, Part) || Owner.IsVisualAncestorOf(Part);
         }
 
         /// <summary>
@@ -276,6 +407,33 @@ namespace AgGradeDesigner.Controls
                 $"value={RouteScrubSlider.Value:0}");
 
             CommitScrubFromViewModel();
+        }
+
+        /// <summary>
+        /// Jumps to the typed haul on Enter, and leaves the box on Escape.
+        /// </summary>
+        /// <param name="Sender">Haul number box.</param>
+        /// <param name="Args">Key event arguments.</param>
+        private void OnHaulNumberKeyDown
+            (
+            object? Sender,
+            KeyEventArgs Args
+            )
+        {
+            if ((Args.Key != Key.Enter) && (Args.Key != Key.Escape))
+                return;
+
+            Args.Handled = true;
+            if ((Args.Key == Key.Enter) && (_ViewModel?.JumpToHaul(HaulNumberBox.Text) != true))
+            {
+                // Not a haul number: leave it selected so it can be typed over.
+                HaulNumberBox.SelectAll();
+                return;
+            }
+
+            HaulNumberBox.Clear();
+            // The arrow keys step the hauls again once the box has lost the focus.
+            RouteScrubSlider.Focus();
         }
 
         /// <summary>
@@ -403,11 +561,39 @@ namespace AgGradeDesigner.Controls
             {
                 RouteScrubSlider.Maximum = Maximum;
                 RouteScrubSlider.Value = Value;
+                SyncFineSlider(Value, Maximum);
             }
             finally
             {
                 _SyncingFromViewModel = false;
             }
+        }
+
+        /// <summary>
+        /// Moves the fine slider to the current step and shows the haul at each end of it.
+        /// </summary>
+        /// <param name="Value">Current step, from 0.</param>
+        /// <param name="Maximum">Last step, from 0.</param>
+        private void SyncFineSlider
+            (
+            int Value,
+            int Maximum
+            )
+        {
+            FineScrubPanel.IsVisible = HaulFineRange.IsNeeded(Maximum);
+            if (!FineScrubPanel.IsVisible)
+                return;
+
+            // Moving the range during a fine drag would pull it out from under the pointer.
+            if (!_FineDragging)
+                _FineStart = HaulFineRange.ResolveStart(_FineStart, Value, Maximum);
+
+            int FineEnd = _FineStart + HaulFineRange.SPAN_STEPS;
+            FineScrubSlider.Minimum = _FineStart;
+            FineScrubSlider.Maximum = FineEnd;
+            FineScrubSlider.Value = Value;
+            FineBottomLabel.Text = _ViewModel?.HaulStepEndLabel(_FineStart);
+            FineTopLabel.Text = _ViewModel?.HaulStepEndLabel(FineEnd);
         }
 
         /// <summary>

@@ -27,6 +27,13 @@ namespace AgGradeDesigner
         /// <summary>Minimum docked palette height in pixels.</summary>
         private const double BOTTOM_PALETTE_MIN_HEIGHT = 180;
 
+        /// <summary>Hauls moved by an arrow key.</summary>
+        private const int HAUL_ARROW_STEP = 1;
+        /// <summary>Hauls moved by an arrow key with Ctrl held.</summary>
+        private const int HAUL_CTRL_ARROW_STEP = 10;
+        /// <summary>Hauls moved by Page Up or Page Down.</summary>
+        private const int HAUL_PAGE_STEP = 100;
+
         /// <summary>When true, the next close proceeds without re-prompting for unsaved changes.</summary>
         private bool _AllowCloseWithoutPrompt;
 
@@ -316,17 +323,35 @@ namespace AgGradeDesigner
                 return;
 
             bool Ctrl = Args.KeyModifiers.HasFlag(KeyModifiers.Control);
-            int Step = Ctrl ? 10 : 1;
-            if (Args.Key is Key.Left or Key.Down)
+            int Step = Ctrl ? HAUL_CTRL_ARROW_STEP : HAUL_ARROW_STEP;
+            switch (Args.Key)
             {
-                Vm.StepHaulRouteScrub(-Step);
-                Args.Handled = true;
+                case Key.Left:
+                case Key.Down:
+                    Vm.StepHaulRouteScrub(-Step);
+                    break;
+                case Key.Right:
+                case Key.Up:
+                    Vm.StepHaulRouteScrub(Step);
+                    break;
+                // The slider has its own Page and Home/End keys, but they never commit the haul they move to.
+                case Key.PageDown:
+                    Vm.StepHaulRouteScrub(-HAUL_PAGE_STEP);
+                    break;
+                case Key.PageUp:
+                    Vm.StepHaulRouteScrub(HAUL_PAGE_STEP);
+                    break;
+                case Key.Home:
+                    Vm.GoToFirstHaul();
+                    break;
+                case Key.End:
+                    Vm.GoToLastHaul();
+                    break;
+                default:
+                    return;
             }
-            else if (Args.Key is Key.Right or Key.Up)
-            {
-                Vm.StepHaulRouteScrub(Step);
-                Args.Handled = true;
-            }
+
+            Args.Handled = true;
         }
 
         /// <summary>

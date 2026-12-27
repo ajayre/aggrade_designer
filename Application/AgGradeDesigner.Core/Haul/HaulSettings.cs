@@ -16,6 +16,9 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>Smallest load worth hauling, as a percentage of a full bowl.</summary>
         public double SmallestLoadPct { get; set; } = EngineDefaults.SmallestLoadPct;
 
+        /// <summary>Most a lane may be cut below the ground beside it, or filled above it, in millimetres. Zero is no limit.</summary>
+        public double MaxStepMm { get; set; } = EngineDefaults.MaxStepMm;
+
         /// <summary>How far the middle of the machine may go past the field edge, in feet.</summary>
         public double LeaveFieldFt { get; set; } = EngineDefaults.LeaveFieldFt;
 
@@ -117,6 +120,7 @@ namespace AgGradeDesigner.Core.Haul
             ToleranceMm = Source.ToleranceMm;
             StopBcyPerAcre = Source.StopBcyPerAcre;
             SmallestLoadPct = Source.SmallestLoadPct;
+            MaxStepMm = Source.MaxStepMm;
             LeaveFieldFt = Source.LeaveFieldFt;
             SwellFactor = Source.SwellFactor;
             FieldEfficiency = Source.FieldEfficiency;
@@ -209,6 +213,8 @@ namespace AgGradeDesigner.Core.Haul
                 return "The amount left per acre must be zero or more.";
             if (!(SmallestLoadPct >= 0.0) || SmallestLoadPct > 100.0)
                 return "Smallest load must be between 0 and 100% of a full bowl.";
+            if (!(MaxStepMm >= 0.0) || !double.IsFinite(MaxStepMm))
+                return "The biggest step between lanes must be zero or more.";
             if (!(LeaveFieldFt >= 0.0))
                 return "The distance outside the field must be zero or more.";
             if (Pivot && !IsPivotPlaced)

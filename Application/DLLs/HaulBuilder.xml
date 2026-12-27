@@ -517,6 +517,9 @@
         <member name="P:HaulBuilder.FieldLanes.FillWork">
             <summary>The part of the fill that lies outside the tolerance.</summary>
         </member>
+        <member name="M:HaulBuilder.FieldLanes.PointsAt(System.Int32)">
+            <summary>The survey points under the blade at a station.</summary>
+        </member>
         <member name="M:HaulBuilder.FieldLanes.Raised(System.Int32)">
             <summary>True when a station is on a road or pad.</summary>
         </member>
@@ -605,6 +608,12 @@
         </member>
         <member name="P:HaulBuilder.Ground.Surface">
             <summary>Which surface each point belongs to.</summary>
+        </member>
+        <member name="P:HaulBuilder.Ground.Rise">
+            <summary>Gets or sets how far each surface is built above the field, in metres, by surface number.</summary>
+        </member>
+        <member name="M:HaulBuilder.Ground.AboveField(System.Int32)">
+            <summary>Height of a point above the finished field beside it. On a road or pad that is not its own design.</summary>
         </member>
         <member name="P:HaulBuilder.Ground.YardsPerMetre">
             <summary>Cubic yards under one point for each metre of height.</summary>
@@ -785,6 +794,12 @@
         </member>
         <member name="P:HaulBuilder.HaulBuilderOptions.MaxDepthMm">
             <summary>Gets or sets the deepest cut or lift in one pass.</summary>
+        </member>
+        <member name="P:HaulBuilder.HaulBuilderOptions.MaxStepMm">
+            <summary>
+            Gets or sets the most a lane may be cut below the ground beside it, or filled above it, while the field is worked.
+            It keeps the planner from digging one lane into a trench. Two passes are always allowed. Zero sets no limit.
+            </summary>
         </member>
         <member name="P:HaulBuilder.HaulBuilderOptions.BladeWidthMm">
             <summary>Gets or sets the blade width.</summary>
@@ -1152,6 +1167,9 @@
         <member name="P:HaulBuilder.Machine.Bowl">
             <summary>Bank yards in a full bowl.</summary>
         </member>
+        <member name="P:HaulBuilder.Machine.MaxStep">
+            <summary>Most a lane may end up below or above the ground beside it. Zero is no limit.</summary>
+        </member>
         <member name="P:HaulBuilder.Machine.Shrink">
             <summary>Bank yards of cut that make one yard of finished fill.</summary>
         </member>
@@ -1499,6 +1517,12 @@
         <member name="P:HaulBuilder.RouteReport.DistanceM">
             <summary>Gets metres driven in each phase.</summary>
         </member>
+        <member name="P:HaulBuilder.RouteReport.DeepestTrenchM">
+            <summary>Gets the deepest a cut left its lane below the ground on both sides of it, in metres.</summary>
+        </member>
+        <member name="P:HaulBuilder.RouteReport.DeepestTrenchHaul">
+            <summary>Gets the haul that left the deepest trench.</summary>
+        </member>
         <member name="P:HaulBuilder.RouteReport.TurningM">
             <summary>Gets metres driven on full lock.</summary>
         </member>
@@ -1531,6 +1555,12 @@
         </member>
         <member name="M:HaulBuilder.RouteCheck.MoveDirt(System.Collections.Generic.IReadOnlyList{HaulBuilder.RoutePoint},System.Collections.Generic.IReadOnlyList{HaulBuilder.RouteRun},HaulBuilder.Ground,HaulBuilder.Machine,HaulBuilder.RouteReport,HaulBuilder.DebugTrace)">
             <summary>Cuts and fills the survey under each run and weighs what moved.</summary>
+        </member>
+        <member name="M:HaulBuilder.RouteCheck.TrenchLeft(HaulBuilder.RoutePoint,HaulBuilder.RoutePoint,HaulBuilder.RouteRun,HaulBuilder.PointIndex,HaulBuilder.Ground)">
+            <summary>
+            How far a cut lies below the ground on both sides of it. The lower side counts, because the machine can get out there.
+            It is the middle value along the cut, so one hole beside it does not decide it.
+            </summary>
         </member>
         <member name="T:HaulBuilder.RoutePhase">
             <summary>What the machine is doing.</summary>
@@ -1635,6 +1665,39 @@
         </member>
         <member name="M:HaulBuilder.RouteWriter.Work(System.Int32,HaulBuilder.Run,System.Collections.Generic.List{HaulBuilder.Piece},System.Boolean,HaulBuilder.RoutePhase,HaulBuilder.RoutePhase,HaulBuilder.RoutePhase)">
             <summary>Straight in, along the run with the blade down on each piece, and straight out.</summary>
+        </member>
+        <member name="T:HaulBuilder.StepLimit">
+            <summary>
+            Keeps the field level while it is worked. A lane that would end up too far below the ground round it is not cut
+            again until that ground has come down as well, and a lane is not filled too far above the ground round it.
+            Heights are above or below the finished field, so the slope of the field itself does not count.
+            Roads and pads may be built up past the limit, because they are meant to stand above the field. They are cut down
+            through high ground like the rest of it.
+            </summary>
+        </member>
+        <member name="F:HaulBuilder.StepLimit.ENOUGH">
+            <summary>A block needs this share of its survey points, so slivers at the field edge do not count.</summary>
+        </member>
+        <member name="F:HaulBuilder.StepLimit.LEAST_PASSES">
+            <summary>The limit never stops a second pass, or nothing could be started.</summary>
+        </member>
+        <member name="F:HaulBuilder.StepLimit.SLACK_M">
+            <summary>A whole number of passes may miss the limit by this much, so five passes of 61 mm still make a foot.</summary>
+        </member>
+        <member name="P:HaulBuilder.StepLimit.Limits">
+            <summary>True when there is a limit.</summary>
+        </member>
+        <member name="P:HaulBuilder.StepLimit.Eased">
+            <summary>Gets or sets a value indicating whether the limit is lifted for now.</summary>
+        </member>
+        <member name="M:HaulBuilder.StepLimit.Look">
+            <summary>Measures how high and how low the ground is round every blade-wide block of the field.</summary>
+        </member>
+        <member name="M:HaulBuilder.StepLimit.Heights(System.Func{System.Int32,System.Boolean})">
+            <summary>Average height of every block, counting the points asked for that the machine can reach. Not a number where there are too few.</summary>
+        </member>
+        <member name="M:HaulBuilder.StepLimit.TooFar(System.Int32,System.Boolean)">
+            <summary>True when one more pass at a station would leave it too far below or above the ground round it.</summary>
         </member>
         <member name="T:HaulBuilder.WellPad">
             <summary>

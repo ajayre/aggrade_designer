@@ -45,6 +45,7 @@ namespace AgGradeDesigner.Core.Haul
                 ToleranceMm = Settings.ToleranceMm,
                 StopBcyPerAcre = Settings.StopBcyPerAcre,
                 SmallestLoadPct = Settings.SmallestLoadPct,
+                MaxStepMm = Settings.MaxStepMm,
                 LeaveFieldFt = Settings.LeaveFieldFt,
                 ScraperCapacityLcy = Settings.ScraperCapacityLcy,
                 SwellFactor = Settings.SwellFactor,

@@ -417,6 +417,7 @@ namespace AgGradeDesigner.Core.Persistence
             HaulEl.Add(
                 new XAttribute("stopBcyPerAcre", Settings.StopBcyPerAcre.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("smallestLoadPct", Settings.SmallestLoadPct.ToString("G17", CultureInfo.InvariantCulture)),
+                new XAttribute("maxStepMm", Settings.MaxStepMm.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("leaveFieldFt", Settings.LeaveFieldFt.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("scraperCapacityLcy", Settings.ScraperCapacityLcy.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("swellFactor", Settings.SwellFactor.ToString("G17", CultureInfo.InvariantCulture)),
@@ -545,6 +546,7 @@ namespace AgGradeDesigner.Core.Persistence
             // intent: a project saved before these names existed starts from the defaults
             Settings.StopBcyPerAcre = ParseAttrDouble(El, "stopBcyPerAcre", Defaults.StopBcyPerAcre);
             Settings.SmallestLoadPct = ParseAttrDouble(El, "smallestLoadPct", Defaults.SmallestLoadPct);
+            Settings.MaxStepMm = ParseAttrDouble(El, "maxStepMm", Defaults.MaxStepMm);
             Settings.LeaveFieldFt = ParseAttrDouble(El, "leaveFieldFt", Defaults.LeaveFieldFt);
             Settings.ScraperCapacityLcy = ParseAttrDouble(El, "scraperCapacityLcy", Defaults.ScraperCapacityLcy);
             Settings.SwellFactor = ParseAttrDouble(El, "swellFactor", Defaults.SwellFactor);

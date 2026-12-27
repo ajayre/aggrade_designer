@@ -109,6 +109,11 @@
         <Setter Property="Foreground" Value="Black"/>
     </Style>
 
+    <Style Selector="Border.haul-route-scrub-panel TextBlock.haul-fine-scrub-end">
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="HorizontalAlignment" Value="Center"/>
+    </Style>
+
     <Style Selector="Border.haul-plan-statistics-panel">
         <Setter Property="Background" Value="White"/>
         <Setter Property="BorderBrush" Value="{StaticResource AgBorderBrush}"/>

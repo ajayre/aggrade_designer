@@ -257,6 +257,7 @@ namespace AgGradeDesigner.ViewModels
                 "ToleranceMm" => HaulDisplayUnits.DepthToDisplay(Settings.ToleranceMm, Units),
                 "StopBcyPerAcre" => Settings.StopBcyPerAcre,
                 "SmallestLoadPct" => Settings.SmallestLoadPct,
+                "MaxStepMm" => HaulDisplayUnits.DepthToDisplay(Settings.MaxStepMm, Units),
                 "LeaveFieldFt" => HaulDisplayUnits.LengthToDisplay(Settings.LeaveFieldFt, Units),
                 "SwellFactor" => Settings.SwellFactor,
                 "CutSpeedMph" => ShownSpeed(Settings.LoadingSpeedMph),
@@ -298,6 +299,9 @@ namespace AgGradeDesigner.ViewModels
                     break;
                 case "SmallestLoadPct":
                     Settings.SmallestLoadPct = Shown;
+                    break;
+                case "MaxStepMm":
+                    Settings.MaxStepMm = HaulDisplayUnits.DepthMmFromDisplay(Shown, Units);
                     break;
                 case "LeaveFieldFt":
                     Settings.LeaveFieldFt = HaulDisplayUnits.LengthFtFromDisplay(Shown, Units);

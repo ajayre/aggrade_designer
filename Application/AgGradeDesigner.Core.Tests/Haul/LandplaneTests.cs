@@ -225,8 +225,8 @@ namespace AgGradeDesigner.Core.Tests.Haul
             foreach (FillSpot Spot in Plane.FillFirst)
                 _Output.WriteLine($"{Spot.X - Data.Grid.MinX:F1} {Spot.Y - Data.Grid.MinY:F1} m  {Spot.Yards:F1} yd  {Spot.DepthM * 1000.0:F0} mm  radius {Spot.RadiusM:F1} m");
             Assert.InRange(Plane.FillFirst.Count, 3, 12);
-            Assert.InRange(Plane.FillFirst[0].Yards, 40.0, 50.0);
-            Assert.InRange(Plane.FillFirst[0].DepthM, 0.40, 0.45);
+            Assert.InRange(Plane.FillFirst[0].Yards, 85.0, 105.0);
+            Assert.InRange(Plane.FillFirst[0].DepthM, 0.50, 0.58);
             Assert.Empty(Data.FillSpotsAtStep(Hauls - 2));
             Assert.Equal(Plane.FillFirst.Count, Data.FillSpotsAtStep(Hauls - 1).Count);
 

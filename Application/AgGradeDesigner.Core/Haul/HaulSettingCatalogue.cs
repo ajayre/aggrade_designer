@@ -36,6 +36,10 @@ namespace AgGradeDesigner.Core.Haul
                 "Hauling stops when no more than this is left to cut on each acre. Zero keeps going while a haul is worth its diesel."),
             new HaulSettingEntry("SmallestLoadPct", PLAN, "Smallest load", "% of a full bowl",
                 "Loads smaller than this are not hauled. Roads and well pads are finished with loads down to 40% of this."),
+            new HaulSettingEntry("MaxStepMm", PLAN, "Biggest step between lanes", "mm",
+                "How far a lane may be cut below the ground beside it, or filled above it, before that ground has to catch up. "
+                + "It stops the plan from digging one lane into a trench. A smaller step is easier to drive and costs more diesel. "
+                + "Two passes are always allowed. Zero sets no limit."),
             new HaulSettingEntry("LeaveFieldFt", PLAN, "May leave the field by", "ft",
                 "How far the middle of the machine may go past the field edge to turn. "
                 + "Zero keeps the middle inside, but part of the machine can still hang over the edge. Leave it at zero where there are trees or ditches."),

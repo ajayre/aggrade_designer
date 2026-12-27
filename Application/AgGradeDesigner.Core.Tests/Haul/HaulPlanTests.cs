@@ -97,7 +97,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 Project.HaulSettings.ScraperCapacityLcy = 18.0;
                 AgDesignSerializer.Save(Project, ProjectPath);
                 string Xml = AgProjectArchive.Read(ProjectPath);
-                Xml = Regex.Replace(Xml, " (stopBcyPerAcre|smallestLoadPct|leaveFieldFt)=\"[^\"]*\"", string.Empty);
+                Xml = Regex.Replace(Xml, " (stopBcyPerAcre|smallestLoadPct|maxStepMm|leaveFieldFt)=\"[^\"]*\"", string.Empty);
                 Xml = Regex.Replace(
                     Xml,
                     "(<Haul [^>]*?) ?/>",
@@ -113,6 +113,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 Assert.Equal(18.0, Reloaded.HaulSettings.ScraperCapacityLcy);
                 Assert.Equal(20.0, Reloaded.HaulSettings.StopBcyPerAcre);
                 Assert.Equal(25.0, Reloaded.HaulSettings.SmallestLoadPct);
+                Assert.Equal(304.8, Reloaded.HaulSettings.MaxStepMm);
                 Assert.Equal(0.0, Reloaded.HaulSettings.LeaveFieldFt);
             }
             finally

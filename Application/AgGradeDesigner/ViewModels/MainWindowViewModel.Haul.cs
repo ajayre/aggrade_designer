@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Units;
@@ -787,6 +789,67 @@ namespace AgGradeDesigner.ViewModels
         {
             _HaulScrubController.StepRouteScrubIndex(Delta * Multiply);
             SyncHaulScrubBindings();
+        }
+
+        /// <summary>
+        /// Goes to the first haul (§7.4.42).
+        /// </summary>
+        public void GoToFirstHaul
+            (
+            )
+        {
+            StepHaulRouteScrub(-_HaulScrubController.RouteScrubIndex);
+        }
+
+        /// <summary>
+        /// Goes to the last haul, or to the last landplane pass when already at the last haul or past it (§7.4.43).
+        /// </summary>
+        public void GoToLastHaul
+            (
+            )
+        {
+            int LastHaul = (_Project.HaulData?.Payload.OrderedPasses.Count ?? 0) - 1;
+            int Current = _HaulScrubController.RouteScrubIndex;
+            int Target = (Current < LastHaul) ? LastHaul : _HaulScrubController.RouteStepCount - 1;
+            StepHaulRouteScrub(Target - Current);
+        }
+
+        /// <summary>
+        /// Names a slider step in a few characters, for the ends of the fine slider.
+        /// </summary>
+        /// <param name="StepIndex">Slider step, from 0.</param>
+        /// <returns>Haul number, or the landplane pass.</returns>
+        public string HaulStepEndLabel
+            (
+            int StepIndex
+            )
+        {
+            return _Project.HaulData?.LandplanePassAt(StepIndex) is int Pass
+                ? $"Plane {Pass + 1}"
+                : (StepIndex + 1).ToString(CultureInfo.CurrentCulture);
+        }
+
+        /// <summary>
+        /// Jumps to a haul by its number (§7.4.39).
+        /// </summary>
+        /// <param name="Text">Typed haul number, from 1. Numbers past either end go to the first or last haul.</param>
+        /// <returns>True when the text was a number and the view moved to that haul.</returns>
+        public bool JumpToHaul
+            (
+            string? Text
+            )
+        {
+            // Landplane passes follow the last haul on the slider but have no haul number.
+            int HaulCount = _Project.HaulData?.Payload.OrderedPasses.Count ?? 0;
+            if (!ShowHaulRouteSection || (HaulCount <= 0))
+                return false;
+
+            if (!int.TryParse(Text, NumberStyles.Integer | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out int HaulNumber))
+                return false;
+
+            int TargetIndex = Math.Clamp(HaulNumber, 1, HaulCount) - 1;
+            StepHaulRouteScrub(TargetIndex - _HaulScrubController.RouteScrubIndex);
+            return true;
         }
 
         /// <summary>
