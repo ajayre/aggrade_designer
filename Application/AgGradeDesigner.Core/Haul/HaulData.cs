@@ -108,6 +108,12 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>Fill left, as the bank cubic yards of cut it would take. Null in plans saved before it was kept.</summary>
         public double? LeftToFillBcy { get; set; }
 
+        /// <summary>Cut the field is short of to make its fills, in bank cubic yards. Zero when there is enough.</summary>
+        public double ShortBcy { get; set; }
+
+        /// <summary>How far below the design the low ground is left because of that, in millimetres.</summary>
+        public double LeftLowMm { get; set; }
+
         /// <summary>Cut per acre the plan was allowed to stop at, in bank cubic yards. Null in plans saved before it was kept.</summary>
         public double? StopBcyPerAcre { get; set; }
 

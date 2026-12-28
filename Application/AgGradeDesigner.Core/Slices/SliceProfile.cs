@@ -40,6 +40,30 @@ namespace AgGradeDesigner.Core.Slices
         public required (double Low, double High) FieldRangeM { get; init; }
 
         /// <summary>
+        /// Turns the cross section around, as seen from the opposite side. Distances then count from the other end.
+        /// </summary>
+        /// <returns>The same ground with its start and end swapped.</returns>
+        public SliceProfile Flip
+            (
+            )
+        {
+            static double[] Reverse(double[] Values) => Enumerable.Reverse(Values).ToArray();
+            return new SliceProfile
+            {
+                DistanceM = Reverse(DistanceM).Select(AtM => LengthM - AtM).ToArray(),
+                OriginalM = Reverse(OriginalM),
+                CurrentM = CurrentM == null ? null : Reverse(CurrentM),
+                ProposedM = ProposedM == null ? null : Reverse(ProposedM),
+                Marks = Marks.Select(Mark => Mark with { DistanceM = LengthM - Mark.DistanceM }).ToList(),
+                StartM = LineM - StartM - LengthM,
+                LineM = LineM,
+                FieldRangeM = FieldRangeM,
+                StartLabel = EndLabel,
+                EndLabel = StartLabel
+            };
+        }
+
+        /// <summary>
         /// Finds the lowest and highest height on any slice of the field, with the marks.
         /// </summary>
         /// <returns>Lowest and highest height in metres.</returns>

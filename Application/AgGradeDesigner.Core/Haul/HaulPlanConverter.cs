@@ -113,6 +113,8 @@ namespace AgGradeDesigner.Core.Haul
                 OutOfReachBcy = Result.CutOutOfReachBcy,
                 LeftToCutBcy = Result.CutLeftBcy - Result.CutOutOfReachBcy,
                 LeftToFillBcy = Result.FillLeftBcy,
+                ShortBcy = Result.LeftLowM > 0.0 ? -Result.SurplusBcy : 0.0,
+                LeftLowMm = Result.LeftLowM * 1000.0,
                 StopBcyPerAcre = Result.Options.StopBcyPerAcre,
                 StopReason = Result.StopReason
             };
@@ -146,7 +148,10 @@ namespace AgGradeDesigner.Core.Haul
             /// <summary>Survey point of each cell, or -1.</summary>
             public required int[] PointOfCell { get; init; }
 
-            /// <summary>Height of each point above its finished height, in metres. Changes as dirt is moved.</summary>
+            /// <summary>
+            /// Height of each point above where the plan means to leave it, in metres. Changes as dirt is moved.
+            /// That is the design, or lower when the field is short of dirt.
+            /// </summary>
             public required double[] AboveM { get; init; }
 
             /// <summary>Area one survey point stands for, in square metres.</summary>
@@ -245,7 +250,7 @@ namespace AgGradeDesigner.Core.Haul
                     Valid),
                 CellOfPoint = CellOfPoint,
                 PointOfCell = PointOfCell,
-                AboveM = Points.Select(Point => Point.StartM).ToArray(),
+                AboveM = Points.Select(Point => Point.StartM + Point.LeftLowM).ToArray(),
                 PointAreaM2 = PointAreaM2
             };
         }
@@ -368,7 +373,7 @@ namespace AgGradeDesigner.Core.Haul
 
             for (int Index = 0; Index < Field.AboveM.Length; Index++)
             {
-                if (Math.Abs(Field.AboveM[Index] - Result.Surface[Index].EndM) > WORST_DISAGREEMENT_M)
+                if (Math.Abs(Field.AboveM[Index] - Result.Surface[Index].EndM - Result.Surface[Index].LeftLowM) > WORST_DISAGREEMENT_M)
                     throw new InvalidOperationException("The haul drawn from the route does not end at the haul engine's finished ground.");
             }
 

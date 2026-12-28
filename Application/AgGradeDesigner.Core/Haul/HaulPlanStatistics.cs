@@ -338,6 +338,27 @@ namespace AgGradeDesigner.Core.Haul
         }
 
         /// <summary>
+        /// Says how much dirt the field is short of and what that does to it.
+        /// </summary>
+        /// <param name="Finish">What the haul engine measured.</param>
+        /// <param name="System">Shown units.</param>
+        /// <returns>Text for the haul plan panel, or empty when there is enough dirt.</returns>
+        public static string FormatShortage
+            (
+            HaulFinishDto Finish,
+            DisplayUnitSystem System
+            )
+        {
+            if (Finish.ShortBcy <= 0.0)
+                return string.Empty;
+
+            string Low = System == DisplayUnitSystem.Metric
+                ? string.Format(CultureInfo.InvariantCulture, "{0:0} mm", Finish.LeftLowMm)
+                : string.Format(CultureInfo.InvariantCulture, "{0:0.0} in", Finish.LeftLowMm / MM_PER_INCH);
+            return $"Short {FormatBankVolume(Finish.ShortBcy, System)} of cut the machine can reach. The low ground is left up to {Low} below the design. Calculate the design again, or import dirt.";
+        }
+
+        /// <summary>
         /// Formats a compass direction, such as "280° W".
         /// </summary>
         /// <param name="BearingDeg">Degrees clockwise from north.</param>

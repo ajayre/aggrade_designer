@@ -238,6 +238,20 @@ namespace AgGradeDesigner.Core.Slices
         }
 
         /// <summary>
+        /// Views the cross section of the selected line from the opposite side.
+        /// </summary>
+        public void FlipSelected
+            (
+            )
+        {
+            if (Selected == null)
+                return;
+
+            Selected.IsFlipped = !Selected.IsFlipped;
+            Edited?.Invoke();
+        }
+
+        /// <summary>
         /// Removes a line, and selects the one next to it if it was selected.
         /// </summary>
         /// <param name="Id">Line identifier.</param>

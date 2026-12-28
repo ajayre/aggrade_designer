@@ -38,10 +38,26 @@ namespace AgGradeDesigner.Core.Haul
             if (Project.DesignParameters == null)
                 throw new InvalidOperationException("Design parameters are required to generate haul data.");
 
+            HaulBuilder.HaulBuilderOptions Options = BuildField(Project, Settings);
+            Options.AgdPath = AgdPath;
+            Options.DebugTracePath = HaulDebugTraceSession.NextFilePath();
+            return Options;
+        }
+
+        /// <summary>
+        /// Builds the options that do not need a design: the machine, the roads and wells, and the obstructions.
+        /// </summary>
+        /// <param name="Project">Open project with a survey.</param>
+        /// <param name="Settings">Haul settings.</param>
+        /// <returns>Options without a survey file.</returns>
+        internal static HaulBuilder.HaulBuilderOptions BuildField
+            (
+            ProjectDocument Project,
+            HaulSettings Settings
+            )
+        {
             HaulBuilder.HaulBuilderOptions Options = new HaulBuilder.HaulBuilderOptions
             {
-                AgdPath = AgdPath,
-                DebugTracePath = HaulDebugTraceSession.NextFilePath(),
                 ToleranceMm = Settings.ToleranceMm,
                 StopBcyPerAcre = Settings.StopBcyPerAcre,
                 SmallestLoadPct = Settings.SmallestLoadPct,

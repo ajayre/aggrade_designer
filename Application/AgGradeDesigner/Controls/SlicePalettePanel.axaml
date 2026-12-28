@@ -108,6 +108,10 @@
                               ToolTip.Tip="Checked: the axes cover the whole field and stay put as you drag the slice. Unchecked: they fit the ground on the slice.">
                         <TextBlock Classes="slice-label" Text="Lock Axes"/>
                     </CheckBox>
+                    <Button Classes="slice-button" Command="{Binding FlipCommand}"
+                            ToolTip.Tip="View the cross section from the opposite side. The left and right ends swap.">
+                        <TextBlock Classes="slice-label" Text="Flip"/>
+                    </Button>
                 </StackPanel>
                 <controls:SliceChart Profile="{Binding Profile}" Units="{Binding DisplayUnits}" LockAxes="{Binding LockAxes}"/>
             </DockPanel>

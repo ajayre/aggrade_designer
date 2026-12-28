@@ -272,6 +272,66 @@ namespace AgGradeDesigner.Core.Tests.Slices
         }
 
         /// <summary>
+        /// Flipping swaps the ends, turns the ground and marks around, and stays with that slice when the project is saved.
+        /// </summary>
+        [Fact]
+        public void Flip_ViewsTheSliceFromTheOtherSide
+            (
+            )
+        {
+            string Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".agproject");
+            try
+            {
+                ProjectDocument Project = MakeProject();
+                Project.ViewerState.FieldContentView = FieldContentView.Proposed;
+                UTM.ToLatLon(ZONE, true, WEST + 50.0, SOUTH + (ROWS * CELL_M * 0.5), out double Latitude, out double Longitude);
+                Project.Survey!.Benchmarks.Add(new Benchmark(Latitude, Longitude, "BM", BASE_M));
+                Project.ViewerState.Display.Benchmarks = true;
+                SliceEditSession Session = new SliceEditSession();
+                SlicePaletteViewModel Panel = new SlicePaletteViewModel(() => Project, Session, () => 0, () => DisplayUnitSystem.Imperial, () => false);
+                Panel.Reload();
+                Panel.SetOpen(true);
+                Assert.False(Panel.FlipCommand.CanExecute(null));
+                Panel.AddNorthSouthCommand.Execute(null);
+                Panel.AddEastWestCommand.Execute(null);
+                int Edits = 0;
+                Session.Edited += () => Edits++;
+
+                SliceProfile Before = Panel.Profile!;
+                Assert.True(Panel.FlipCommand.CanExecute(null));
+                Panel.FlipCommand.Execute(null);
+                SliceProfile After = Panel.Profile!;
+                Assert.Equal(1, Edits);
+                Assert.Equal(("W", "E"), (Before.StartLabel, Before.EndLabel));
+                Assert.Equal(("E", "W"), (After.StartLabel, After.EndLabel));
+                Assert.Equal(Before.OriginalM.Reverse(), After.OriginalM);
+                Assert.Equal(Before.ProposedM!.Reverse(), After.ProposedM!);
+                Assert.Equal(0.0, After.DistanceM[0], 9);
+                Assert.Equal(Before.LengthM, After.LengthM, 9);
+                Assert.Equal(Before.LineM, Before.StartM + After.StartM + After.LengthM, 9);
+                Assert.Equal(Before.LengthM, Assert.Single(Before.Marks).DistanceM + Assert.Single(After.Marks).DistanceM, 9);
+
+                // Dragging keeps the side, and the other slice has its own.
+                Session.BeginDrag();
+                Session.DragSideways(6.0);
+                Assert.Equal("E", Panel.Profile!.StartLabel);
+                Panel.SelectedRow = Panel.Rows[0];
+                Assert.Equal("S", Panel.Profile!.StartLabel);
+
+                AgDesignSerializer.Save(Project, Path);
+                Assert.Equal(new[] { false, true }, AgDesignSerializer.Load(Path).Slices.Lines.Select(Line => Line.IsFlipped));
+
+                Panel.SelectedRow = Panel.Rows[1];
+                Panel.FlipCommand.Execute(null);
+                Assert.Equal("W", Panel.Profile!.StartLabel);
+            }
+            finally
+            {
+                TempFile.DeleteIfExists(Path);
+            }
+        }
+
+        /// <summary>
         /// Two clicks make a line. Dragging it reports one edit, at the end.
         /// </summary>
         [Fact]

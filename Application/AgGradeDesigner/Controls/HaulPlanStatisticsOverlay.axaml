@@ -46,6 +46,10 @@
                     <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding HaulFinishFillLabel}" HorizontalAlignment="Right"
                                IsVisible="{Binding ShowHaulFinishFill}"/>
                 </Grid>
+                <Border Background="#FFF3CD" CornerRadius="3" Padding="6,4"
+                        IsVisible="{Binding HaulFinishShortageLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                    <TextBlock Text="{Binding HaulFinishShortageLabel}" TextWrapping="Wrap" MaxWidth="220" HorizontalAlignment="Left"/>
+                </Border>
                 <TextBlock Text="{Binding HaulFinishStopLabel}" Opacity="0.75" TextWrapping="Wrap" MaxWidth="220" HorizontalAlignment="Left"
                            IsVisible="{Binding HaulFinishStopLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                 <Border Background="#FFF3CD" CornerRadius="3" Padding="6,4"

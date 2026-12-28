@@ -24,6 +24,9 @@ namespace AgGradeDesigner.Core.Design
         /// <summary>Turn to the opposite direction in degrees.</summary>
         private const double OPPOSITE_TURN_DEG = 180.0;
 
+        /// <summary>Line of the panel with the total cut.</summary>
+        private const int CUT_ROW = 1;
+
         /// <summary>Shown when there is no value.</summary>
         private const string NO_VALUE = "–";
 
@@ -55,6 +58,12 @@ namespace AgGradeDesigner.Core.Design
         /// <summary>Fill in cubic metres.</summary>
         public double FillM3 { get; private set; }
 
+        /// <summary>Cut in cubic metres that the design was balanced without, because the scraper cannot reach it.</summary>
+        public double UnworkedCutM3 { get; private set; }
+
+        /// <summary>Fill in cubic metres that the design was balanced without.</summary>
+        public double UnworkedFillM3 { get; private set; }
+
         /// <summary>Deepest cut in metres.</summary>
         public double MaxCutM { get; private set; }
 
@@ -78,7 +87,7 @@ namespace AgGradeDesigner.Core.Design
                 !Grid.Bins.Any(Bin => Bin.Valid && Bin.ExistingM != FieldConstants.BIN_NO_DATA_SENTINEL))
                 return null;
 
-            CutSheetSurface Surface = CutSheetSurface.FromDesign(Grid, FieldBoundaryResolver.Resolve(Project.Survey, Grid));
+            CutSheetSurface Surface = CutSheetSurface.WithoutFeatures(Project);
             DesignStatistics Totals = new DesignStatistics(Design.Clone())
             {
                 IsPlane = !Design.HasRidge && DesignPlaneFitter.FitsPlane(Grid)
@@ -89,6 +98,17 @@ namespace AgGradeDesigner.Core.Design
                 Totals._AreaVolumesM3 = Ridge.MeasureAreas(Grid);
                 Totals.PipelineFillM = Design.Ridge!.IsPipeline ? Ridge.HighestFillOnTopM(Grid) : 0.0;
                 Totals.Shortage = PipelineShortage.Find(Design, Grid);
+            }
+
+            // Inside an obstruction there is no cut or fill at all, so only the ground out of reach is counted here.
+            double BinM2 = Grid.BinSizeM * Grid.BinSizeM;
+            foreach (GridBinData Bin in Grid.Bins)
+            {
+                if (!Bin.Valid || !Bin.IsUnworked || Bin.ExistingM == FieldConstants.BIN_NO_DATA_SENTINEL || Surface.Obstructions.ContainsBin(Grid, Bin))
+                    continue;
+
+                Totals.UnworkedCutM3 += Math.Max(0.0, Bin.ExistingM - Bin.ProposedM) * BinM2;
+                Totals.UnworkedFillM3 += Math.Max(0.0, Bin.ProposedM - Bin.ExistingM) * BinM2;
             }
 
             double CellM2 = Surface.CellM * Surface.CellM;
@@ -123,17 +143,21 @@ namespace AgGradeDesigner.Core.Design
         {
             CutSheetUnits Units = new CutSheetUnits(System);
             bool IsMetric = System == DisplayUnitSystem.Metric;
+            double WorkedFillM3 = FillM3 - UnworkedFillM3;
             double CutPerArea = Units.ToVolume(CutM3) / Units.ToArea(AreaM2);
             List<DesignStatisticsRow> Rows = new List<DesignStatisticsRow>
             {
                 new DesignStatisticsRow("Field area", Units.FormatArea(AreaM2) + " " + (IsMetric ? "ha" : "acres")),
                 new DesignStatisticsRow("Total cut", FormatVolume(CutM3 * FieldConstants.CUBIC_YARDS_PER_CUBIC_METER, System)),
                 new DesignStatisticsRow("Total fill", FormatVolume(FillM3 * FieldConstants.CUBIC_YARDS_PER_CUBIC_METER, System)),
-                new DesignStatisticsRow("Cut to fill", FillM3 > 0.0 ? CutSheetUnits.Format(CutM3 / FillM3, "F2") : NO_VALUE),
+                new DesignStatisticsRow("Cut to fill", WorkedFillM3 > 0.0 ? CutSheetUnits.Format((CutM3 - UnworkedCutM3) / WorkedFillM3, "F2") : NO_VALUE),
                 new DesignStatisticsRow(IsMetric ? "Cut per hectare" : "Cut per acre", CutSheetUnits.Format(CutPerArea, "N0") + (IsMetric ? " m³" : " CY")),
                 new DesignStatisticsRow("Deepest cut", Units.FormatHeight(MaxCutM) + " " + Units.Length),
                 new DesignStatisticsRow("Highest fill", Units.FormatHeight(MaxFillM) + " " + Units.Length)
             };
+
+            if (UnworkedCutM3 > 0.0)
+                Rows.Insert(CUT_ROW + 1, new DesignStatisticsRow("Cut out of reach", FormatVolume(UnworkedCutM3 * FieldConstants.CUBIC_YARDS_PER_CUBIC_METER, System)));
 
             if (_Design.HasRidge)
             {

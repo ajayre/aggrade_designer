@@ -25,5 +25,11 @@ namespace AgGradeDesigner.Core.Models
 
         /// <summary>True when the bin lies inside the field boundary and has valid elevations.</summary>
         public bool Valid { get; set; }
+
+        /// <summary>
+        /// True when the design was balanced without this bin, because the scraper cannot work it: it is inside an
+        /// obstruction, or there is no room to drive over it. Its cut and fill stay undone.
+        /// </summary>
+        public bool IsUnworked { get; set; }
     }
 }

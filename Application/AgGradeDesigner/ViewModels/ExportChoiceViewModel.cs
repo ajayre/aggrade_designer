@@ -24,7 +24,8 @@ namespace AgGradeDesigner.ViewModels
             ViewPng,
             ViewJpeg,
             SlicePng,
-            SliceJpeg
+            SliceJpeg,
+            SliceCsv
         }
 
         /// <summary>
@@ -60,7 +61,7 @@ namespace AgGradeDesigner.ViewModels
         private bool _IsThreeD;
 
         /// <summary>
-        /// Whether a cross section is open, which offers it as a picture.
+        /// Whether a cross section is open, which offers it as a picture or a table.
         /// </summary>
         [ObservableProperty]
         private bool _HasSlice;
@@ -249,6 +250,19 @@ namespace AgGradeDesigner.ViewModels
             )
         {
             SelectedKind = ExportKind.SliceJpeg;
+            Confirmed = true;
+            CloseToken++;
+        }
+
+        /// <summary>
+        /// Selects CSV export of the cross section and closes the dialog.
+        /// </summary>
+        [RelayCommand]
+        private void ExportSliceCsv
+            (
+            )
+        {
+            SelectedKind = ExportKind.SliceCsv;
             Confirmed = true;
             CloseToken++;
         }

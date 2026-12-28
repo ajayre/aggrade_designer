@@ -8,18 +8,6 @@ namespace AgGradeDesigner.Core.Design
     /// </summary>
     public sealed class RidgeSurface
     {
-        /// <summary>Space in metres above and below the ground in the first search for the ridge height.</summary>
-        private const double SEARCH_MARGIN_M = 1.0;
-
-        /// <summary>Times the search range can double. A very large import or export can put the field far from the ground.</summary>
-        private const int MAX_WIDENINGS = 24;
-
-        /// <summary>Halvings of the search range. It leaves far less than a millimetre.</summary>
-        private const int HALVINGS = 60;
-
-        /// <summary>Range of heights that is small enough to stop at, in metres.</summary>
-        private const double HEIGHT_TOLERANCE_M = 1e-7;
-
         private readonly RidgeGeometry _Line;
         private readonly DesignParameters _Design;
         private readonly DesignArea _AreaA;
@@ -94,18 +82,20 @@ namespace AgGradeDesigner.Core.Design
         /// </summary>
         /// <param name="Ground">Easting, northing and existing height of each cell in metres.</param>
         /// <param name="CellAreaM2">Area of a cell in square metres.</param>
+        /// <param name="Worked">Whether each cell counts in the balance, or null when all of them do.</param>
         /// <returns>Proposed heights in metres, in the order of the ground.</returns>
         /// <exception cref="InvalidOperationException">There is no ground, or no height balances it.</exception>
         public double[] SolveTargetsM
             (
             IReadOnlyList<(double EastingM, double NorthingM, double ExistingM)> Ground,
-            double CellAreaM2
+            double CellAreaM2,
+            IReadOnlyList<bool>? Worked = null
             )
         {
             if (_Design.Ridge!.IsPipeline)
-                return new PipelineRidgeSolver(_Design, Ground, CellAreaM2).Solve();
+                return new PipelineRidgeSolver(_Design, Ground, CellAreaM2, Worked).Solve();
 
-            double HeightM = SolveHeightM(Ground, CellAreaM2);
+            double HeightM = SolveHeightM(Ground, CellAreaM2, Worked);
             return Ground.Select(Cell => HeightM + ShapeM(Cell.EastingM, Cell.NorthingM)).ToArray();
         }
 
@@ -115,17 +105,16 @@ namespace AgGradeDesigner.Core.Design
         /// </summary>
         /// <param name="Ground">Easting, northing and existing height of each cell in metres.</param>
         /// <param name="CellAreaM2">Area of a cell in square metres.</param>
+        /// <param name="Worked">Whether each cell counts in the balance, or null when all of them do.</param>
         /// <returns>Height to add to <see cref="ShapeM"/>.</returns>
         /// <exception cref="InvalidOperationException">There is no ground, or no height balances it.</exception>
         public double SolveHeightM
             (
             IReadOnlyList<(double EastingM, double NorthingM, double ExistingM)> Ground,
-            double CellAreaM2
+            double CellAreaM2,
+            IReadOnlyList<bool>? Worked = null
             )
         {
-            if (Ground.Count == 0)
-                throw new InvalidOperationException("No valid bins available for cut/fill ratio solve.");
-
             // The height that would leave each cell alone. Cells above the ridge height are cut and the others are filled.
             double[] LevelsM = new double[Ground.Count];
             double[] Ratios = new double[Ground.Count];
@@ -139,45 +128,7 @@ namespace AgGradeDesigner.Core.Design
             double BroughtInM3 = (_AreaA.ImportToFieldCy + _AreaB.ImportToFieldCy - _AreaA.ExportFromFieldCy - _AreaB.ExportFromFieldCy) /
                 FieldConstants.CUBIC_YARDS_PER_CUBIC_METER;
 
-            // Dirt left over with the ridge at a height. A higher ridge always leaves less.
-            double LeftOverM3
-                (
-                double HeightM
-                )
-            {
-                double SumM = 0.0;
-                for (int Cell = 0; Cell < LevelsM.Length; Cell++)
-                {
-                    double CutM = LevelsM[Cell] - HeightM;
-                    SumM += CutM >= 0.0 ? CutM : CutM * Ratios[Cell];
-                }
-
-                return (SumM * CellAreaM2) + BroughtInM3;
-            }
-
-            double LowM = LevelsM.Min() - SEARCH_MARGIN_M;
-            double HighM = LevelsM.Max() + SEARCH_MARGIN_M;
-            double StepM = HighM - LowM;
-            for (int Widening = 0; LeftOverM3(LowM) < 0.0 || LeftOverM3(HighM) > 0.0; Widening++)
-            {
-                if (Widening == MAX_WIDENINGS)
-                    throw new InvalidOperationException("No ridge height balances the cut and fill. Try other slopes, or less import or export.");
-
-                LowM -= StepM;
-                HighM += StepM;
-                StepM *= 2.0;
-            }
-
-            for (int Halving = 0; Halving < HALVINGS && HighM - LowM > HEIGHT_TOLERANCE_M; Halving++)
-            {
-                double MiddleM = (LowM + HighM) * 0.5;
-                if (LeftOverM3(MiddleM) > 0.0)
-                    LowM = MiddleM;
-                else
-                    HighM = MiddleM;
-            }
-
-            return (LowM + HighM) * 0.5;
+            return HeightSolver.Solve(LevelsM, Ratios, Worked, BroughtInM3 / CellAreaM2);
         }
 
         /// <summary>
@@ -207,7 +158,7 @@ namespace AgGradeDesigner.Core.Design
         }
 
         /// <summary>
-        /// Adds up the cut and fill on each side of the ridge.
+        /// Adds up the cut and fill on each side of the ridge. Ground that the design was balanced without is left out.
         /// </summary>
         /// <param name="Grid">Calculated design.</param>
         /// <returns>Cubic metres of cut and fill in each area.</returns>
@@ -221,7 +172,7 @@ namespace AgGradeDesigner.Core.Design
             double[] FillM3 = new double[2];
             foreach (GridBinData Bin in Grid.Bins)
             {
-                if (!Bin.Valid || Bin.ExistingM == FieldConstants.BIN_NO_DATA_SENTINEL)
+                if (!Bin.Valid || Bin.IsUnworked || Bin.ExistingM == FieldConstants.BIN_NO_DATA_SENTINEL)
                     continue;
 
                 int Side = IsInAreaA(

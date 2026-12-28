@@ -50,7 +50,7 @@ namespace AgGradeDesigner.Core.Tests.Export
             await HeadlessAvaloniaBootstrap.RunOnUiThreadAsync(async () =>
             {
                 ExportChoiceViewModel.ExportKind[] ViewKinds = { ExportChoiceViewModel.ExportKind.ViewPng, ExportChoiceViewModel.ExportKind.ViewJpeg };
-                ExportChoiceViewModel.ExportKind[] SliceKinds = { ExportChoiceViewModel.ExportKind.SlicePng, ExportChoiceViewModel.ExportKind.SliceJpeg };
+                ExportChoiceViewModel.ExportKind[] SliceKinds = { ExportChoiceViewModel.ExportKind.SlicePng, ExportChoiceViewModel.ExportKind.SliceJpeg, ExportChoiceViewModel.ExportKind.SliceCsv };
 
                 Assert.Equal(ViewKinds, await PressButtonsAsync(new ExportChoiceViewModel { HasSurvey = true }, "2D view"));
                 Assert.Equal(ViewKinds, await PressButtonsAsync(new ExportChoiceViewModel { HasSurvey = true, IsThreeD = true }, "3D view"));

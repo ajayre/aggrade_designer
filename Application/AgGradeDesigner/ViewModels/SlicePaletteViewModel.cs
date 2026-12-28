@@ -85,6 +85,7 @@ namespace AgGradeDesigner.ViewModels
 
         /// <summary>Cross section of the selected line, or null when there is none to show.</summary>
         [ObservableProperty]
+        [NotifyCanExecuteChangedFor(nameof(FlipCommand))]
         private SliceProfile? _Profile;
 
         /// <summary>True when the cross section has the ground at the haul on the slider.</summary>
@@ -154,7 +155,7 @@ namespace AgGradeDesigner.ViewModels
             if (_Session.IsOpen && _Session.Selected != null && _Boundary != null)
                 Cut = ResolveGround()?.Cut(_Session.Selected.Ends, SlicePlace.ShownOnMap(_Project()));
 
-            Profile = Cut;
+            Profile = _Session.Selected?.IsFlipped == true ? Cut?.Flip() : Cut;
             ShowCurrent = Cut?.CurrentM != null;
             ShowProposed = Cut?.ProposedM != null;
         }
@@ -207,6 +208,29 @@ namespace AgGradeDesigner.ViewModels
         {
             if (Row != null)
                 _Session.Remove(Row.Id);
+        }
+
+        /// <summary>
+        /// Views the cross section from the opposite side.
+        /// </summary>
+        [RelayCommand(CanExecute = nameof(CanFlip))]
+        private void Flip
+            (
+            )
+        {
+            _Session.FlipSelected();
+            RefreshProfile();
+        }
+
+        /// <summary>
+        /// Tells whether there is a cross section to flip.
+        /// </summary>
+        /// <returns>True when one is shown.</returns>
+        private bool CanFlip
+            (
+            )
+        {
+            return Profile != null;
         }
 
         /// <summary>

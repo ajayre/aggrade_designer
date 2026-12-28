@@ -64,7 +64,8 @@ namespace AgGradeDesigner.Core.Design
         /// <param name="ExistingM">Height of the ground.</param>
         /// <param name="TopM">Height of the ridge beside the cell where it follows the ground.</param>
         /// <param name="BankM">Fall of the bank from the ridge to the cell.</param>
-        private readonly record struct Cell(int Index, double AlongM, double PastTopM, double ExistingM, double TopM, double BankM);
+        /// <param name="IsWorked">Whether the cell counts in the balance.</param>
+        private readonly record struct Cell(int Index, double AlongM, double PastTopM, double ExistingM, double TopM, double BankM, bool IsWorked);
 
         private readonly Side _A;
         private readonly Side _B;
@@ -77,12 +78,14 @@ namespace AgGradeDesigner.Core.Design
         /// <param name="Design">Design settings with a pipeline ridge.</param>
         /// <param name="Ground">Easting, northing and existing height of each cell in metres.</param>
         /// <param name="CellAreaM2">Area of a cell in square metres.</param>
+        /// <param name="Worked">Whether each cell counts in the balance, or null when all of them do.</param>
         /// <exception cref="InvalidOperationException">There is no ground.</exception>
         public PipelineRidgeSolver
             (
             DesignParameters Design,
             IReadOnlyList<(double EastingM, double NorthingM, double ExistingM)> Ground,
-            double CellAreaM2
+            double CellAreaM2,
+            IReadOnlyList<bool>? Worked = null
             )
         {
             if (Ground.Count == 0)
@@ -111,7 +114,8 @@ namespace AgGradeDesigner.Core.Design
                     PastTopM,
                     Ground[Index].ExistingM,
                     TopAt(NodesM, AlongM - StartM),
-                    Math.Max(0.0, PastTopM - ReachM) / BankRun));
+                    Math.Max(0.0, PastTopM - ReachM) / BankRun,
+                    Worked == null || Worked[Index]));
             }
 
             foreach (Side Area in new[] { _A, _B })
@@ -295,6 +299,9 @@ namespace AgGradeDesigner.Core.Design
                 double SumM = 0.0;
                 foreach (Cell Place in Area.Cells)
                 {
+                    if (!Place.IsWorked)
+                        continue;
+
                     double CutM = Place.ExistingM - ProposedM(Place, Area, HeightM, Other);
                     SumM += CutM >= 0.0 ? CutM : CutM * Ratio;
                 }

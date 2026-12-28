@@ -120,6 +120,9 @@ namespace AgGradeDesigner.ViewModels
         /// <summary>Progress percent reported during volume calculation.</summary>
         private const int DESIGN_PROGRESS_VOLUMES_PERCENT = 90;
 
+        /// <summary>Progress shown while the design is balanced over the ground the scraper can reach.</summary>
+        private const int DESIGN_BALANCE_PERCENT = 97;
+
         /// <summary>Progress percent reported when design generation completes.</summary>
         private const int DESIGN_PROGRESS_COMPLETE_PERCENT = 100;
 
@@ -1206,21 +1209,66 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
-        /// Rebuilds the proposed surface, which keeps the existing ground inside obstructions.
+        /// Balances the design again without the dirt inside obstructions, and rebuilds the proposed surface.
         /// </summary>
         private void OnObstructionsMoved
             (
             )
         {
             // Without a design there is no proposed ground to change.
-            if (!HasDesign)
+            if (HasDesign)
+                _ = BalanceAroundObstructionsAsync();
+        }
+
+        /// <summary>
+        /// Balances the design again after the obstructions changed. An imported or edited design keeps its heights.
+        /// </summary>
+        private async Task BalanceAroundObstructionsAsync
+            (
+            )
+        {
+            DesignGrid Old = _Project.DesignGrid!;
+            DesignParameters Params = _Project.DesignParameters!;
+            DesignGrid? Balanced = null;
+            try
+            {
+                IsDesignBusy = true;
+                SetDesignBusyProgress(0, "Balancing the design around the obstructions…");
+                Func<IReadOnlyList<(double X, double Y)>, bool[]> FindReach = HaulReach.For(_Project);
+                Balanced = await Task.Run(
+                    () => DesignBalancer.IsAsCalculated(Old, Params) ? DesignBalancer.Balance(Old, Params, FindReach) : null).ConfigureAwait(true);
+            }
+            catch (Exception Ex)
+            {
+                await DialogService.ShowMessageAsync("Design not balanced", "The design could not be balanced around the obstructions. " + Ex.Message);
+            }
+            finally
+            {
+                ClearDesignBusyOverlay();
+            }
+
+            if (!ReferenceEquals(_Project.DesignGrid, Old))
                 return;
+
+            if (Balanced != null)
+            {
+                _Project.DesignGrid = Balanced;
+                WaterLayerInvalidation.DiscardProposedSurfaceCache(_Project);
+                _Project.MarkModified();
+                RefreshAll();
+            }
+            else
+            {
+                // The totals leave out the ground inside obstructions, so they change even when the design does not.
+                _DesignStatisticsGrid = null;
+                await RefreshDesignStatisticsAsync().ConfigureAwait(true);
+            }
 
             _Project.TopoGeometryDirty.MarkProposedDirty();
             UpdateLegend();
             Slices.RefreshProfile();
             // A large field takes seconds, so it is built off the UI thread with the progress bar showing.
-            _ = RunViewerPrepareAsync("Updating field view");
+            await RunViewerPrepareAsync("Updating field view").ConfigureAwait(true);
         }
 
         /// <summary>
@@ -2797,6 +2845,10 @@ namespace AgGradeDesigner.ViewModels
                 {
                     await ExportSliceImageAsync(ViewImageExport.JPEG_EXTENSION);
                 }
+                else if (Kind == ExportChoiceViewModel.ExportKind.SliceCsv)
+                {
+                    await ExportSliceCsvAsync();
+                }
             }
             catch (Exception Ex)
             {
@@ -2986,6 +3038,27 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
+        /// Prompts for a path and writes the open cross section as a table.
+        /// </summary>
+        private async Task ExportSliceCsvAsync
+            (
+            )
+        {
+            if (Slices.Profile is not SliceProfile Profile)
+                return;
+
+            string? Path = await PickExportPathAsync(
+                "Export Slice",
+                ViewImageExport.SuggestFileName(_Project.DisplayName, Slices.SelectedRow?.Name ?? "slice", SliceCsvExporter.FILE_EXTENSION),
+                SliceCsvExporter.FILE_EXTENSION);
+            if (Path == null)
+                return;
+
+            SliceCsvExporter.Export(Path, Profile, Slices.DisplayUnits, Slices.LockAxes);
+            await DialogService.ShowMessageAsync("Export complete", "Exported to:" + Environment.NewLine + Path);
+        }
+
+        /// <summary>
         /// Prompts for a path and writes a picture.
         /// </summary>
         /// <param name="Title">Save dialog title.</param>
@@ -3073,12 +3146,15 @@ namespace AgGradeDesigner.ViewModels
                 IsDesignBusy = true;
                 SetDesignBusyProgress(0, "Generating design…");
                 await YieldUiAsync().ConfigureAwait(true);
-                (DesignGrid Grid, FieldCreator.Statistics Stats) = await Task.Run(
+                Func<IReadOnlyList<(double X, double Y)>, bool[]> FindReach = HaulReach.For(_Project);
+                DesignGrid Grid = await Task.Run(
                     () =>
                     {
                         FieldCreator Creator = new FieldCreator(Message =>
                             SetDesignBusyProgress(MapDesignProgress(Message), Message));
-                        return Creator.CreateDesign(_Project.Survey!, Params);
+                        (DesignGrid Solved, _) = Creator.CreateDesign(_Project.Survey!, Params);
+                        SetDesignBusyProgress(DESIGN_BALANCE_PERCENT, "Balancing the ground the scraper can reach…");
+                        return DesignBalancer.Balance(Solved, Params, FindReach);
                     }).ConfigureAwait(true);
                 ClearDesignBusyOverlay();
                 await YieldUiAsync().ConfigureAwait(true);

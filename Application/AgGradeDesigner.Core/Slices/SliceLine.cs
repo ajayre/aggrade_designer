@@ -61,6 +61,9 @@ namespace AgGradeDesigner.Core.Slices
 
         /// <summary>Where the line starts and ends.</summary>
         public SliceEnds Ends { get; set; }
+
+        /// <summary>True when the cross section is viewed from the opposite side, with the end of the line on the left.</summary>
+        public bool IsFlipped { get; set; }
     }
 
     /// <summary>

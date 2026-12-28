@@ -633,6 +633,12 @@
         <member name="P:HaulBuilder.Ground.KeptOut">
             <summary>Points inside a keep-out area. They are left as they are, so they are no part of the job.</summary>
         </member>
+        <member name="P:HaulBuilder.Ground.LeftLow">
+            <summary>
+            How far below the design each point is meant to end up, in metres, because the field is short of dirt.
+            While it is set, <see cref="P:HaulBuilder.Ground.Delta"/> is measured from that lower height.
+            </summary>
+        </member>
         <member name="P:HaulBuilder.Ground.Touched">
             <summary>Points changed since the step limit last looked.</summary>
         </member>
@@ -658,10 +664,29 @@
             </summary>
             <param name="Rings">Keep-out areas in project metres.</param>
         </member>
+        <member name="M:HaulBuilder.Ground.LeaveLow(System.Double,System.Double,System.Boolean[])">
+            <summary>
+            Leaves the fills of the open field low by one even depth, so that they need no more dirt than there is.
+            Without this the hauls would finish some of the low ground and leave the rest in holes and mounds.
+            Roads and pads are still built to their full height.
+            </summary>
+            <param name="SupplyBcy">Bank yards there are to fill with.</param>
+            <param name="Shrink">Bank yards of cut for a yard of fill.</param>
+            <param name="Only">Points the machine can work.</param>
+            <returns>The depth in metres.</returns>
+        </member>
+        <member name="M:HaulBuilder.Ground.MeasureFromDesign">
+            <summary>Measures <see cref="P:HaulBuilder.Ground.Delta"/> from the design again.</summary>
+        </member>
+        <member name="M:HaulBuilder.Ground.FromPlaces(System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.Double,System.Double}})">
+            <summary>Lays out places without heights, to find where the machine can work.</summary>
+            <param name="Places">Places in project metres.</param>
+            <returns>The ground, at its design everywhere.</returns>
+        </member>
         <member name="M:HaulBuilder.Ground.CutLeft(System.Double,System.Boolean[])">
             <summary>Bank yards above the design by more than the tolerance, over every point or only the ones marked.</summary>
         </member>
-        <member name="M:HaulBuilder.Ground.FillLeft(System.Double,System.Double)">
+        <member name="M:HaulBuilder.Ground.FillLeft(System.Double,System.Double,System.Boolean[])">
             <summary>Bank yards needed to raise everything below the design by more than the tolerance.</summary>
         </member>
         <member name="M:HaulBuilder.Ground.FillIn(System.Double[],System.Double[],System.Double[],System.Double)">
@@ -777,6 +802,16 @@
             <param name="Progress">Told how far the run has got and what it is doing.</param>
             <param name="Cancel">Stops the run.</param>
             <returns>The plan. It has been driven over the original survey and measured.</returns>
+        </member>
+        <member name="M:HaulBuilder.HaulBuilderEngine.FindReach(HaulBuilder.HaulBuilderOptions,System.Collections.Generic.IReadOnlyList{System.ValueTuple{System.Double,System.Double}})">
+            <summary>
+            Finds which places the machine can work: it can be driven onto before them and off after them, with room to turn.
+            Dirt anywhere else stays where it is, so a design should not count on it. Heights make no difference.
+            The pivot arm is not counted, because it can be moved.
+            </summary>
+            <param name="Options">The machine, the field limit, the roads and pads, and the keep-out areas.</param>
+            <param name="Places">Places all over the field, in project metres.</param>
+            <returns>True for each place the machine can work.</returns>
         </member>
         <member name="M:HaulBuilder.HaulBuilderEngine.Traced(HaulBuilder.HaulBuilderOptions,System.Func{HaulBuilder.DebugTrace,HaulBuilder.AgdField},System.IProgress{HaulBuilder.HaulProgress},System.Threading.CancellationToken)">
             <summary>Makes the plan, with a debug trace when one is asked for. A run that fails is traced as well.</summary>
@@ -941,14 +976,16 @@
             <param name="StartM">Ground minus design before the job, in metres. Positive is cut.</param>
             <param name="EndM">Ground minus design after the job, in metres.</param>
             <param name="Surface">Zero for open field, a road or pad number, or -1 for ground the machine never works: placed by hand at a well, or in a keep-out area. A keep-out area has no cut or fill.</param>
+            <param name="LeftLowM">How far below the design the plan means to leave the point, in metres, because the field is short of dirt.</param>
         </member>
-        <member name="M:HaulBuilder.SurfacePoint.#ctor(System.Double,System.Double,System.Double,System.Double,System.Int32)">
+        <member name="M:HaulBuilder.SurfacePoint.#ctor(System.Double,System.Double,System.Double,System.Double,System.Int32,System.Double)">
             <summary>One surveyed point after the last haul.</summary>
             <param name="X">Easting in project metres.</param>
             <param name="Y">Northing in project metres.</param>
             <param name="StartM">Ground minus design before the job, in metres. Positive is cut.</param>
             <param name="EndM">Ground minus design after the job, in metres.</param>
             <param name="Surface">Zero for open field, a road or pad number, or -1 for ground the machine never works: placed by hand at a well, or in a keep-out area. A keep-out area has no cut or fill.</param>
+            <param name="LeftLowM">How far below the design the plan means to leave the point, in metres, because the field is short of dirt.</param>
         </member>
         <member name="P:HaulBuilder.SurfacePoint.X">
             <summary>Easting in project metres.</summary>
@@ -964,6 +1001,9 @@
         </member>
         <member name="P:HaulBuilder.SurfacePoint.Surface">
             <summary>Zero for open field, a road or pad number, or -1 for ground the machine never works: placed by hand at a well, or in a keep-out area. A keep-out area has no cut or fill.</summary>
+        </member>
+        <member name="P:HaulBuilder.SurfacePoint.LeftLowM">
+            <summary>How far below the design the plan means to leave the point, in metres, because the field is short of dirt.</summary>
         </member>
         <member name="T:HaulBuilder.HaulBuilderResult">
             <summary>The finished plan.</summary>
@@ -1020,7 +1060,13 @@
             <summary>Gets the bank yards needed to fill what is still low.</summary>
         </member>
         <member name="P:HaulBuilder.HaulBuilderResult.SurplusBcy">
-            <summary>Gets the bank yards the design cuts beyond what its fills need. Negative is a shortage.</summary>
+            <summary>Gets the bank yards the design cuts beyond what its fills need, where the machine can work. Negative is a shortage.</summary>
+        </member>
+        <member name="P:HaulBuilder.HaulBuilderResult.LeftLowM">
+            <summary>
+            Gets how far below the design the fills are left, in metres, because the field is short of dirt.
+            Fills shallower than this are not made at all. Zero when there is enough dirt.
+            </summary>
         </member>
         <member name="P:HaulBuilder.HaulBuilderResult.FieldLoweredM">
             <summary>Gets how far the field design was lowered to supply the roads and pads.</summary>
@@ -1646,6 +1692,15 @@
         </member>
         <member name="M:HaulBuilder.RoadPads.NearestRoadHeading(HaulBuilder.Ground,HaulBuilder.HaulBuilderOptions,HaulBuilder.WellPad)">
             <summary>A pad is worked in line with the road that reaches it.</summary>
+        </member>
+        <member name="M:HaulBuilder.RoadPads.BalanceReachable(HaulBuilder.Ground,HaulBuilder.Machine,System.Boolean[])">
+            <summary>
+            Balances the field again over the ground the machine can work. Dirt it cannot reach supplies no road.
+            Where it can work depends on the roads, so this comes after the lanes are ruled.
+            </summary>
+        </member>
+        <member name="M:HaulBuilder.RoadPads.Balance(HaulBuilder.Ground,HaulBuilder.Machine,System.Double[],System.Boolean[])">
+            <summary>Raises the roads and pads, and moves the whole field up or down until its cut makes its fill.</summary>
         </member>
         <member name="M:HaulBuilder.RoadPads.Missing(HaulBuilder.Ground,HaulBuilder.Machine,System.Int32,System.Double)">
             <summary>Bank yards a road or pad still needs.</summary>

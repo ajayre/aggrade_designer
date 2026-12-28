@@ -502,14 +502,18 @@ namespace AgGradeDesigner.Core.Persistence
                     Progress?.Report(Percent);
                 }
 
-                GridEl.Add(new XElement(Ns + "Bin",
+                XElement BinEl = new XElement(Ns + "Bin",
                     new XAttribute("x", Bin.X),
                     new XAttribute("y", Bin.Y),
                     new XAttribute("existingM", Bin.ExistingM.ToString("G17", CultureInfo.InvariantCulture)),
                     new XAttribute("proposedM", Bin.ProposedM.ToString("G17", CultureInfo.InvariantCulture)),
                     new XAttribute("centroidLat", Bin.CentroidLat.ToString("G17", CultureInfo.InvariantCulture)),
                     new XAttribute("centroidLon", Bin.CentroidLon.ToString("G17", CultureInfo.InvariantCulture)),
-                    new XAttribute("valid", Bin.Valid ? "true" : "false")));
+                    new XAttribute("valid", Bin.Valid ? "true" : "false"));
+                // Only a few bins are left out, so the others do not say so.
+                if (Bin.IsUnworked)
+                    BinEl.Add(new XAttribute("unworked", "true"));
+                GridEl.Add(BinEl);
             }
 
             DesignEl.Add(GridEl);
@@ -778,7 +782,8 @@ namespace AgGradeDesigner.Core.Persistence
                     ProposedM = ParseAttrDouble(BinEl, "proposedM"),
                     CentroidLat = ParseOptionalAttrDouble(BinEl, "centroidLat"),
                     CentroidLon = ParseOptionalAttrDouble(BinEl, "centroidLon"),
-                    Valid = string.Equals(BinEl.Attribute("valid")?.Value, "true", StringComparison.OrdinalIgnoreCase)
+                    Valid = string.Equals(BinEl.Attribute("valid")?.Value, "true", StringComparison.OrdinalIgnoreCase),
+                    IsUnworked = string.Equals(BinEl.Attribute("unworked")?.Value, "true", StringComparison.OrdinalIgnoreCase)
                 });
             }
 
@@ -1205,14 +1210,17 @@ namespace AgGradeDesigner.Core.Persistence
                 new XAttribute("lockAxes", Slices.LockAxes ? "true" : "false"));
             foreach (SliceLine Line in Slices.Lines)
             {
-                El.Add(new XElement(Ns + "Slice",
+                XElement SliceEl = new XElement(Ns + "Slice",
                     new XAttribute("id", Line.Id),
                     new XAttribute("name", Line.Name),
                     new XAttribute("kind", Line.Kind.ToString()),
                     new XAttribute("startLat", Line.Ends.StartLatitude.ToString("G17", CultureInfo.InvariantCulture)),
                     new XAttribute("startLon", Line.Ends.StartLongitude.ToString("G17", CultureInfo.InvariantCulture)),
                     new XAttribute("endLat", Line.Ends.EndLatitude.ToString("G17", CultureInfo.InvariantCulture)),
-                    new XAttribute("endLon", Line.Ends.EndLongitude.ToString("G17", CultureInfo.InvariantCulture))));
+                    new XAttribute("endLon", Line.Ends.EndLongitude.ToString("G17", CultureInfo.InvariantCulture)));
+                if (Line.IsFlipped)
+                    SliceEl.Add(new XAttribute("flipped", "true"));
+                El.Add(SliceEl);
             }
 
             return El;
@@ -1244,7 +1252,10 @@ namespace AgGradeDesigner.Core.Persistence
                         ParseAttrDouble(SliceEl, "startLat"),
                         ParseAttrDouble(SliceEl, "startLon"),
                         ParseAttrDouble(SliceEl, "endLat"),
-                        ParseAttrDouble(SliceEl, "endLon"))));
+                        ParseAttrDouble(SliceEl, "endLon")))
+                {
+                    IsFlipped = ParseBoolAttr(SliceEl, "flipped", false)
+                });
             }
 
             Project.Slices.Restore(Lines, ParseAttrInt(El, "next", 1));

@@ -187,6 +187,10 @@ namespace AgGradeDesigner.ViewModels
         [ObservableProperty]
         private string _HaulFinishStoppedEarlyLabel = string.Empty;
 
+        /// <summary>How much dirt the field is short of, or empty when there is enough.</summary>
+        [ObservableProperty]
+        private string _HaulFinishShortageLabel = string.Empty;
+
         /// <summary>Resolved haul plan summary used for route statistics.</summary>
         private HaulPlanSummary? _HaulPlanSummary;
 
@@ -1341,6 +1345,7 @@ namespace AgGradeDesigner.ViewModels
             HaulFinishFillLabel = HaulPlanStatistics.FormatBankVolume(
                 HaulPlanStatistics.ToFinishedFill(Finish.LeftToFillBcy ?? 0.0, CutFillRatio),
                 Units);
+            HaulFinishShortageLabel = HaulPlanStatistics.FormatShortage(Finish, Units);
             bool Early = HaulPlanStatistics.StoppedEarly(Finish);
             HaulFinishStopLabel = Early ? string.Empty : Finish.StopReason;
             HaulFinishStoppedEarlyLabel = Early

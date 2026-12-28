@@ -94,6 +94,38 @@ namespace AgGradeDesigner.Core.Tests.Integration
         }
 
         /// <summary>
+        /// A calculated design is balanced again when an obstruction is saved, and again when it is deleted. Its settings stay.
+        /// </summary>
+        [Fact]
+        public async Task Obstruction_BalancesACalculatedDesignAgain
+            (
+            )
+        {
+            await HeadlessAvaloniaBootstrap.RunOnUiThreadAsync(async () =>
+            {
+                MainWindowViewModel ViewModel = new MainWindowViewModel();
+                Load(ViewModel, "Shop Test Area C.agd");
+                ProjectDocument Calculated = Design.DesignBalancerTests.Calculated();
+                ViewModel.Project.DesignParameters = Calculated.DesignParameters;
+                ViewModel.Project.DesignGrid = Calculated.DesignGrid;
+                ViewModel.PrepareViewerAsync = (_, _) => Task.FromResult(false);
+                Design.DesignBalancerTests.BlockTheCut(Calculated);
+
+                DesignGrid Before = ViewModel.Project.DesignGrid!;
+                ViewModel.Features.AddObstructionCommand.Execute(null);
+                foreach (FeatureVertex Corner in Calculated.Features.Obstructions[0].Vertices)
+                    ViewModel.FeatureEdits.AppendObstructionVertex(Corner.Latitude, Corner.Longitude);
+                ViewModel.Features.SaveCommand.Execute(null);
+                Assert.True(ViewModel.IsDesignBusy);
+                await WaitAsync(() => !ReferenceEquals(Before, ViewModel.Project.DesignGrid) && !ViewModel.IsProjectPanelBusy);
+                Assert.True(ViewModel.Project.DesignGrid!.PlaneC < Before.PlaneC);
+                Assert.Contains(ViewModel.Project.DesignGrid.Bins, Bin => Bin.IsUnworked);
+                Assert.Same(Calculated.DesignParameters, ViewModel.Project.DesignParameters);
+                return true;
+            });
+        }
+
+        /// <summary>
         /// Cancel ends the calculation, keeps the haul that was there, and leaves the window ready to use.
         /// </summary>
         [Fact]
