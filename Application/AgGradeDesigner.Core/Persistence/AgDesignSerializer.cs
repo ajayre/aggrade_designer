@@ -22,6 +22,18 @@ namespace AgGradeDesigner.Core.Persistence
         /// <summary>Legacy default 3D orbit pitch when older project files omit the attribute.</summary>
         private const double LEGACY_DEFAULT_ORBIT_PITCH_DEG = 30.0;
 
+        /// <summary>Save progress once the survey is built in memory.</summary>
+        private const int SAVE_SURVEY_PERCENT = 1;
+
+        /// <summary>Save progress once the design is built in memory.</summary>
+        private const int SAVE_DESIGN_PERCENT = 39;
+
+        /// <summary>Save progress once the whole document is built in memory.</summary>
+        private const int SAVE_BUILT_PERCENT = 46;
+
+        /// <summary>Save progress once the document is turned into text. The rest is compressing and writing.</summary>
+        private const int SAVE_TEXT_PERCENT = 57;
+
         /// <summary>XML namespace for AgDesign project schema elements.</summary>
         static private readonly XNamespace Ns = ProjectDocument.SCHEMA_NAMESPACE;
 
@@ -30,18 +42,23 @@ namespace AgGradeDesigner.Core.Persistence
         /// </summary>
         /// <param name="Project">Project to persist.</param>
         /// <param name="FilePath">Destination file path.</param>
+        /// <param name="Progress">Receives 0 to 100 while the file is written, or null.</param>
         static public void Save
             (
             ProjectDocument Project,
-            string FilePath
+            string FilePath,
+            IProgress<int>? Progress = null
             )
         {
             // Stamp modification time before writing so metadata reflects this save.
             Project.ModifiedUtc = DateTime.UtcNow;
             XDocument Doc = new XDocument(
                 new XDeclaration("1.0", "UTF-8", null),
-                BuildRoot(Project));
-            AgProjectArchive.Write(FilePath, SerializeXml(Doc));
+                BuildRoot(Project, Progress));
+            Progress?.Report(SAVE_BUILT_PERCENT);
+            string Xml = SerializeXml(Doc);
+            Progress?.Report(SAVE_TEXT_PERCENT);
+            AgProjectArchive.Write(FilePath, Xml, Progress, SAVE_TEXT_PERCENT);
             Project.FilePath = FilePath;
             Project.MarkClean();
         }
@@ -109,6 +126,10 @@ namespace AgGradeDesigner.Core.Persistence
             if (DesignEl != null)
                 ReadDesign(DesignEl, Project);
 
+            XElement? InputsEl = Root.Element(Ns + "DesignInputs");
+            if (InputsEl != null)
+                Project.DesignInputs = ReadDesignParameters(InputsEl);
+
             Project.CopyCutFillRatioToHaul();
             XElement? HaulEl = Root.Element(Ns + "Haul");
             if (HaulEl != null)
@@ -173,10 +194,12 @@ namespace AgGradeDesigner.Core.Persistence
         /// Builds the root AgDesignProject element for serialization.
         /// </summary>
         /// <param name="Project">Project whose survey, design, and viewer state are written.</param>
+        /// <param name="Progress">Receives the save progress as each part is built, or null.</param>
         /// <returns>Root XML element ready to embed in an XDocument.</returns>
         static private XElement BuildRoot
             (
-            ProjectDocument Project
+            ProjectDocument Project,
+            IProgress<int>? Progress
             )
         {
             XElement Root = new XElement(Ns + "AgDesignProject",
@@ -191,15 +214,20 @@ namespace AgGradeDesigner.Core.Persistence
 
             if (Project.HasSurvey && Project.Survey != null)
                 Root.Add(WriteSurvey(Project.Survey, Project.SurveySourceFormat));
+            Progress?.Report(SAVE_SURVEY_PERCENT);
 
             if (Project.HasDesign && Project.DesignParameters != null && Project.DesignGrid != null)
-                Root.Add(WriteDesign(Project.DesignParameters, Project.DesignGrid));
+                Root.Add(WriteDesign(Project.DesignParameters, Project.DesignGrid, Progress));
+            if (Project.DesignInputs != null)
+                Root.Add(WriteDesignParameters("DesignInputs", Project.DesignInputs));
+            Progress?.Report(SAVE_DESIGN_PERCENT);
 
             Root.Add(WriteHaul(Project));
             Root.Add(WriteWater(Project));
             if ((Project.Features.Wells.Count > 0) ||
                 (Project.Features.Roads.Count > 0) ||
-                (Project.Features.ReferencePoints.Count > 0))
+                (Project.Features.ReferencePoints.Count > 0) ||
+                (Project.Features.Obstructions.Count > 0))
                 Root.Add(WriteFeatures(Project.Features));
             if ((Project.Slices.Lines.Count > 0) || !Project.Slices.LockAxes)
                 Root.Add(WriteSlices(Project.Slices));
@@ -313,30 +341,130 @@ namespace AgGradeDesigner.Core.Persistence
         }
 
         /// <summary>
+        /// Serializes design settings, with the ridge and the settings of area B when the field has one.
+        /// </summary>
+        /// <param name="Name">Element name.</param>
+        /// <param name="Params">Design settings.</param>
+        /// <returns>Element with the settings.</returns>
+        static private XElement WriteDesignParameters
+            (
+            string Name,
+            DesignParameters Params
+            )
+        {
+            XElement El = new XElement(Ns + Name, WriteDesignArea(Params.ToAreaA()));
+            El.Add(new XAttribute("useExistingTopology", Params.UseExistingTopology ? "true" : "false"));
+            if (Params.Ridge != null && Params.AreaB != null)
+            {
+                El.Add(new XElement(Ns + "Ridge",
+                    Attr("startLat", Params.Ridge.Ends.StartLatitude),
+                    Attr("startLon", Params.Ridge.Ends.StartLongitude),
+                    Attr("endLat", Params.Ridge.Ends.EndLatitude),
+                    Attr("endLon", Params.Ridge.Ends.EndLongitude),
+                    Attr("widthM", Params.Ridge.WidthM),
+                    new XAttribute("pipeline", Params.Ridge.IsPipeline ? "true" : "false"),
+                    Attr("bankRun", Params.Ridge.BankRun)));
+                El.Add(new XElement(Ns + "AreaB", WriteDesignArea(Params.AreaB)));
+            }
+
+            return El;
+        }
+
+        /// <summary>
+        /// Serializes the slopes and volumes of one area. Volumes are stored in cubic metres.
+        /// </summary>
+        /// <param name="Area">Settings of the area.</param>
+        /// <returns>Attributes of the area.</returns>
+        static private XAttribute[] WriteDesignArea
+            (
+            DesignArea Area
+            )
+        {
+            return new[]
+            {
+                Attr("mainSlopeDirectionDeg", Area.MainSlopeDirectionDeg),
+                Attr("mainSlopePercent", Area.MainSlopePercent),
+                Attr("crossSlopePercent", Area.CrossSlopePercent),
+                Attr("cutFillRatio", Area.CutFillRatio),
+                Attr("importToFieldM3", Area.ImportToFieldCy / FieldConstants.CUBIC_YARDS_PER_CUBIC_METER),
+                Attr("exportFromFieldM3", Area.ExportFromFieldCy / FieldConstants.CUBIC_YARDS_PER_CUBIC_METER)
+            };
+        }
+
+        /// <summary>
+        /// Reads design settings. Files from before ridges have none.
+        /// </summary>
+        /// <param name="El">Element with the settings.</param>
+        /// <returns>Design settings.</returns>
+        static private DesignParameters ReadDesignParameters
+            (
+            XElement El
+            )
+        {
+            DesignArea AreaA = ReadDesignArea(El);
+            DesignParameters Params = new DesignParameters
+            {
+                MainSlopeDirectionDeg = AreaA.MainSlopeDirectionDeg,
+                MainSlopePercent = AreaA.MainSlopePercent,
+                CrossSlopePercent = AreaA.CrossSlopePercent,
+                CutFillRatio = AreaA.CutFillRatio,
+                ImportToFieldCy = AreaA.ImportToFieldCy,
+                ExportFromFieldCy = AreaA.ExportFromFieldCy,
+                UseExistingTopology = ParseBoolAttr(El, "useExistingTopology", false)
+            };
+            XElement? RidgeEl = El.Element(Ns + "Ridge");
+            XElement? AreaEl = El.Element(Ns + "AreaB");
+            if (RidgeEl != null && AreaEl != null)
+            {
+                Params.Ridge = new DesignRidge(
+                    new SliceEnds(
+                        ParseAttrDouble(RidgeEl, "startLat"),
+                        ParseAttrDouble(RidgeEl, "startLon"),
+                        ParseAttrDouble(RidgeEl, "endLat"),
+                        ParseAttrDouble(RidgeEl, "endLon")),
+                    ParseAttrDouble(RidgeEl, "widthM", DesignRidge.DEFAULT_WIDTH_M),
+                    ParseBoolAttr(RidgeEl, "pipeline", false),
+                    ParseAttrDouble(RidgeEl, "bankRun", DesignRidge.DEFAULT_BANK_RUN));
+                Params.AreaB = ReadDesignArea(AreaEl);
+            }
+
+            return Params;
+        }
+
+        /// <summary>
+        /// Reads the slopes and volumes of one area.
+        /// </summary>
+        /// <param name="El">Element with the attributes of the area.</param>
+        /// <returns>Settings of the area.</returns>
+        static private DesignArea ReadDesignArea
+            (
+            XElement El
+            )
+        {
+            return new DesignArea(
+                ParseAttrDouble(El, "mainSlopeDirectionDeg", DesignParameters.DEFAULT_MAIN_SLOPE_DIRECTION_DEG),
+                ParseAttrDouble(El, "mainSlopePercent", DesignParameters.DEFAULT_MAIN_SLOPE_PERCENT),
+                ParseAttrDouble(El, "crossSlopePercent"),
+                ParseAttrDouble(El, "cutFillRatio", FieldConstants.CUT_FILL_RATIO),
+                ParseAttrDouble(El, "importToFieldM3") * FieldConstants.CUBIC_YARDS_PER_CUBIC_METER,
+                ParseAttrDouble(El, "exportFromFieldM3") * FieldConstants.CUBIC_YARDS_PER_CUBIC_METER);
+        }
+
+        /// <summary>
         /// Serializes design parameters and grid bins to XML.
         /// </summary>
         /// <param name="Params">Design slope and volume parameters.</param>
         /// <param name="Grid">Bin grid with elevations and plane coefficients.</param>
+        /// <param name="Progress">Receives the save progress as the bins are written, or null.</param>
         /// <returns>Design XML element.</returns>
         static private XElement WriteDesign
             (
             DesignParameters Params,
-            DesignGrid Grid
+            DesignGrid Grid,
+            IProgress<int>? Progress
             )
         {
-            // Persist import/export volumes in cubic metres per schema; convert from cubic yards.
-            double ImportM3 = Params.ImportToFieldCy / FieldConstants.CUBIC_YARDS_PER_CUBIC_METER;
-            double ExportM3 = Params.ExportFromFieldCy / FieldConstants.CUBIC_YARDS_PER_CUBIC_METER;
-
-            XElement DesignEl = new XElement(Ns + "Design",
-                new XElement(Ns + "Parameters",
-                    new XAttribute("mainSlopeDirectionDeg", Params.MainSlopeDirectionDeg.ToString("G17", CultureInfo.InvariantCulture)),
-                    new XAttribute("mainSlopePercent", Params.MainSlopePercent.ToString("G17", CultureInfo.InvariantCulture)),
-                    new XAttribute("crossSlopePercent", Params.CrossSlopePercent.ToString("G17", CultureInfo.InvariantCulture)),
-                    new XAttribute("cutFillRatio", Params.CutFillRatio.ToString("G17", CultureInfo.InvariantCulture)),
-                    new XAttribute("importToFieldM3", ImportM3.ToString("G17", CultureInfo.InvariantCulture)),
-                    new XAttribute("exportFromFieldM3", ExportM3.ToString("G17", CultureInfo.InvariantCulture)),
-                    new XAttribute("useExistingTopology", Params.UseExistingTopology ? "true" : "false")));
+            XElement DesignEl = new XElement(Ns + "Design", WriteDesignParameters("Parameters", Params));
 
             // intent: persist derived aggregates so reload does not require FieldCreator / plane re-fit
             XElement GridEl = new XElement(Ns + "Grid",
@@ -361,8 +489,19 @@ namespace AgGradeDesigner.Core.Persistence
                 new XAttribute("compositeSlopeHeadingDeg", Grid.CompositeSlopeHeadingDeg.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("compositeSlopePercent", Grid.CompositeSlopePercent.ToString("G17", CultureInfo.InvariantCulture)));
 
+            int BinsWritten = 0;
+            int LastPercent = SAVE_SURVEY_PERCENT;
             foreach (GridBinData Bin in Grid.Bins)
             {
+                BinsWritten++;
+                int Percent = SAVE_SURVEY_PERCENT +
+                    (int)((long)BinsWritten * (SAVE_DESIGN_PERCENT - SAVE_SURVEY_PERCENT) / Grid.Bins.Count);
+                if (Percent != LastPercent)
+                {
+                    LastPercent = Percent;
+                    Progress?.Report(Percent);
+                }
+
                 GridEl.Add(new XElement(Ns + "Bin",
                     new XAttribute("x", Bin.X),
                     new XAttribute("y", Bin.Y),
@@ -596,17 +735,7 @@ namespace AgGradeDesigner.Core.Persistence
             if (ParamsEl == null)
                 return;
 
-            DesignParameters Params = new DesignParameters
-            {
-                MainSlopeDirectionDeg = ParseAttrDouble(ParamsEl, "mainSlopeDirectionDeg", DesignParameters.DEFAULT_MAIN_SLOPE_DIRECTION_DEG),
-                MainSlopePercent = ParseAttrDouble(ParamsEl, "mainSlopePercent", DesignParameters.DEFAULT_MAIN_SLOPE_PERCENT),
-                CrossSlopePercent = ParseAttrDouble(ParamsEl, "crossSlopePercent"),
-                CutFillRatio = ParseAttrDouble(ParamsEl, "cutFillRatio", FieldConstants.CUT_FILL_RATIO),
-                ImportToFieldCy = ParseAttrDouble(ParamsEl, "importToFieldM3") * FieldConstants.CUBIC_YARDS_PER_CUBIC_METER,
-                ExportFromFieldCy = ParseAttrDouble(ParamsEl, "exportFromFieldM3") * FieldConstants.CUBIC_YARDS_PER_CUBIC_METER,
-                UseExistingTopology = ParseBoolAttr(ParamsEl, "useExistingTopology", false)
-            };
-            Project.DesignParameters = Params;
+            Project.DesignParameters = ReadDesignParameters(ParamsEl);
 
             XElement? GridEl = DesignEl.Element(Ns + "Grid");
             if (GridEl == null)
@@ -681,6 +810,7 @@ namespace AgGradeDesigner.Core.Persistence
                     new XAttribute("hillshade", State.Display.Hillshade ? "true" : "false"),
                     new XAttribute("benchmarks", State.Display.Benchmarks ? "true" : "false"),
                     new XAttribute("features", State.Display.Features ? "true" : "false"),
+                    new XAttribute("designMarks", State.Display.DesignMarks ? "true" : "false"),
                     new XAttribute("haulFlow", State.Display.HaulFlow ? "true" : "false"),
                     new XAttribute("water", State.Display.Water ? "true" : "false"),
                     new XAttribute("designOverlay", State.Display.DesignOverlay ? "true" : "false"),
@@ -727,6 +857,7 @@ namespace AgGradeDesigner.Core.Persistence
                 State.Display.Hillshade = ParseBoolAttr(Toggles, "hillshade", true);
                 State.Display.Benchmarks = ParseBoolAttr(Toggles, "benchmarks", true);
                 State.Display.Features = ParseBoolAttr(Toggles, "features", true);
+                State.Display.DesignMarks = ParseBoolAttr(Toggles, "designMarks", true);
                 State.Display.HaulFlow = ParseBoolAttr(Toggles, "haulFlow", false);
                 State.Display.Water = ParseBoolAttr(Toggles, "water", false);
                 State.Display.DesignOverlay = ParseBoolAttr(Toggles, "designOverlay", false);
@@ -894,7 +1025,7 @@ namespace AgGradeDesigner.Core.Persistence
         }
 
         /// <summary>
-        /// Serializes committed wells, roads, and reference points.
+        /// Serializes committed wells, roads, reference points, and obstructions.
         /// </summary>
         /// <param name="Features">Feature set to write.</param>
         /// <returns>Features XML element.</returns>
@@ -906,7 +1037,8 @@ namespace AgGradeDesigner.Core.Persistence
             XElement El = new XElement(Ns + "Features",
                 new XAttribute("nextWell", Features.NextWellNumber.ToString(CultureInfo.InvariantCulture)),
                 new XAttribute("nextRoad", Features.NextRoadNumber.ToString(CultureInfo.InvariantCulture)),
-                new XAttribute("nextReference", Features.NextReferenceNumber.ToString(CultureInfo.InvariantCulture)));
+                new XAttribute("nextReference", Features.NextReferenceNumber.ToString(CultureInfo.InvariantCulture)),
+                new XAttribute("nextObstruction", Features.NextObstructionNumber.ToString(CultureInfo.InvariantCulture)));
 
             for (int Index = 0; Index < Features.Wells.Count; Index++)
             {
@@ -948,11 +1080,26 @@ namespace AgGradeDesigner.Core.Persistence
                     new XAttribute("lon", Point.Longitude.ToString("G17", CultureInfo.InvariantCulture))));
             }
 
+            foreach (ObstructionFeature Obstruction in Features.Obstructions)
+            {
+                XElement ObstructionEl = new XElement(Ns + "Obstruction",
+                    new XAttribute("id", Obstruction.Id),
+                    new XAttribute("name", Obstruction.Name));
+                foreach (FeatureVertex Vertex in Obstruction.Vertices)
+                {
+                    ObstructionEl.Add(new XElement(Ns + "Vertex",
+                        new XAttribute("lat", Vertex.Latitude.ToString("G17", CultureInfo.InvariantCulture)),
+                        new XAttribute("lon", Vertex.Longitude.ToString("G17", CultureInfo.InvariantCulture))));
+                }
+
+                El.Add(ObstructionEl);
+            }
+
             return El;
         }
 
         /// <summary>
-        /// Reads committed wells, roads, and reference points into the project.
+        /// Reads committed wells, roads, reference points, and obstructions into the project.
         /// </summary>
         /// <param name="El">Features element.</param>
         /// <param name="Project">Project that receives the features.</param>
@@ -1018,13 +1165,29 @@ namespace AgGradeDesigner.Core.Persistence
                     ParseAttrDouble(PointEl, "lon")));
             }
 
+            List<ObstructionFeature> Obstructions = new List<ObstructionFeature>();
+            foreach (XElement ObstructionEl in El.Elements(Ns + "Obstruction"))
+            {
+                string Id = ParseAttrString(ObstructionEl, "id", "");
+                List<FeatureVertex> Vertices = ObstructionEl.Elements(Ns + "Vertex")
+                    .Select(VertexEl => new FeatureVertex(ParseAttrDouble(VertexEl, "lat"), ParseAttrDouble(VertexEl, "lon")))
+                    .ToList();
+                // An outline without an inside is not stored.
+                if (string.IsNullOrWhiteSpace(Id) || (Vertices.Count < FieldFeatureSet.MIN_OBSTRUCTION_VERTICES))
+                    continue;
+
+                Obstructions.Add(new ObstructionFeature(Id, Vertices, ParseAttrString(ObstructionEl, "name", "")));
+            }
+
             Project.Features.Restore(
                 Wells,
                 Roads,
                 ReferencePoints,
                 ParseAttrInt(El, "nextWell", 1),
                 ParseAttrInt(El, "nextRoad", 1),
-                ParseAttrInt(El, "nextReference", 1));
+                ParseAttrInt(El, "nextReference", 1),
+                Obstructions,
+                ParseAttrInt(El, "nextObstruction", 1));
         }
 
         /// <summary>

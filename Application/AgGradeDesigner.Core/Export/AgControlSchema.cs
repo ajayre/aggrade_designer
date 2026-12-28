@@ -154,6 +154,24 @@ namespace AgGradeDesigner.Core.Export
               FillBcy REAL NOT NULL,
               DepthMm REAL NOT NULL
             );
+            """,
+            """
+            CREATE TABLE Obstructions (
+              ObstructionID INTEGER PRIMARY KEY,
+              Name TEXT NOT NULL
+            );
+            """,
+            """
+            CREATE TABLE ObstructionVertices (
+              ObstructionID INTEGER NOT NULL,
+              PointNumber INTEGER NOT NULL,
+              Latitude REAL NOT NULL,
+              Longitude REAL NOT NULL,
+              EastingM REAL NOT NULL,
+              NorthingM REAL NOT NULL,
+              PRIMARY KEY (ObstructionID, PointNumber),
+              FOREIGN KEY (ObstructionID) REFERENCES Obstructions(ObstructionID) ON DELETE CASCADE
+            );
             """
         };
     }

@@ -125,6 +125,8 @@ namespace AgGradeDesigner.Core.Rendering
                 }
             });
 
+            // The smoothing reaches past the edge of the field, so the design has to go on there at its own slope.
+            ExtendPastEdges(SubObservedValues, SubObservedMask, SubWidth, SubHeight);
             double[] SubFinal = BuildWarpSmoothedField(SubObservedValues, SubObservedMask, SubWidth, SubHeight);
             SubFinal = BoxBlur2d(SubFinal, SubWidth, SubHeight, VIEWER_EXTRA_BLUR_RADIUS_BINS, VIEWER_EXTRA_BLUR_PASSES);
             ClampObservedCells(SubFinal, SubObservedValues, SubObservedMask);
@@ -144,6 +146,129 @@ namespace AgGradeDesigner.Core.Rendering
 
             return (Field, ValidMask);
         }
+
+        /// <summary>
+        /// Fills the cells outside the field by carrying on the slope of the nearest edge.
+        /// Any other height there would be smoothed into the field and bend its contours along the edge.
+        /// </summary>
+        /// <param name="ValuesM">Heights in metres. Cells outside the field are filled in.</param>
+        /// <param name="KnownMask">True in the field. All true afterwards.</param>
+        /// <param name="Width">Grid width in cells.</param>
+        /// <param name="Height">Grid height in cells.</param>
+        static private void ExtendPastEdges
+            (
+            double[] ValuesM,
+            bool[] KnownMask,
+            int Width,
+            int Height
+            )
+        {
+            bool[] InField = (bool[])KnownMask.Clone();
+            int[] NearestEdge = new int[ValuesM.Length];
+            Queue<int> Reached = new Queue<int>();
+            for (int Idx = 0; Idx < ValuesM.Length; Idx++)
+            {
+                NearestEdge[Idx] = Idx;
+                if (InField[Idx])
+                    Reached.Enqueue(Idx);
+            }
+
+            // Spreads outward one ring at a time, and every cell remembers the edge it was reached from.
+            Dictionary<int, (double PerCol, double PerRow)> Slopes = new Dictionary<int, (double PerCol, double PerRow)>();
+            while (Reached.Count > 0)
+            {
+                int From = Reached.Dequeue();
+                int FromCol = From % Width;
+                int FromRow = From / Width;
+                for (int Row = Math.Max(0, FromRow - 1); Row <= Math.Min(Height - 1, FromRow + 1); Row++)
+                {
+                    for (int Col = Math.Max(0, FromCol - 1); Col <= Math.Min(Width - 1, FromCol + 1); Col++)
+                    {
+                        int Idx = (Row * Width) + Col;
+                        if (KnownMask[Idx])
+                            continue;
+
+                        int Edge = NearestEdge[From];
+                        if (!Slopes.TryGetValue(Edge, out (double PerCol, double PerRow) Slope))
+                        {
+                            Slope = MeasureSlope(ValuesM, InField, Width, Height, Edge);
+                            Slopes.Add(Edge, Slope);
+                        }
+
+                        // Far cells do not reach the field, so their heights are held back from running away.
+                        double Cols = Col - (Edge % Width);
+                        double Rows = Row - (Edge / Width);
+                        double Reach = Math.Min(1.0, MAX_EXTEND_BINS / Math.Max(1.0, Math.Sqrt((Cols * Cols) + (Rows * Rows))));
+                        ValuesM[Idx] = ValuesM[Edge] + (((Cols * Slope.PerCol) + (Rows * Slope.PerRow)) * Reach);
+                        NearestEdge[Idx] = Edge;
+                        KnownMask[Idx] = true;
+                        Reached.Enqueue(Idx);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Fits a slope to the design around a cell at the edge of the field.
+        /// </summary>
+        /// <param name="ValuesM">Heights in metres.</param>
+        /// <param name="InField">True in the field.</param>
+        /// <param name="Width">Grid width in cells.</param>
+        /// <param name="Height">Grid height in cells.</param>
+        /// <param name="Edge">Index of the cell.</param>
+        /// <returns>Rise per column and per row in metres, or level when there are too few cells to tell.</returns>
+        static private (double PerCol, double PerRow) MeasureSlope
+            (
+            double[] ValuesM,
+            bool[] InField,
+            int Width,
+            int Height,
+            int Edge
+            )
+        {
+            int MiddleCol = Edge % Width;
+            int MiddleRow = Edge / Width;
+            int Count = 0;
+            double SumX = 0.0, SumY = 0.0, SumZ = 0.0, SumXx = 0.0, SumXy = 0.0, SumYy = 0.0, SumXz = 0.0, SumYz = 0.0;
+            for (int Row = Math.Max(0, MiddleRow - EDGE_SLOPE_RADIUS_BINS); Row <= Math.Min(Height - 1, MiddleRow + EDGE_SLOPE_RADIUS_BINS); Row++)
+            {
+                for (int Col = Math.Max(0, MiddleCol - EDGE_SLOPE_RADIUS_BINS); Col <= Math.Min(Width - 1, MiddleCol + EDGE_SLOPE_RADIUS_BINS); Col++)
+                {
+                    int Idx = (Row * Width) + Col;
+                    if (!InField[Idx])
+                        continue;
+
+                    double X = Col - MiddleCol;
+                    double Y = Row - MiddleRow;
+                    double Z = ValuesM[Idx] - ValuesM[Edge];
+                    Count++;
+                    SumX += X;
+                    SumY += Y;
+                    SumZ += Z;
+                    SumXx += X * X;
+                    SumXy += X * Y;
+                    SumYy += Y * Y;
+                    SumXz += X * Z;
+                    SumYz += Y * Z;
+                }
+            }
+
+            double Xx = SumXx - (SumX * SumX / Count);
+            double Xy = SumXy - (SumX * SumY / Count);
+            double Yy = SumYy - (SumY * SumY / Count);
+            double Xz = SumXz - (SumX * SumZ / Count);
+            double Yz = SumYz - (SumY * SumZ / Count);
+            double Determinant = (Xx * Yy) - (Xy * Xy);
+            return Determinant <= FieldConstants.EPSILON
+                ? (0.0, 0.0)
+                : (((Xz * Yy) - (Yz * Xy)) / Determinant, ((Yz * Xx) - (Xz * Xy)) / Determinant);
+        }
+
+        /// <summary>Distance in bins around an edge cell that its slope is measured over.</summary>
+        private const int EDGE_SLOPE_RADIUS_BINS = 6;
+
+        /// <summary>Farthest the slope of the edge is carried on, in bins. It is more than the smoothing reaches.</summary>
+        private const double MAX_EXTEND_BINS = 60.0;
 
         /// <summary>Extra display-only blur applied after warp to reduce contour chatter on shallow slopes.</summary>
         private const int VIEWER_EXTRA_BLUR_RADIUS_BINS = 2;

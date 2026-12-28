@@ -282,7 +282,7 @@ namespace AgGradeDesigner.ViewModels
         private bool _HasDesign;
 
         /// <summary>
-        /// Whether the design dialog command is enabled.
+        /// Whether the Design panel command is enabled.
         /// </summary>
         [ObservableProperty]
         private bool _CanDesign;
@@ -334,6 +334,24 @@ namespace AgGradeDesigner.ViewModels
         /// </summary>
         [ObservableProperty]
         private bool _ShowLegend;
+
+        /// <summary>
+        /// Whether the contour distances are shown above the legend colours.
+        /// </summary>
+        [ObservableProperty]
+        private bool _ShowContourSpacing;
+
+        /// <summary>
+        /// Height between neighbouring contour lines, with its unit.
+        /// </summary>
+        [ObservableProperty]
+        private string _MinorContourText = string.Empty;
+
+        /// <summary>
+        /// Height between colour changes, with its unit.
+        /// </summary>
+        [ObservableProperty]
+        private string _MajorContourText = string.Empty;
 
         /// <summary>
         /// Whether the vertical exaggeration slider is visible (3D mode).
@@ -399,6 +417,12 @@ namespace AgGradeDesigner.ViewModels
         /// </summary>
         [ObservableProperty]
         private bool _FeaturesToggle = true;
+
+        /// <summary>
+        /// Shows the ridge line, the slope arrows and the names of the areas.
+        /// </summary>
+        [ObservableProperty]
+        private bool _DesignMarksToggle = true;
 
         /// <summary>
         /// Feature edit mode at the last session change, so the start of an edit can be told from a later step.
@@ -533,7 +557,7 @@ namespace AgGradeDesigner.ViewModels
             OnPropertyChanged(nameof(CanOpenSettingsPanel));
             CanDesign = HasSurvey && !IsProjectPanelBusy;
             ShowSurveyStatisticsCommand.NotifyCanExecuteChanged();
-            OpenDesignDialogCommand.NotifyCanExecuteChanged();
+            ToggleDesignPanelCommand.NotifyCanExecuteChanged();
             OpenWaterDialogCommand.NotifyCanExecuteChanged();
             NotifyGenerateHaulAvailability();
             ToggleAiPanelCommand.NotifyCanExecuteChanged();
@@ -542,6 +566,7 @@ namespace AgGradeDesigner.ViewModels
             OpenSettingsDialogCommand.NotifyCanExecuteChanged();
             Features.NotifyAvailability();
             Slices.NotifyAvailability();
+            Design.NotifyAvailability();
         }
 
         /// <summary>
@@ -641,14 +666,20 @@ namespace AgGradeDesigner.ViewModels
         private bool _IsSlicePanelVisible;
 
         /// <summary>
+        /// Whether the Design panel is docked below the field viewer.
+        /// </summary>
+        [ObservableProperty]
+        private bool _IsDesignPanelVisible;
+
+        /// <summary>
         /// True when the AI chat panel is hidden.
         /// </summary>
         public bool IsAiPanelHidden => !IsAiPanelVisible;
 
         /// <summary>
-        /// True when a bottom palette (AI chat, Features or Slice) is docked under the field viewer.
+        /// True when a bottom palette (AI chat, Design, Features or Slice) is docked under the field viewer.
         /// </summary>
-        public bool IsBottomPaletteVisible => IsAiPanelVisible || IsFeaturesPanelVisible || IsSlicePanelVisible;
+        public bool IsBottomPaletteVisible => IsAiPanelVisible || IsDesignPanelVisible || IsFeaturesPanelVisible || IsSlicePanelVisible;
 
         /// <summary>
         /// True when no bottom palette is open and the field viewer uses the full central height.
@@ -693,6 +724,19 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
+        /// Stops drawing or editing the ridge when the Design panel closes.
+        /// </summary>
+        /// <param name="Value">New Design panel visibility.</param>
+        partial void OnIsDesignPanelVisibleChanged
+            (
+            bool Value
+            )
+        {
+            Design.SetOpen(Value);
+            NotifyBottomPaletteLayout();
+        }
+
+        /// <summary>
         /// Notifies bindings that depend on which bottom palette, if any, is docked.
         /// </summary>
         private void NotifyBottomPaletteLayout
@@ -728,6 +772,16 @@ namespace AgGradeDesigner.ViewModels
         /// Slice list and cross section shown in the bottom Slice panel.
         /// </summary>
         public SlicePaletteViewModel Slices { get; }
+
+        /// <summary>
+        /// Ridge line shared with the field viewer.
+        /// </summary>
+        public SliceEditSession RidgeEdits { get; }
+
+        /// <summary>
+        /// Design settings and ridge shown in the bottom Design panel.
+        /// </summary>
+        public DesignPaletteViewModel Design { get; }
 
         /// <summary>
         /// Viewer preparation progress from 0 to 100.
@@ -773,6 +827,18 @@ namespace AgGradeDesigner.ViewModels
         /// </summary>
         [ObservableProperty]
         private string _DesignBusyDetail = "";
+
+        /// <summary>True while the project file is being written. The window takes no input until it is done.</summary>
+        [ObservableProperty]
+        private bool _IsSaving;
+
+        /// <summary>Save progress from 0 to 100.</summary>
+        [ObservableProperty]
+        private double _SaveProgress;
+
+        /// <summary>Status text under the save progress bar.</summary>
+        [ObservableProperty]
+        private string _SaveMessage = "";
 
         /// <summary>Prevents view-mode toggle handlers from re-entering during programmatic sync.</summary>
         private bool _SuppressModeChange;
@@ -1018,6 +1084,7 @@ namespace AgGradeDesigner.ViewModels
                     // Features are drawn on the map, so a delete has to redraw as well as mark the file dirty.
                     InvalidateViewerVisual?.Invoke();
                 },
+                OnObstructionsMoved,
                 () => IsProjectPanelBusy);
             FeatureEdits.Changed += OnFeatureEditChanged;
             SliceEdits = new SliceEditSession();
@@ -1032,6 +1099,26 @@ namespace AgGradeDesigner.ViewModels
             {
                 _Project.MarkModified();
                 RefreshTitle();
+                InvalidateViewerVisual?.Invoke();
+            };
+            RidgeEdits = new SliceEditSession();
+            Design = new DesignPaletteViewModel(
+                () => _Project,
+                RidgeEdits,
+                () => UserSettingsService.Instance.ActiveDisplayUnitsSettings.System,
+                () => IsProjectPanelBusy,
+                () =>
+                {
+                    _Project.MarkModified();
+                    RefreshTitle();
+                    InvalidateViewerVisual?.Invoke();
+                },
+                CalculateDesignAsync);
+            RidgeEdits.Changed += _ =>
+            {
+                // Otherwise a new ridge would vanish from the map as soon as it was drawn.
+                if (RidgeEdits.IsOpen)
+                    DesignMarksToggle = true;
                 InvalidateViewerVisual?.Invoke();
             };
             PropertyChanged += (_, Args) =>
@@ -1103,17 +1190,36 @@ namespace AgGradeDesigner.ViewModels
             FeatureEditMode Mode = FeatureEdits.Mode;
             bool EditStarted = Mode != _LastFeatureEditMode;
             _LastFeatureEditMode = Mode;
-            bool IsRoadOrWellEdit =
+            bool IsHiddenByToggle =
                 (Mode == FeatureEditMode.AddWells) ||
                 (Mode == FeatureEditMode.EditWell) ||
                 (Mode == FeatureEditMode.AddRoad) ||
                 (Mode == FeatureEditMode.AddEdgeRoad) ||
-                (Mode == FeatureEditMode.EditRoad);
-            // Otherwise a road or pad would vanish from the map as soon as it was saved.
-            if (EditStarted && IsRoadOrWellEdit)
+                (Mode == FeatureEditMode.EditRoad) ||
+                FeatureEdits.IsDrawingObstruction;
+            // Otherwise a road, pad, or obstruction would vanish from the map as soon as it was saved.
+            if (EditStarted && IsHiddenByToggle)
                 FeaturesToggle = true;
 
             InvalidateViewerVisual?.Invoke();
+        }
+
+        /// <summary>
+        /// Rebuilds the proposed surface, which keeps the existing ground inside obstructions.
+        /// </summary>
+        private void OnObstructionsMoved
+            (
+            )
+        {
+            // Without a design there is no proposed ground to change.
+            if (!HasDesign)
+                return;
+
+            _Project.TopoGeometryDirty.MarkProposedDirty();
+            UpdateLegend();
+            Slices.RefreshProfile();
+            // A large field takes seconds, so it is built off the UI thread with the progress bar showing.
+            _ = RunViewerPrepareAsync("Updating field view");
         }
 
         /// <summary>
@@ -1158,6 +1264,7 @@ namespace AgGradeDesigner.ViewModels
 
             // Open AI before hiding the others so the dock stays open during the switch.
             IsAiPanelVisible = true;
+            IsDesignPanelVisible = false;
             IsFeaturesPanelVisible = false;
             IsSlicePanelVisible = false;
         }
@@ -1185,6 +1292,7 @@ namespace AgGradeDesigner.ViewModels
             // Open Features before hiding the others so the dock stays open during the switch.
             IsFeaturesPanelVisible = true;
             IsAiPanelVisible = false;
+            IsDesignPanelVisible = false;
             IsSlicePanelVisible = false;
         }
 
@@ -1209,7 +1317,34 @@ namespace AgGradeDesigner.ViewModels
             // Features hides its Save button when it closes, so its unsaved edit goes too.
             Features.CancelEdit();
             IsSlicePanelVisible = true;
+            IsDesignPanelVisible = false;
             IsFeaturesPanelVisible = false;
+            IsAiPanelVisible = false;
+        }
+
+        /// <summary>
+        /// Opens or closes the Design panel.
+        /// </summary>
+        [RelayCommand(CanExecute = nameof(CanDesign))]
+        private void ToggleDesignPanel
+            (
+            )
+        {
+            if (!CanOpenDesignPanel)
+                return;
+
+            DeactivateMapTool();
+            if (IsDesignPanelVisible)
+            {
+                IsDesignPanelVisible = false;
+                return;
+            }
+
+            // Features hides its Save button when it closes, so its unsaved edit goes too.
+            Features.CancelEdit();
+            IsDesignPanelVisible = true;
+            IsFeaturesPanelVisible = false;
+            IsSlicePanelVisible = false;
             IsAiPanelVisible = false;
         }
 
@@ -2160,6 +2295,7 @@ namespace AgGradeDesigner.ViewModels
                 return;
 
             SyncDisplayToProject();
+            UpdateLegend();
             OnPropertyChanged(nameof(Display));
         }
 
@@ -2211,6 +2347,23 @@ namespace AgGradeDesigner.ViewModels
 
             SyncDisplayToProject();
             // Features are drawn over the finished frame, so the frame itself does not need rebuilding.
+            InvalidateViewerVisual?.Invoke();
+        }
+
+        /// <summary>
+        /// Mirrors the design toggle into project display settings.
+        /// </summary>
+        /// <param name="Value">New visibility of the ridge and the slope arrows.</param>
+        partial void OnDesignMarksToggleChanged
+            (
+            bool Value
+            )
+        {
+            if (_SuppressDisplaySync)
+                return;
+
+            SyncDisplayToProject();
+            // They are drawn over the finished frame, like the features.
             InvalidateViewerVisual?.Invoke();
         }
 
@@ -2482,15 +2635,57 @@ namespace AgGradeDesigner.ViewModels
                 return;
             }
 
+            await WriteProjectAsync(_Project.FilePath);
+        }
+
+        /// <summary>
+        /// Writes the project file behind the save progress bar.
+        /// </summary>
+        /// <param name="Path">Project file to write.</param>
+        private async Task WriteProjectAsync
+            (
+            string Path
+            )
+        {
+            if (IsSaving)
+                return;
+
+            string? Error = null;
+            ProjectDocument Saved = _Project;
+            SaveProgress = 0;
+            SaveMessage = "Saving project (0%)";
+            IsSaving = true;
             try
             {
-                AgDesignSerializer.Save(_Project, _Project.FilePath);
+                await YieldUiAsync().ConfigureAwait(true);
+                if (IsProjectPanelBusy)
+                {
+                    // A running haul or view build stores its result on the UI thread. Saving there keeps the two apart.
+                    AgDesignSerializer.Save(Saved, Path);
+                }
+                else
+                {
+                    IProgress<int> Progress = new Progress<int>(Percent =>
+                    {
+                        SaveProgress = Percent;
+                        SaveMessage = $"Saving project ({Percent}%)";
+                    });
+                    await Task.Run(() => AgDesignSerializer.Save(Saved, Path, Progress)).ConfigureAwait(true);
+                }
+
                 RefreshTitle();
             }
             catch (Exception Ex)
             {
-                await DialogService.ShowMessageAsync("Save failed", Ex.Message);
+                Error = Ex.Message;
             }
+            finally
+            {
+                IsSaving = false;
+            }
+
+            if (Error != null)
+                await DialogService.ShowMessageAsync("Save failed", Error);
         }
 
         /// <summary>
@@ -2508,15 +2703,7 @@ namespace AgGradeDesigner.ViewModels
             if (Path == null)
                 return;
 
-            try
-            {
-                AgDesignSerializer.Save(_Project, Path);
-                RefreshTitle();
-            }
-            catch (Exception Ex)
-            {
-                await DialogService.ShowMessageAsync("Save failed", Ex.Message);
-            }
+            await WriteProjectAsync(Path);
         }
 
         /// <summary>
@@ -2859,18 +3046,15 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
-        /// Opens the design dialog and generates or replaces the field design from survey data.
+        /// Generates or replaces the field design from survey data.
         /// </summary>
-        [RelayCommand(CanExecute = nameof(CanDesign))]
-        private async Task OpenDesignDialogAsync
+        /// <param name="Params">Settings from the Design panel.</param>
+        private async Task CalculateDesignAsync
             (
+            DesignParameters Params
             )
         {
             if (!HasSurvey)
-                return;
-
-            DesignDialogViewModel? Result = await DialogService.ShowDesignDialogAsync(_Project.DesignParameters);
-            if (Result == null)
                 return;
 
             if (HasDesign)
@@ -2885,7 +3069,6 @@ namespace AgGradeDesigner.ViewModels
 
             try
             {
-                DesignParameters Params = Result.ToParameters();
                 IsDesignBusy = true;
                 SetDesignBusyProgress(0, "Generating design…");
                 await YieldUiAsync().ConfigureAwait(true);
@@ -2904,6 +3087,7 @@ namespace AgGradeDesigner.ViewModels
                     () =>
                     {
                         _Project.DesignParameters = Params;
+                        _Project.DesignInputs = null;
                         _Project.DesignGrid = Grid;
                         _Project.CopyCutFillRatioToHaul();
                         WaterLayerInvalidation.DiscardProposedSurfaceCache(_Project);
@@ -2973,6 +3157,7 @@ namespace AgGradeDesigner.ViewModels
             UpdateLegend();
             ShowDesignStatisticsRows();
             Slices.Reload();
+            Design.Reload();
             bool EquipmentChanged = !_Project.HaulSettings.HasSameEquipment(Before);
             bool DieselPriceChanged = _Project.HaulSettings.PricePerGallon != Before.PricePerGallon;
             if (!EquipmentChanged && !DieselPriceChanged)
@@ -3370,6 +3555,7 @@ namespace AgGradeDesigner.ViewModels
                     _Project.NameAfterImport(Path);
                     _Project.Survey = Result.Survey;
                     _Project.DesignParameters = Result.Parameters;
+                    _Project.DesignInputs = null;
                     _Project.DesignGrid = Result.Grid;
                     _Project.CopyCutFillRatioToHaul();
                     CutFillRatioNote = Result.CutFillRatioNote;
@@ -3476,7 +3662,10 @@ namespace AgGradeDesigner.ViewModels
                 IsFeaturesPanelVisible = false;
             }
             if (!HasSurvey)
+            {
                 IsSlicePanelVisible = false;
+                IsDesignPanelVisible = false;
+            }
             CanProposedView = (HasSurvey) && (HasDesign);
             CanCutFillView = (HasSurvey) && (HasDesign);
             _ = RefreshDesignStatisticsAsync();
@@ -3498,6 +3687,7 @@ namespace AgGradeDesigner.ViewModels
             HillshadeToggle = _Project.ViewerState.Display.Hillshade;
             BenchmarksToggle = _Project.ViewerState.Display.Benchmarks;
             FeaturesToggle = _Project.ViewerState.Display.Features;
+            DesignMarksToggle = _Project.ViewerState.Display.DesignMarks;
             HaulFlowToggle = _Project.ViewerState.Display.HaulFlow;
             WaterToggle = _Project.ViewerState.Display.Water;
             DesignOverlayToggle = _Project.ViewerState.Display.DesignOverlay;
@@ -3513,6 +3703,7 @@ namespace AgGradeDesigner.ViewModels
             RefreshTitle();
             Features.Reload();
             Slices.Reload();
+            Design.Reload();
             RefreshViewButtons();
             RefreshMapToolButtons();
             UpdateLegend();
@@ -3625,6 +3816,7 @@ namespace AgGradeDesigner.ViewModels
             D.Hillshade = HillshadeToggle;
             D.Benchmarks = BenchmarksToggle;
             D.Features = FeaturesToggle;
+            D.DesignMarks = DesignMarksToggle;
             D.HaulFlow = HaulFlowToggle;
             D.Water = WaterToggle;
             D.DesignOverlay = DesignOverlayToggle;
@@ -3699,6 +3891,7 @@ namespace AgGradeDesigner.ViewModels
         {
             LegendBands.Clear();
             ShowLegend = HasSurvey;
+            ShowContourSpacing = false;
 
             if (!HasSurvey)
                 return;
@@ -3727,6 +3920,11 @@ namespace AgGradeDesigner.ViewModels
                 });
                 return;
             }
+
+            // intent: the haul surface has its own range, which this legend does not measure, so no distance is claimed for it
+            ShowContourSpacing = View != FieldContentView.Haul && ContourVisibility.ShouldDrawContours(Display, _Project, View);
+            MinorContourText = DisplayUnitFormatter.FormatContourSpacing(ContourRenderer.GetContourSpacing(VMin, VMax), DisplayUnits);
+            MajorContourText = DisplayUnitFormatter.FormatContourSpacing(NineBandColorScale.GetBandSpacing(VMin, VMax), DisplayUnits);
 
             double[] Boundaries = NineBandColorScale.GetBandBoundaries(VMin, VMax);
 

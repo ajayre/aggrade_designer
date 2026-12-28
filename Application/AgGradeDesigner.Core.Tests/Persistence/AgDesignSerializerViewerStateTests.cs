@@ -63,6 +63,7 @@ namespace AgGradeDesigner.Core.Tests.Persistence
                 Project.ViewerState.Display.Satellite = true;
                 Project.ViewerState.Display.HaulFlow = true;
                 Project.ViewerState.Display.Features = false;
+                Project.ViewerState.Display.DesignMarks = false;
                 Project.ViewerState.Display.VerticalExaggeration = VERTICAL_EXAGGERATION;
                 Project.ViewerState.Camera2D.CentreLat = CENTRE_LAT;
                 Project.ViewerState.Camera2D.CentreLon = CENTRE_LON;
@@ -77,6 +78,7 @@ namespace AgGradeDesigner.Core.Tests.Persistence
                 Assert.True(Loaded.ViewerState.Display.Satellite);
                 Assert.True(Loaded.ViewerState.Display.HaulFlow);
                 Assert.False(Loaded.ViewerState.Display.Features);
+                Assert.False(Loaded.ViewerState.Display.DesignMarks);
                 Assert.Equal(VERTICAL_EXAGGERATION, Loaded.ViewerState.Display.VerticalExaggeration, VERTICAL_EXAGGERATION_PRECISION);
                 Assert.Equal(CENTRE_LAT, Loaded.ViewerState.Camera2D.CentreLat, COORD_PRECISION);
                 Assert.Equal(CENTRE_LON, Loaded.ViewerState.Camera2D.CentreLon, COORD_PRECISION);

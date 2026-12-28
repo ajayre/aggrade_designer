@@ -11,15 +11,22 @@ namespace AgGradeDesigner.Core.Persistence
 
     static public class AgProjectArchive
     {
+        /// <summary>Characters written between progress reports.</summary>
+        private const int WRITE_CHUNK_CHARS = 1 << 18;
+
         /// <summary>
         /// Writes project XML into a zip archive at the given path.
         /// </summary>
         /// <param name="FilePath">Destination project file path.</param>
         /// <param name="Xml">UTF-8 project document XML.</param>
+        /// <param name="Progress">Receives the percent done as the text is written, or null.</param>
+        /// <param name="StartPercent">Percent already done before this call. The writing covers the rest, up to 100.</param>
         static public void Write
             (
             string FilePath,
-            string Xml
+            string Xml,
+            IProgress<int>? Progress = null,
+            int StartPercent = 0
             )
         {
             string? DirectoryPath = Path.GetDirectoryName(FilePath);
@@ -30,7 +37,18 @@ namespace AgGradeDesigner.Core.Persistence
             using ZipArchive Archive = new ZipArchive(Stream, ZipArchiveMode.Create);
             ZipArchiveEntry Entry = Archive.CreateEntry(ProjectDocument.ARCHIVE_DATA_ENTRY, CompressionLevel.Optimal);
             using StreamWriter Writer = new StreamWriter(Entry.Open(), new UTF8Encoding(false));
-            Writer.Write(Xml);
+            int LastPercent = StartPercent;
+            for (int Start = 0; Start < Xml.Length; Start += WRITE_CHUNK_CHARS)
+            {
+                int Count = Math.Min(WRITE_CHUNK_CHARS, Xml.Length - Start);
+                Writer.Write(Xml.AsSpan(Start, Count));
+                int Percent = StartPercent + (int)((Start + (long)Count) * (100 - StartPercent) / Xml.Length);
+                if (Percent == LastPercent)
+                    continue;
+
+                LastPercent = Percent;
+                Progress?.Report(Percent);
+            }
         }
 
         /// <summary>

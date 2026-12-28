@@ -21,9 +21,6 @@ namespace AgGradeDesigner.Core.Design
         /// <summary>Largest slope that is written as level, in percent.</summary>
         private const double LEVEL_PERCENT = 0.0005;
 
-        /// <summary>Turn from the main slope to the cross slope in degrees.</summary>
-        private const double CROSS_TURN_DEG = 90.0;
-
         /// <summary>Turn to the opposite direction in degrees.</summary>
         private const double OPPOSITE_TURN_DEG = 180.0;
 
@@ -32,6 +29,9 @@ namespace AgGradeDesigner.Core.Design
 
         private readonly DesignParameters _Design;
 
+        /// <summary>Cut and fill on each side of the ridge. Only filled in for a design with a ridge.</summary>
+        private (double CutA, double FillA, double CutB, double FillB) _AreaVolumesM3;
+
         private DesignStatistics
             (
             DesignParameters Design
@@ -39,6 +39,12 @@ namespace AgGradeDesigner.Core.Design
         {
             _Design = Design;
         }
+
+        /// <summary>Dirt the field is short of because of a pipeline under the ridge, or null when it balances.</summary>
+        public PipelineShortage? Shortage { get; private set; }
+
+        /// <summary>Highest fill on the ridge top in metres. Only filled in for a ridge over a pipeline.</summary>
+        public double PipelineFillM { get; private set; }
 
         /// <summary>Field area in square metres.</summary>
         public double AreaM2 { get; private set; }
@@ -75,8 +81,16 @@ namespace AgGradeDesigner.Core.Design
             CutSheetSurface Surface = CutSheetSurface.FromDesign(Grid, FieldBoundaryResolver.Resolve(Project.Survey, Grid));
             DesignStatistics Totals = new DesignStatistics(Design.Clone())
             {
-                IsPlane = DesignPlaneFitter.FitsPlane(Grid)
+                IsPlane = !Design.HasRidge && DesignPlaneFitter.FitsPlane(Grid)
             };
+            if (Design.HasRidge)
+            {
+                RidgeSurface Ridge = new RidgeSurface(Design);
+                Totals._AreaVolumesM3 = Ridge.MeasureAreas(Grid);
+                Totals.PipelineFillM = Design.Ridge!.IsPipeline ? Ridge.HighestFillOnTopM(Grid) : 0.0;
+                Totals.Shortage = PipelineShortage.Find(Design, Grid);
+            }
+
             double CellM2 = Surface.CellM * Surface.CellM;
             for (int Row = 0; Row < Surface.Rows; Row++)
             {
@@ -121,6 +135,12 @@ namespace AgGradeDesigner.Core.Design
                 new DesignStatisticsRow("Highest fill", Units.FormatHeight(MaxFillM) + " " + Units.Length)
             };
 
+            if (_Design.HasRidge)
+            {
+                AddRidgeRows(Rows, Units, System);
+                return Rows;
+            }
+
             // A design that copies the ground has no slope of its own. The one in its settings was not used.
             if (!_Design.UseExistingTopology)
             {
@@ -131,7 +151,7 @@ namespace AgGradeDesigner.Core.Design
                 {
                     Rows.Add(new DesignStatisticsRow(
                         "Cross slope",
-                        FormatSlope(_Design.CrossSlopePercent, _Design.MainSlopeDirectionDeg + CROSS_TURN_DEG)));
+                        FormatSlope(_Design.CrossSlopePercent, _Design.MainSlopeDirectionDeg + DesignParameters.CROSS_TURN_DEG)));
                 }
             }
 
@@ -140,6 +160,55 @@ namespace AgGradeDesigner.Core.Design
             if (_Design.ExportFromFieldCy > 0.0)
                 Rows.Add(new DesignStatisticsRow("Export from field", FormatVolume(_Design.ExportFromFieldCy, System)));
             return Rows;
+        }
+
+        /// <summary>
+        /// Writes the ridge, and what is done on each side of it.
+        /// </summary>
+        /// <param name="Rows">Lines of the panel.</param>
+        /// <param name="Units">Shown lengths.</param>
+        /// <param name="System">Shown units.</param>
+        private void AddRidgeRows
+            (
+            List<DesignStatisticsRow> Rows,
+            CutSheetUnits Units,
+            DisplayUnitSystem System
+            )
+        {
+            Rows.Add(new DesignStatisticsRow(
+                "Ridge",
+                CutSheetUnits.Format(new RidgeGeometry(_Design.Ridge!.Ends).AngleDeg, "0.0") + "°, " +
+                    Units.FormatHeight(_Design.Ridge.WidthM) + " " + Units.Length + " wide"));
+            if (_Design.Ridge.IsPipeline && !_Design.UseExistingTopology)
+            {
+                Rows.Add(new DesignStatisticsRow("Pipeline", "No cuts under ridge"));
+                Rows.Add(new DesignStatisticsRow("Highest fill over pipeline", Units.FormatHeight(PipelineFillM) + " " + Units.Length));
+                Rows.Add(new DesignStatisticsRow("Bank slope", CutSheetUnits.Format(_Design.Ridge.BankRun, "0.#") + ":1"));
+            }
+
+            if (Shortage != null)
+                Rows.Add(new DesignStatisticsRow("Short of dirt", FormatVolume(Shortage.AreaACy + Shortage.AreaBCy, System)));
+            foreach ((string Name, DesignArea Area, double CutAreaM3, double FillAreaM3) in new[]
+            {
+                ("Area A", _Design.ToAreaA(), _AreaVolumesM3.CutA, _AreaVolumesM3.FillA),
+                ("Area B", _Design.AreaB!, _AreaVolumesM3.CutB, _AreaVolumesM3.FillB)
+            })
+            {
+                Rows.Add(new DesignStatisticsRow(
+                    Name + " cut / fill",
+                    FormatVolume(CutAreaM3 * FieldConstants.CUBIC_YARDS_PER_CUBIC_METER, System) + " / " +
+                        FormatVolume(FillAreaM3 * FieldConstants.CUBIC_YARDS_PER_CUBIC_METER, System)));
+                if (_Design.UseExistingTopology)
+                    continue;
+
+                Rows.Add(new DesignStatisticsRow(Name + " main slope", FormatSlope(Area.MainSlopePercent, Area.MainSlopeDirectionDeg)));
+                if (Math.Abs(Area.CrossSlopePercent) >= LEVEL_PERCENT)
+                    Rows.Add(new DesignStatisticsRow(Name + " cross slope", FormatSlope(Area.CrossSlopePercent, Area.MainSlopeDirectionDeg + DesignParameters.CROSS_TURN_DEG)));
+                if (Area.ImportToFieldCy > 0.0)
+                    Rows.Add(new DesignStatisticsRow(Name + " import", FormatVolume(Area.ImportToFieldCy, System)));
+                if (Area.ExportFromFieldCy > 0.0)
+                    Rows.Add(new DesignStatisticsRow(Name + " export", FormatVolume(Area.ExportFromFieldCy, System)));
+            }
         }
 
         /// <summary>

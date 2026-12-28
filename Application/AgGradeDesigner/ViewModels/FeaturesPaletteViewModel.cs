@@ -15,7 +15,7 @@ using AgGradeDesigner.Services;
 namespace AgGradeDesigner.ViewModels
 {
     /// <summary>
-    /// Wells and Roads lists for the bottom Features palette, including add and edit mode.
+    /// Wells, Roads, and Reference Points lists for the bottom Features palette, including add and edit mode.
     /// </summary>
     public sealed partial class FeaturesPaletteViewModel : ViewModelBase
     {
@@ -39,6 +39,9 @@ namespace AgGradeDesigner.ViewModels
 
         /// <summary>Marks the project dirty after a commit or a direct size edit.</summary>
         private readonly Action _MarkModified;
+
+        /// <summary>Called when an obstruction is added, moved, or deleted, because the ground inside stays as it is.</summary>
+        private readonly Action _ObstructionsMoved;
 
         /// <summary>True while a progress overlay should block new placement.</summary>
         private readonly Func<bool> _IsBusy;
@@ -68,6 +71,7 @@ namespace AgGradeDesigner.ViewModels
         /// <param name="Session">Feature edit session.</param>
         /// <param name="Units">Returns the active display unit system.</param>
         /// <param name="MarkModified">Called after a change is stored on the project.</param>
+        /// <param name="ObstructionsMoved">Called after an obstruction is added, moved, or deleted.</param>
         /// <param name="IsBusy">Returns true when project-panel actions are blocked.</param>
         public FeaturesPaletteViewModel
             (
@@ -75,6 +79,7 @@ namespace AgGradeDesigner.ViewModels
             FeatureEditSession Session,
             Func<DisplayUnitSystem> Units,
             Action MarkModified,
+            Action ObstructionsMoved,
             Func<bool> IsBusy
             )
         {
@@ -82,6 +87,7 @@ namespace AgGradeDesigner.ViewModels
             _Session = Session;
             _Units = Units;
             _MarkModified = MarkModified;
+            _ObstructionsMoved = ObstructionsMoved;
             _IsBusy = IsBusy;
             _Session.Changed += OnSessionChanged;
         }
@@ -175,7 +181,7 @@ namespace AgGradeDesigner.ViewModels
         [ObservableProperty]
         private string _ReferenceNameText = "";
 
-        /// <summary>Selected Features tab. 0 is Wells, 1 is Roads.</summary>
+        /// <summary>Selected Features tab. 0 is Wells, 1 is Roads, 2 is Reference Points, 3 is Obstructions.</summary>
         [ObservableProperty]
         private int _SelectedTabIndex;
 
@@ -206,9 +212,13 @@ namespace AgGradeDesigner.ViewModels
             if (_Session.Mode == FeatureEditMode.AddReferencePoints)
                 SeedReferenceNameText();
 
+            if (_Session.IsDrawingObstruction)
+                SeedObstructionNameText();
+
             RebuildWells();
             RebuildRoads();
             RebuildReferencePoints();
+            RebuildObstructions();
             UpdateModeFlags();
         }
 
@@ -430,9 +440,14 @@ namespace AgGradeDesigner.ViewModels
             if (!_Session.IsActive)
                 return;
 
+            ObstructionRings Before = ObstructionRings.FromFeatures(_Project().Features);
             bool Wrote = _Session.TryCommit(_Project().Features);
             if (Wrote)
                 _MarkModified();
+
+            // A new name alone does not change the ground.
+            if (!Before.Equals(ObstructionRings.FromFeatures(_Project().Features)))
+                _ObstructionsMoved();
         }
 
         /// <summary>
@@ -466,6 +481,8 @@ namespace AgGradeDesigner.ViewModels
             else if (RoadEdit && (Value != ROAD_TAB))
                 _Session.Cancel();
             else if (ReferenceEdit && (Value != REFERENCE_TAB))
+                _Session.Cancel();
+            else if (_Session.IsDrawingObstruction && (Value != OBSTRUCTION_TAB))
                 _Session.Cancel();
         }
 
@@ -508,6 +525,7 @@ namespace AgGradeDesigner.ViewModels
             UpdateRoadHint();
             AddReferencePointCommand.NotifyCanExecuteChanged();
             AddReferenceUsingCoordinatesCommand.NotifyCanExecuteChanged();
+            UpdateObstructionFlags();
         }
 
         /// <summary>
@@ -731,6 +749,12 @@ namespace AgGradeDesigner.ViewModels
             (
             )
         {
+            if (_Session.IsDrawingObstruction)
+            {
+                UpdateLiveObstruction();
+                return;
+            }
+
             if ((_Session.Mode == FeatureEditMode.EditReferencePoint) && (_Session.EditableVertices.Count == 1))
             {
                 double Latitude = _Session.EditableVertices[0].Latitude;

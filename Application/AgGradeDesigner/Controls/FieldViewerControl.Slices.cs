@@ -69,7 +69,7 @@ namespace AgGradeDesigner.Controls
             if (!CanUseSlices())
                 return false;
 
-            SliceEditSession Session = SliceSession!;
+            SliceEditSession Session = PointerLines!;
             _SlicePressPoint = Position;
             if (Session.IsDrawing)
             {
@@ -110,7 +110,7 @@ namespace AgGradeDesigner.Controls
                 return false;
             }
 
-            SliceEditSession Session = SliceSession!;
+            SliceEditSession Session = PointerLines!;
             if (_SliceGrab != SliceGrab.None && !LeftDown)
             {
                 // The button came up somewhere the map could not see.
@@ -162,12 +162,12 @@ namespace AgGradeDesigner.Controls
         {
             SliceGrab Grab = _SliceGrab;
             _SliceGrab = SliceGrab.None;
-            if (Grab == SliceGrab.None || SliceSession == null)
+            if (Grab == SliceGrab.None || PointerLines == null)
                 return false;
 
             if (Grab != SliceGrab.Drawing)
             {
-                SliceSession.FinishDrag();
+                PointerLines.FinishDrag();
                 return true;
             }
 
@@ -176,10 +176,10 @@ namespace AgGradeDesigner.Controls
             double Dx = Position.X - _SlicePressPoint.X;
             double Dy = Position.Y - _SlicePressPoint.Y;
             bool Stroke = (Dx * Dx) + (Dy * Dy) > FEATURE_CLICK_DRAG_THRESHOLD_PX * FEATURE_CLICK_DRAG_THRESHOLD_PX;
-            if (SliceSession.FirstPoint is (double Latitude, double Longitude) &&
+            if (PointerLines.FirstPoint is (double Latitude, double Longitude) &&
                 TryPickSliceGround(Position, out double PickedLatitude, out double PickedLongitude) &&
                 (Stroke || !IsSliceFirstPointAt(Latitude, Longitude)))
-                SliceSession.PickPoint(PickedLatitude, PickedLongitude);
+                PointerLines.PickPoint(PickedLatitude, PickedLongitude);
 
             return true;
         }
@@ -213,10 +213,9 @@ namespace AgGradeDesigner.Controls
             int Height
             )
         {
-            if (!CanUseSlices())
+            if (SliceSession is not { IsOpen: true, Geometry: not null } Session || Project == null || !Project.HasSurvey)
                 return;
 
-            SliceEditSession Session = SliceSession!;
             foreach (SliceLine Line in Session.Lines)
             {
                 if (!ReferenceEquals(Line, Session.Selected))
@@ -224,27 +223,48 @@ namespace AgGradeDesigner.Controls
             }
 
             if (Session.Selected is SliceLine Selected)
-            {
                 DrawSlice(Context, Selected.Ends, Selected.Name, SelectedSlicePen, Width, Height);
-                if (Selected.Kind == SliceKind.Custom && !Session.IsDrawing)
+
+            DrawLineTool(Context, Session, SliceBrush, DraftSlicePen, Width, Height);
+        }
+
+        /// <summary>
+        /// Draws the handles of the selected line, or the line being drawn.
+        /// </summary>
+        /// <param name="Context">Drawing context.</param>
+        /// <param name="Session">Lines being changed.</param>
+        /// <param name="Brush">Colour of the handles.</param>
+        /// <param name="DraftPen">Line to draw the new line with.</param>
+        /// <param name="Width">Map width in pixels.</param>
+        /// <param name="Height">Map height in pixels.</param>
+        private void DrawLineTool
+            (
+            DrawingContext Context,
+            SliceEditSession Session,
+            IBrush Brush,
+            IPen DraftPen,
+            int Width,
+            int Height
+            )
+        {
+            if (Session.Selected is SliceLine Selected && Selected.Kind == SliceKind.Custom && !Session.IsDrawing)
+            {
+                foreach (bool AtStart in new[] { true, false })
                 {
-                    foreach (bool AtStart in new[] { true, false })
-                    {
-                        if (TryProjectSlicePoint(Selected.Ends, SliceHandleAt(Selected.Ends, AtStart), out Point Handle))
-                            Context.DrawEllipse(SliceBrush, FeatureOutlinePen, Handle, SLICE_HANDLE_RADIUS_PX, SLICE_HANDLE_RADIUS_PX);
-                    }
+                    if (TryProjectSlicePoint(Selected.Ends, SliceHandleAt(Selected.Ends, AtStart), out Point Handle))
+                        Context.DrawEllipse(Brush, FeatureOutlinePen, Handle, SLICE_HANDLE_RADIUS_PX, SLICE_HANDLE_RADIUS_PX);
                 }
             }
 
             if (Session.Preview is SliceEnds Preview)
-                DrawSlice(Context, Preview, null, DraftSlicePen, Width, Height);
+                DrawSlice(Context, Preview, null, DraftPen, Width, Height);
 
             if (Session.FirstPoint is (double Latitude, double Longitude) && TryProjectSlicePlace(Latitude, Longitude, out Point First))
-                Context.DrawEllipse(SliceBrush, FeatureOutlinePen, First, SLICE_POINT_RADIUS_PX, SLICE_POINT_RADIUS_PX);
+                Context.DrawEllipse(Brush, FeatureOutlinePen, First, SLICE_POINT_RADIUS_PX, SLICE_POINT_RADIUS_PX);
         }
 
         /// <summary>
-        /// Draws one line and its name. In 3D the line lies on the ground and stops at the edge of the field.
+        /// Draws one line and its name. The line lies on the ground and stops at the edge of the field.
         /// </summary>
         /// <param name="Context">Drawing context.</param>
         /// <param name="Ends">Ends of the line.</param>
@@ -252,6 +272,7 @@ namespace AgGradeDesigner.Controls
         /// <param name="Pen">Line to draw with.</param>
         /// <param name="Width">Map width in pixels.</param>
         /// <param name="Height">Map height in pixels.</param>
+        /// <param name="CasingPen">Dark line under it, or null for the usual one.</param>
         private void DrawSlice
             (
             DrawingContext Context,
@@ -259,11 +280,12 @@ namespace AgGradeDesigner.Controls
             string? Name,
             IPen Pen,
             int Width,
-            int Height
+            int Height,
+            IPen? CasingPen = null
             )
         {
             List<Point?> Path = ProjectSlice(Ends);
-            foreach (IPen Stroke in new[] { SliceCasingPen, Pen })
+            foreach (IPen Stroke in new[] { CasingPen ?? SliceCasingPen, Pen })
             {
                 StreamGeometry Shape = new StreamGeometry();
                 using (StreamGeometryContext Figure = Shape.Open())
@@ -316,14 +338,14 @@ namespace AgGradeDesigner.Controls
         }
 
         /// <summary>
-        /// Tells whether slice lines show on the map.
+        /// Tells whether a slice line or the ridge can take the pointer.
         /// </summary>
-        /// <returns>True while the Slice panel is open on a field.</returns>
+        /// <returns>True while the Slice panel is open, or the ridge is drawn or edited, on a field.</returns>
         private bool CanUseSlices
             (
             )
         {
-            return SliceSession is { IsOpen: true, Geometry: not null } && Project != null && Project.HasSurvey;
+            return PointerLines is { IsOpen: true, Geometry: not null } && Project != null && Project.HasSurvey;
         }
 
         /// <summary>
@@ -340,7 +362,7 @@ namespace AgGradeDesigner.Controls
         {
             (SliceGrab Grab, SliceLine? Line) Found = WithSliceCamera<(SliceGrab, SliceLine?)>(() =>
             {
-                SliceEditSession Session = SliceSession!;
+                SliceEditSession Session = PointerLines!;
                 SliceLine? Selected = Session.Selected;
                 if (Selected?.Kind == SliceKind.Custom)
                 {
@@ -375,13 +397,13 @@ namespace AgGradeDesigner.Controls
             Point Position
             )
         {
-            if (SliceSession!.IsDrawing)
+            if (PointerLines!.IsDrawing)
             {
                 SetSliceCursor(StandardCursorType.Cross);
                 return;
             }
 
-            SliceGrab Grab = SliceSession.Lines.Count == 0 ? SliceGrab.None : HitSlice(Position, out _);
+            SliceGrab Grab = PointerLines.Lines.Count == 0 ? SliceGrab.None : HitSlice(Position, out _);
             SetSliceCursor(Grab switch
             {
                 SliceGrab.None => null,
@@ -431,7 +453,7 @@ namespace AgGradeDesigner.Controls
         /// Projects a line in short steps, so it follows the ground in 3D. Must run inside a drawing or <see cref="WithSliceCamera{T}"/>.
         /// </summary>
         /// <param name="Ends">Ends of the line.</param>
-        /// <returns>Screen places. Null where the line has no ground in 3D.</returns>
+        /// <returns>Screen places. Null where the line has no ground.</returns>
         private List<Point?> ProjectSlice
             (
             SliceEnds Ends
@@ -445,7 +467,7 @@ namespace AgGradeDesigner.Controls
         }
 
         /// <summary>
-        /// Finds where the handle at one end of a line goes. In 3D it sits on the last ground the line crosses.
+        /// Finds where the handle at one end of a line goes. It sits on the last ground the line crosses.
         /// </summary>
         /// <param name="Ends">Ends of the line.</param>
         /// <param name="AtStart">True for the handle at the start.</param>
@@ -491,7 +513,7 @@ namespace AgGradeDesigner.Controls
         /// <param name="Ends">Ends of the line.</param>
         /// <param name="Along">Share of the length, 0 to 1.</param>
         /// <param name="Screen">Screen place.</param>
-        /// <returns>False when there is no ground there in 3D.</returns>
+        /// <returns>False when there is no ground there.</returns>
         private bool TryProjectSlicePoint
             (
             SliceEnds Ends,
@@ -501,7 +523,8 @@ namespace AgGradeDesigner.Controls
         {
             (double Latitude, double Longitude) = SlicePoint(Ends, Along);
             Screen = default;
-            if (ViewMode == ViewMode.ThreeD && !double.IsFinite(ResolveToolFeatureDisplayElevation(Latitude, Longitude)))
+            // The 2D map is seen from almost straight above, so a place without a height would be drawn a little off the line.
+            if (!IsHaulTwoDView() && !double.IsFinite(ResolveToolFeatureDisplayElevation(Latitude, Longitude)))
                 return false;
 
             return TryProjectSlicePlace(Latitude, Longitude, out Screen);
@@ -535,7 +558,7 @@ namespace AgGradeDesigner.Controls
                     out Longitude);
             }
 
-            SliceGeometry Field = SliceSession!.Geometry!;
+            SliceGeometry Field = PointerLines!.Geometry!;
             (double Latitude, double Longitude)? Found = WithSliceCamera<(double, double)?>(() =>
             {
                 double HeightM = _Surface.ResolveMinElevation(ResolveContentView());

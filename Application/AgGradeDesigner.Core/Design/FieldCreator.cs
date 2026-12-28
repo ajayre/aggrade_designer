@@ -221,6 +221,7 @@ namespace AgGradeDesigner.Core.Design
             BuildGrid(
                 Survey,
                 Parameters.UseExistingTopology,
+                Parameters.HasRidge && !Parameters.UseExistingTopology ? new RidgeSurface(Parameters) : null,
                 (int)Math.Round(Parameters.MainSlopeDirectionDeg),
                 Parameters.MainSlopePercent,
                 Parameters.CrossSlopePercent,
@@ -257,9 +258,6 @@ namespace AgGradeDesigner.Core.Design
                 CompositeSlopePercent = CompositeSlopePct
             };
 
-            ReportStatisticsSummary(Stats);
-            ReportProgress("Done.");
-
             DesignGrid Grid = new DesignGrid
             {
                 Width = GridW,
@@ -284,6 +282,22 @@ namespace AgGradeDesigner.Core.Design
                 Bins = BinRows
             };
 
+            // No single plane was solved, so the average one is measured, the same as for an imported design of any shape.
+            if (Parameters.HasRidge && !Parameters.UseExistingTopology)
+            {
+                DesignPlaneFitter.ApplyToGrid(Grid);
+                Stats = new Statistics
+                {
+                    TotalAreaAcres = TotalAreaAcres,
+                    TotalCutCY = Grid.TotalCutCy,
+                    TotalFillCY = Grid.TotalFillCy,
+                    CompositeSlopeHeadingDeg = Grid.CompositeSlopeHeadingDeg,
+                    CompositeSlopePercent = Grid.CompositeSlopePercent
+                };
+            }
+
+            ReportStatisticsSummary(Stats);
+            ReportProgress("Done.");
             return (Grid, Stats);
         }
 
@@ -837,7 +851,7 @@ namespace AgGradeDesigner.Core.Design
         /// <param name="HeadingDeg">Main slope heading in degrees clockwise from north.</param>
         /// <param name="A">Output dz/dE gradient component.</param>
         /// <param name="B">Output dz/dN gradient component.</param>
-        private void ComputePlaneSlopes
+        static internal void ComputePlaneSlopes
             (
             double MainSlopePct,
             double CrossSlopePct,
@@ -1829,6 +1843,7 @@ namespace AgGradeDesigner.Core.Design
             (
             SurveyModel Survey,
             bool UseExistingTopology,
+            RidgeSurface? Ridge,
             int HeadingDeg,
             double MainSlopePct,
             double CrossSlopePct,
@@ -1980,6 +1995,23 @@ namespace AgGradeDesigner.Core.Design
 
                     S.TargetZ = S.ZInit;
                 }
+            }
+            else if (Ridge != null)
+            {
+                ReportProgress("Solving cut/fill ratio (plane offset)…");
+                double BinArea = FieldConstants.BIN_SIZE_M * FieldConstants.BIN_SIZE_M;
+                List<BinSample> Ground = Samples
+                    .Where(S => S.IsValid && S.ZInit != FieldConstants.BIN_NO_DATA_SENTINEL)
+                    .ToList();
+                double[] TargetsM = Ridge.SolveTargetsM(Ground.Select(S => (S.EastingC, S.NorthingC, S.ZInit)).ToList(), BinArea);
+
+                ReportProgress("Computing per-bin targets and volumes…");
+                TotalCutCy = 0;
+                TotalFillCy = 0;
+                foreach (BinSample S in Samples)
+                    S.TargetZ = FieldConstants.BIN_NO_DATA_SENTINEL;
+                for (int Cell = 0; Cell < TargetsM.Length; Cell++)
+                    Ground[Cell].TargetZ = TargetsM[Cell];
             }
             else
             {

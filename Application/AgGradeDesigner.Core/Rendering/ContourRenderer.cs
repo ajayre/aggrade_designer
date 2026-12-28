@@ -384,6 +384,21 @@ namespace AgGradeDesigner.Core.Rendering
         }
 
         /// <summary>
+        /// Computes the height between neighbouring contour lines for a display range.
+        /// </summary>
+        /// <param name="VMin">Minimum value of the display range.</param>
+        /// <param name="VMax">Maximum value of the display range.</param>
+        /// <returns>Spacing in the units of the range, or 0 when the range is degenerate.</returns>
+        static public double GetContourSpacing
+            (
+            double VMin,
+            double VMax
+            )
+        {
+            return VMax > VMin ? (VMax - VMin) / BAND_COUNT : 0.0;
+        }
+
+        /// <summary>
         /// Computes endpoint merge tolerance from the fine-grid cell size in metres.
         /// </summary>
         /// <param name="Surface">Surface sampler defining geographic extent.</param>

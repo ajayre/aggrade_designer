@@ -630,6 +630,9 @@
         <member name="P:HaulBuilder.Ground.Surface">
             <summary>Which surface each point belongs to.</summary>
         </member>
+        <member name="P:HaulBuilder.Ground.KeptOut">
+            <summary>Points inside a keep-out area. They are left as they are, so they are no part of the job.</summary>
+        </member>
         <member name="P:HaulBuilder.Ground.Touched">
             <summary>Points changed since the step limit last looked.</summary>
         </member>
@@ -644,6 +647,16 @@
         </member>
         <member name="P:HaulBuilder.Ground.YardsPerMetre">
             <summary>Cubic yards under one point for each metre of height.</summary>
+        </member>
+        <member name="P:HaulBuilder.Ground.WorkAcres">
+            <summary>Area that is part of the job: the field without its keep-out areas.</summary>
+        </member>
+        <member name="M:HaulBuilder.Ground.KeepOut(System.Collections.Generic.IEnumerable{System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double}}})">
+            <summary>
+            Takes the ground inside the keep-out areas out of the job. Its dirt is neither cut nor filled, so it must not
+            be counted on to supply a road, or be matched to a fill somewhere else.
+            </summary>
+            <param name="Rings">Keep-out areas in project metres.</param>
         </member>
         <member name="M:HaulBuilder.Ground.CutLeft(System.Double,System.Boolean[])">
             <summary>Bank yards above the design by more than the tolerance, over every point or only the ones marked.</summary>
@@ -796,7 +809,10 @@
             </summary>
         </member>
         <member name="P:HaulBuilder.HaulBuilderOptions.KeepOut">
-            <summary>Gets areas the machine must never enter. Each is a ring in project metres.</summary>
+            <summary>
+            Gets areas the machine must never enter. Each is a ring in project metres. The ground inside is left as it is
+            and is no part of the job. The machine stays half its width outside the ring.
+            </summary>
         </member>
         <member name="P:HaulBuilder.HaulBuilderOptions.Roads">
             <summary>Gets the roads to build.</summary>
@@ -924,7 +940,7 @@
             <param name="Y">Northing in project metres.</param>
             <param name="StartM">Ground minus design before the job, in metres. Positive is cut.</param>
             <param name="EndM">Ground minus design after the job, in metres.</param>
-            <param name="Surface">Zero for open field, a road or pad number, or -1 for ground placed by hand at a well.</param>
+            <param name="Surface">Zero for open field, a road or pad number, or -1 for ground the machine never works: placed by hand at a well, or in a keep-out area. A keep-out area has no cut or fill.</param>
         </member>
         <member name="M:HaulBuilder.SurfacePoint.#ctor(System.Double,System.Double,System.Double,System.Double,System.Int32)">
             <summary>One surveyed point after the last haul.</summary>
@@ -932,7 +948,7 @@
             <param name="Y">Northing in project metres.</param>
             <param name="StartM">Ground minus design before the job, in metres. Positive is cut.</param>
             <param name="EndM">Ground minus design after the job, in metres.</param>
-            <param name="Surface">Zero for open field, a road or pad number, or -1 for ground placed by hand at a well.</param>
+            <param name="Surface">Zero for open field, a road or pad number, or -1 for ground the machine never works: placed by hand at a well, or in a keep-out area. A keep-out area has no cut or fill.</param>
         </member>
         <member name="P:HaulBuilder.SurfacePoint.X">
             <summary>Easting in project metres.</summary>
@@ -947,7 +963,7 @@
             <summary>Ground minus design after the job, in metres.</summary>
         </member>
         <member name="P:HaulBuilder.SurfacePoint.Surface">
-            <summary>Zero for open field, a road or pad number, or -1 for ground placed by hand at a well.</summary>
+            <summary>Zero for open field, a road or pad number, or -1 for ground the machine never works: placed by hand at a well, or in a keep-out area. A keep-out area has no cut or fill.</summary>
         </member>
         <member name="T:HaulBuilder.HaulBuilderResult">
             <summary>The finished plan.</summary>
@@ -984,6 +1000,9 @@
         </member>
         <member name="P:HaulBuilder.HaulBuilderResult.Acres">
             <summary>Gets the field area.</summary>
+        </member>
+        <member name="P:HaulBuilder.HaulBuilderResult.WorkAcres">
+            <summary>Gets the field area without the keep-out areas. The stop point counts these acres.</summary>
         </member>
         <member name="P:HaulBuilder.HaulBuilderResult.CutBcy">
             <summary>Gets the bank yards outside the tolerance before the job.</summary>
@@ -1617,7 +1636,7 @@
             <summary>The nearest lane stays this much further from a well than it has to.</summary>
         </member>
         <member name="F:HaulBuilder.RoadPads.HAND">
-            <summary>Surface number of ground the machine cannot reach beside a well.</summary>
+            <summary>Surface number of ground the machine never works: what it cannot reach beside a well, and keep-out areas.</summary>
         </member>
         <member name="P:HaulBuilder.RoadPads.FieldLoweredM">
             <summary>Metres the field design was lowered to supply the roads and pads.</summary>

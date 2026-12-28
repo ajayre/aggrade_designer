@@ -180,7 +180,8 @@ namespace AgGradeDesigner.Rendering
             // The same scale as the ground and the legend, so a colour means the same elevation on both.
             Surface.ComputeScalarRange(FieldContentView.Haul, out double VMin, out double VMax);
             (double West, double North) = Projection.LatLonToFieldMetres(Surface.MaxLat, Surface.MinLon);
-            (double East, double South) = Projection.LatLonToFieldMetres(Surface.MinLat, Surface.MaxLon);
+            double East = Projection.LatLonToFieldMetres(Surface.MaxLat, Surface.MaxLon).EastM;
+            double South = Projection.LatLonToFieldMetres(Surface.MinLat, Surface.MinLon).NorthM;
             double SampleEastM = (East - West) / (Width - 1);
             double SampleNorthM = (North - South) / (Height - 1);
 

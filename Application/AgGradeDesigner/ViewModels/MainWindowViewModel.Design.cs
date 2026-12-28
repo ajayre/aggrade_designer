@@ -72,6 +72,7 @@ namespace AgGradeDesigner.ViewModels
         {
             DesignStatisticsRows = _DesignStatistics?.ToRows(UserSettingsService.Instance.ActiveDisplayUnitsSettings.System)
                 ?? Array.Empty<DesignStatisticsRow>();
+            Design.ShortageText = _DesignStatistics?.Shortage?.Describe(UserSettingsService.Instance.ActiveDisplayUnitsSettings.System) ?? string.Empty;
         }
     }
 }

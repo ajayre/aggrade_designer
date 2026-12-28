@@ -37,9 +37,9 @@ namespace AgGradeDesigner.Core.Export
 
         /// <summary>
         /// SQLite <c>PRAGMA user_version</c> for Designer→Control export databases
-        /// (Control legacy field DBs use 1).
+        /// (Control legacy field DBs use 1). Version 3 added the obstruction tables.
         /// </summary>
-        public const int USER_VERSION = 2;
+        public const int USER_VERSION = 3;
 
         /// <summary>Elevation sentinel for bins without survey/design data (metres).</summary>
         public const double NODATA_HEIGHT_M = FieldConstants.BIN_NO_DATA_SENTINEL;

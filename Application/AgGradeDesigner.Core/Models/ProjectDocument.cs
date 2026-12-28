@@ -1,3 +1,4 @@
+using AgGradeDesigner.Core.Design;
 using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Slices;
@@ -46,6 +47,17 @@ namespace AgGradeDesigner.Core.Models
 
         /// <summary>Design slope and earthwork parameters, or null before a design is computed.</summary>
         public DesignParameters? DesignParameters { get; set; }
+
+        /// <summary>
+        /// Settings and ridge in the Design panel that may not be calculated yet, or null when they are those of the design.
+        /// </summary>
+        public DesignParameters? DesignInputs { get; set; }
+
+        /// <summary>Ridge to show on the map, or null without one. It is the one in the Design panel, calculated or not.</summary>
+        public DesignRidge? ShownRidge => ShownDesign?.Ridge;
+
+        /// <summary>Settings in the Design panel, calculated or not, or null when there are none.</summary>
+        public DesignParameters? ShownDesign => DesignInputs ?? DesignParameters;
 
         /// <summary>Computed design grid, or null before a design is computed.</summary>
         public DesignGrid? DesignGrid { get; set; }
@@ -160,7 +172,9 @@ namespace AgGradeDesigner.Core.Models
             (
             )
         {
-            if (DesignParameters != null && DesignParameters.CutFillRatio > 0.0)
+            if (DesignParameters != null && DesignParameters.HasRidge && DesignGrid != null)
+                HaulSettings.CutFillRatio = new RidgeSurface(DesignParameters).FieldCutFillRatio(DesignGrid);
+            else if (DesignParameters != null && DesignParameters.CutFillRatio > 0.0)
                 HaulSettings.CutFillRatio = DesignParameters.CutFillRatio;
         }
 
@@ -175,6 +189,7 @@ namespace AgGradeDesigner.Core.Models
             Survey = null;
             SurveySourceFormat = SurveySourceFormat.None;
             DesignParameters = null;
+            DesignInputs = null;
             DesignGrid = null;
             HaulSettings = new HaulSettings();
             HaulData = null;

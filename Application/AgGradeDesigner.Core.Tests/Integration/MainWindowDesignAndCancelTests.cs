@@ -1,6 +1,7 @@
 using System.Reflection;
 
 using AgGradeDesigner.Core.Design;
+using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Tests.TestFixtures;
@@ -42,6 +43,52 @@ namespace AgGradeDesigner.Core.Tests.Integration
                 ViewModel.Project.ViewerState.FieldContentView = FieldContentView.Proposed;
                 Call(ViewModel, "RefreshAll");
                 Assert.False(ViewModel.ShowDesignStatistics);
+                return true;
+            });
+        }
+
+        /// <summary>
+        /// Drawing, moving, or deleting an obstruction builds the proposed ground again, and a new name does not.
+        /// </summary>
+        [Fact]
+        public async Task Obstruction_RebuildsTheProposedGround
+            (
+            )
+        {
+            await HeadlessAvaloniaBootstrap.RunOnUiThreadAsync(async () =>
+            {
+                MainWindowViewModel ViewModel = new MainWindowViewModel();
+                Load(ViewModel, "Shop Test Area C.agd");
+                int Rebuilds = 0;
+                ViewModel.PrepareViewerAsync = (_, _) =>
+                {
+                    Rebuilds++;
+                    return Task.FromResult(false);
+                };
+                int Ground = ViewModel.Project.TopoGeometryDirty.GroundRevision;
+
+                (double Lat, double Lon) = (ViewModel.Project.DesignGrid!.Bins[0].CentroidLat, ViewModel.Project.DesignGrid.Bins[0].CentroidLon);
+                ViewModel.Features.AddObstructionCommand.Execute(null);
+                ViewModel.FeatureEdits.AppendObstructionVertex(Lat, Lon);
+                ViewModel.FeatureEdits.AppendObstructionVertex(Lat, Lon + 0.001);
+                ViewModel.FeatureEdits.AppendObstructionVertex(Lat + 0.001, Lon);
+                Assert.Equal(0, Rebuilds);
+                ViewModel.Features.SaveCommand.Execute(null);
+                await WaitAsync(() => Rebuilds == 1 && !ViewModel.IsViewerBusy);
+                Assert.Equal(Ground + 1, ViewModel.Project.TopoGeometryDirty.GroundRevision);
+
+                ObstructionFeature Saved = Assert.Single(ViewModel.Project.Features.Obstructions);
+                ViewModel.FeatureEdits.BeginEditObstruction(Saved);
+                ViewModel.FeatureEdits.SetObstructionName("Shed");
+                ViewModel.Features.SaveCommand.Execute(null);
+                Assert.Equal("Shed", ViewModel.Project.Features.Obstructions[0].Name);
+                Assert.False(ViewModel.IsViewerBusy);
+                Assert.Equal(Ground + 1, ViewModel.Project.TopoGeometryDirty.GroundRevision);
+
+                ViewModel.FeatureEdits.BeginEditObstruction(ViewModel.Project.Features.Obstructions[0]);
+                Assert.True(ViewModel.FeatureEdits.TryMoveEditableVertex(0, Lat - 0.001, Lon));
+                ViewModel.Features.SaveCommand.Execute(null);
+                await WaitAsync(() => Rebuilds == 2 && !ViewModel.IsViewerBusy);
                 return true;
             });
         }

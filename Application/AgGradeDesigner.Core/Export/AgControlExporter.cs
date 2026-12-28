@@ -3,6 +3,7 @@ using System.Globalization;
 using Microsoft.Data.Sqlite;
 
 using AgGradeDesigner.Core.Design;
+using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
@@ -133,6 +134,7 @@ namespace AgGradeDesigner.Core.Export
 
                     WriteData(Connection, Transaction, Grid, CutFillRatio);
                     WriteBenchmarks(Connection, Transaction, Project.Survey);
+                    WriteObstructions(Connection, Transaction, Project.Features);
                     ReportProgress(Progress, AgControlConstants.PROGRESS_DATA_PERCENT);
 
                     if (Project.HasHaulData && (Project.HaulData != null))
@@ -807,6 +809,54 @@ namespace AgGradeDesigner.Core.Export
                 Command.Parameters.AddWithValue("$Radius", Spot.RadiusM);
                 Command.Parameters.AddWithValue("$Fill", Spot.Yards * CutPerFill);
                 Command.Parameters.AddWithValue("$Depth", Spot.DepthM * AgControlConstants.MM_PER_METRE);
+                Command.ExecuteNonQuery();
+            }
+        }
+
+        /// <summary>
+        /// Writes the areas the machine has to stay out of, with their corners in order (EXPORT-SPEC §6.8).
+        /// They are written without a haul plan too, because they matter whenever the machine is in the field.
+        /// </summary>
+        /// <param name="Connection">Open SQLite connection.</param>
+        /// <param name="Transaction">Active write transaction.</param>
+        /// <param name="Features">Features of the project.</param>
+        static private void WriteObstructions
+            (
+            SqliteConnection Connection,
+            SqliteTransaction Transaction,
+            FieldFeatureSet Features
+            )
+        {
+            for (int Index = 0; Index < Features.Obstructions.Count; Index++)
+            {
+                ObstructionFeature Obstruction = Features.Obstructions[Index];
+                Insert(
+                    "INSERT INTO Obstructions (ObstructionID, Name) VALUES ($A, $B);",
+                    Index + 1,
+                    Obstruction.Name);
+                for (int Corner = 0; Corner < Obstruction.Vertices.Count; Corner++)
+                {
+                    FeatureVertex Vertex = Obstruction.Vertices[Corner];
+                    UTM.UTMCoordinate Place = UTM.FromLatLon(Vertex.Latitude, Vertex.Longitude);
+                    Insert(
+                        "INSERT INTO ObstructionVertices (ObstructionID, PointNumber, Latitude, Longitude, EastingM, NorthingM) " +
+                        "VALUES ($A, $B, $C, $D, $E, $F);",
+                        Index + 1,
+                        Corner + 1,
+                        Vertex.Latitude,
+                        Vertex.Longitude,
+                        Place.Easting,
+                        Place.Northing);
+                }
+            }
+
+            void Insert(string Sql, params object[] Values)
+            {
+                using SqliteCommand Command = Connection.CreateCommand();
+                Command.Transaction = Transaction;
+                Command.CommandText = Sql;
+                for (int Index = 0; Index < Values.Length; Index++)
+                    Command.Parameters.AddWithValue("$" + (char)('A' + Index), Values[Index]);
                 Command.ExecuteNonQuery();
             }
         }

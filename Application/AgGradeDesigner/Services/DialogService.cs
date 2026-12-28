@@ -125,27 +125,6 @@ namespace AgGradeDesigner.Services
         }
 
         /// <summary>
-        /// Shows the design parameters dialog and returns accepted values.
-        /// </summary>
-        /// <param name="Existing">Current design parameters to pre-fill, if any.</param>
-        /// <returns>Accepted view model, or null when cancelled.</returns>
-        static public async Task<DesignDialogViewModel?> ShowDesignDialogAsync
-            (
-            AgGradeDesigner.Core.Models.DesignParameters? Existing
-            )
-        {
-            Window? Owner = GetOwner();
-            if (Owner == null)
-                return null;
-
-            DesignDialogViewModel Vm = new DesignDialogViewModel();
-            Vm.LoadFrom(Existing, UserSettingsService.Instance.ActiveDisplayUnitsSettings.System);
-            Views.DesignDialog Dialog = new Views.DesignDialog { DataContext = Vm };
-            await Dialog.ShowDialog(Owner);
-            return Vm.Confirmed ? Vm : null;
-        }
-
-        /// <summary>
         /// Shows the haul configuration dialog and returns accepted settings.
         /// </summary>
         /// <param name="Project">Active project supplying haul settings and field boundary.</param>

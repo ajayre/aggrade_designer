@@ -171,7 +171,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             Summary.MaxFillAt = CellAt(Surface, Frame, Found.HighRow, Found.HighCol);
             Summary.ExistingRangeM = Found.Existing;
             Summary.ProposedRangeM = Found.Proposed;
-            Summary.IsPlane = DesignPlaneFitter.FitsPlane(Project.DesignGrid!);
+            Summary.IsPlane = Project.DesignParameters?.HasRidge != true && DesignPlaneFitter.FitsPlane(Project.DesignGrid!);
             Summary.AddUp();
             return Summary;
         }

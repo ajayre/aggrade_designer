@@ -88,6 +88,9 @@ namespace AgGradeDesigner.Rendering
         /// <summary>Bump to invalidate stale static geometry when true-scale relief storage rules change.</summary>
         private const int TRUE_SCALE_RELIEF_STORAGE_VERSION = 1;
 
+        /// <summary>Smallest span the UTM grid is measured across, in degrees. It is about ten metres.</summary>
+        private const double MIN_MEASURED_SPAN_DEG = 1e-4;
+
         /// <summary>Background clear colour matching the satellite ground plane.</summary>
         private static readonly SKColor SatelliteGroundBackgroundColor = new SKColor(
             RenderingConstants.SATELLITE_GROUND_BACKGROUND_RED,
@@ -673,27 +676,28 @@ namespace AgGradeDesigner.Rendering
         }
 
         /// <summary>
-        /// Fast field-relative metres projection for static geometry over small working areas.
+        /// Fast field-relative metres on the UTM grid, the same grid the camera, the satellite tiles and the map features use.
+        /// Grid north is turned from true north by up to a few degrees, so leaving the turn out would twist the ground under them.
         /// </summary>
-        private readonly struct FieldLocalMetresProjection
+        internal readonly struct FieldLocalMetresProjection
         {
-            /// <summary>Field-centre latitude in decimal degrees.</summary>
-            public double CentreLat { get; init; }
+            private double CentreLat { get; init; }
 
-            /// <summary>Field-centre longitude in decimal degrees.</summary>
-            public double CentreLon { get; init; }
+            private double CentreLon { get; init; }
 
-            /// <summary>Metres per degree of latitude at the field centre.</summary>
-            public double MetresPerDegreeLat { get; init; }
+            private double EastPerDegreeLat { get; init; }
 
-            /// <summary>Metres per degree of longitude at the field centre.</summary>
-            public double MetresPerDegreeLon { get; init; }
+            private double EastPerDegreeLon { get; init; }
+
+            private double NorthPerDegreeLat { get; init; }
+
+            private double NorthPerDegreeLon { get; init; }
 
             /// <summary>
-            /// Builds a local metres projection anchored at the sampled field centre.
+            /// Measures the UTM grid across the sampled field.
             /// </summary>
             /// <param name="Surface">Sampled field defining geographic extents.</param>
-            /// <returns>Projection constants for field-relative east/north conversion.</returns>
+            /// <returns>Projection anchored at the field centre.</returns>
             public static FieldLocalMetresProjection FromSurface
                 (
                 FieldSurfaceSampler Surface
@@ -701,15 +705,20 @@ namespace AgGradeDesigner.Rendering
             {
                 double CentreLat = (Surface.MinLat + Surface.MaxLat) * FIELD_CENTRE_FRACTION;
                 double CentreLon = (Surface.MinLon + Surface.MaxLon) * FIELD_CENTRE_FRACTION;
-                double MetresPerDegreeLat = FieldConstants.METRES_PER_DEGREE_LAT;
-                double MetresPerDegreeLon = MetresPerDegreeLat * Math.Cos(
-                    CentreLat * Math.PI / FieldConstants.DEGREES_PER_RADIAN);
+                double SpanLat = Math.Max(Surface.MaxLat - Surface.MinLat, MIN_MEASURED_SPAN_DEG);
+                double SpanLon = Math.Max(Surface.MaxLon - Surface.MinLon, MIN_MEASURED_SPAN_DEG);
+                UTM.UTMCoordinate North = UTM.FromLatLon(CentreLat + (SpanLat * FIELD_CENTRE_FRACTION), CentreLon);
+                UTM.UTMCoordinate South = UTM.FromLatLon(CentreLat - (SpanLat * FIELD_CENTRE_FRACTION), CentreLon);
+                UTM.UTMCoordinate East = UTM.FromLatLon(CentreLat, CentreLon + (SpanLon * FIELD_CENTRE_FRACTION));
+                UTM.UTMCoordinate West = UTM.FromLatLon(CentreLat, CentreLon - (SpanLon * FIELD_CENTRE_FRACTION));
                 return new FieldLocalMetresProjection
                 {
                     CentreLat = CentreLat,
                     CentreLon = CentreLon,
-                    MetresPerDegreeLat = MetresPerDegreeLat,
-                    MetresPerDegreeLon = MetresPerDegreeLon
+                    EastPerDegreeLat = (North.Easting - South.Easting) / SpanLat,
+                    EastPerDegreeLon = (East.Easting - West.Easting) / SpanLon,
+                    NorthPerDegreeLat = (North.Northing - South.Northing) / SpanLat,
+                    NorthPerDegreeLon = (East.Northing - West.Northing) / SpanLon
                 };
             }
 
@@ -718,17 +727,19 @@ namespace AgGradeDesigner.Rendering
             /// </summary>
             /// <param name="Lat">Point latitude in decimal degrees.</param>
             /// <param name="Lon">Point longitude in decimal degrees.</param>
-            /// <returns>East and north offsets in metres from the field centre.</returns>
+            /// <returns>East and north offsets on the UTM grid in metres from the field centre.</returns>
             public (double EastM, double NorthM) LatLonToFieldMetres
                 (
                 double Lat,
                 double Lon
                 )
             {
-                // intent: linear local metres are sub-metre accurate over AgGrade field extents
-                double EastM = (Lon - CentreLon) * MetresPerDegreeLon;
-                double NorthM = (Lat - CentreLat) * MetresPerDegreeLat;
-                return (EastM, NorthM);
+                // intent: over one field the UTM grid is straight to within a few centimetres, so one turn and scale stand for it
+                double North = Lat - CentreLat;
+                double East = Lon - CentreLon;
+                return (
+                    (East * EastPerDegreeLon) + (North * EastPerDegreeLat),
+                    (East * NorthPerDegreeLon) + (North * NorthPerDegreeLat));
             }
         }
 

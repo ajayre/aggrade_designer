@@ -1,5 +1,6 @@
 using System.Globalization;
 
+using AgGradeDesigner.Core.Design;
 using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Haul;
@@ -56,9 +57,6 @@ namespace AgGradeDesigner.Core.Export.CutSheet
 
         /// <summary>Most contours on a map.</summary>
         private const int MOST_CONTOURS = 25;
-
-        /// <summary>Turn from the main slope to the cross slope in degrees.</summary>
-        private const double CROSS_TURN_DEG = 90.0;
 
         private readonly ProjectDocument _Project;
         private readonly CutSheetUnits _Units;
@@ -269,6 +267,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             CutSheetMap Map = CreateMap(FirstMapRect);
             Map.DrawBackground(Canvas, _Aerial);
             Map.DrawBands(Canvas, _Summary.DepthBands, (ExistingM, ProposedM) => ProposedM - ExistingM);
+            Map.DrawObstructions(Canvas, _Project);
             Map.DrawRoads(Canvas, _Project);
             Map.DrawBoundary(Canvas, _Aerial != null);
             Map.DrawFeatures(Canvas, _Project, false);
@@ -429,17 +428,63 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             )
         {
             DesignParameters Design = _Project.DesignParameters ?? new DesignParameters();
+            if (Design.HasRidge && !Design.UseExistingTopology)
+                return DrawRidgeGrade(Canvas, Design, Left, Top, Width);
+
             List<(string Name, string Value)> Lines = new List<(string Name, string Value)>
             {
                 (_Summary.IsPlane ? "Main slope" : "Average slope", SlopeText(Design.MainSlopePercent, Design.MainSlopeDirectionDeg))
             };
             if (_Summary.IsPlane)
-                Lines.Add(("Cross slope", SlopeText(Design.CrossSlopePercent, Design.MainSlopeDirectionDeg + CROSS_TURN_DEG)));
+                Lines.Add(("Cross slope", SlopeText(Design.CrossSlopePercent, Design.MainSlopeDirectionDeg + DesignParameters.CROSS_TURN_DEG)));
             Lines.Add(("Design cut to fill", CutSheetUnits.Format(Design.CutFillRatio, "F2") + " : 1"));
             if (Design.ImportToFieldCy > 0.0)
                 Lines.Add(("Import to field", _Units.FormatVolume(Design.ImportToFieldCy / FieldConstants.CUBIC_YARDS_PER_CUBIC_METER) + " " + _Units.Volume));
             if (Design.ExportFromFieldCy > 0.0)
                 Lines.Add(("Export from field", _Units.FormatVolume(Design.ExportFromFieldCy / FieldConstants.CUBIC_YARDS_PER_CUBIC_METER) + " " + _Units.Volume));
+            return DrawFacts(Canvas, "Design", Lines, Left, Top, Width);
+        }
+
+        /// <summary>
+        /// Draws the ridge and the settings of the area on each side of it.
+        /// </summary>
+        /// <param name="Canvas">Page.</param>
+        /// <param name="Design">Design settings with a ridge.</param>
+        /// <param name="Left">Left edge.</param>
+        /// <param name="Top">Top edge.</param>
+        /// <param name="Width">Width.</param>
+        /// <returns>Bottom edge.</returns>
+        private float DrawRidgeGrade
+            (
+            SKCanvas Canvas,
+            DesignParameters Design,
+            float Left,
+            float Top,
+            float Width
+            )
+        {
+            List<(string Name, string Value)> Lines = new List<(string Name, string Value)>
+            {
+                ("Ridge angle", CutSheetUnits.Format(new RidgeGeometry(Design.Ridge!.Ends).AngleDeg, "0.0") + "°"),
+                ("Ridge width", _Units.FormatHeight(Design.Ridge.WidthM) + " " + _Units.Length)
+            };
+            if (Design.Ridge.IsPipeline)
+            {
+                Lines.Add(("Pipeline", "No cuts under ridge"));
+                Lines.Add(("Bank slope", CutSheetUnits.Format(Design.Ridge.BankRun, "0.#") + " : 1"));
+            }
+
+            foreach ((string Name, DesignArea Area) in new[] { ("Area A", Design.ToAreaA()), ("Area B", Design.AreaB!) })
+            {
+                Lines.Add((Name + " main slope", SlopeText(Area.MainSlopePercent, Area.MainSlopeDirectionDeg)));
+                Lines.Add((Name + " cross slope", SlopeText(Area.CrossSlopePercent, Area.MainSlopeDirectionDeg + DesignParameters.CROSS_TURN_DEG)));
+                Lines.Add((Name + " cut to fill", CutSheetUnits.Format(Area.CutFillRatio, "F2") + " : 1"));
+                if (Area.ImportToFieldCy > 0.0)
+                    Lines.Add((Name + " import", _Units.FormatVolume(Area.ImportToFieldCy / FieldConstants.CUBIC_YARDS_PER_CUBIC_METER) + " " + _Units.Volume));
+                if (Area.ExportFromFieldCy > 0.0)
+                    Lines.Add((Name + " export", _Units.FormatVolume(Area.ExportFromFieldCy / FieldConstants.CUBIC_YARDS_PER_CUBIC_METER) + " " + _Units.Volume));
+            }
+
             return DrawFacts(Canvas, "Design", Lines, Left, Top, Width);
         }
 
@@ -619,6 +664,8 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             )
         {
             List<(string Note, bool IsImportant)> Notes = new List<(string Note, bool IsImportant)>();
+            if (_Project.Features.Obstructions.Count > 0)
+                Notes.Add(("Stay out of the hatched areas. The ground there is left as it is and is not in the volumes.", true));
             if (LeavesOutFeatures)
                 Notes.Add((FEATURES_LEFT_OUT, true));
             else if (_Summary.Surface.IncludesFeatures)
@@ -653,6 +700,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             DrawPageTitle(Canvas, "Site plan");
             CutSheetMap Map = CreateMap(SiteMapRect);
             Map.DrawBackground(Canvas, _Aerial);
+            Map.DrawObstructions(Canvas, _Project);
             Map.DrawRoads(Canvas, _Project);
             Map.DrawBoundary(Canvas, _Aerial != null);
             Map.DrawFeatures(Canvas, _Project, true);
@@ -701,7 +749,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         }
 
         /// <summary>
-        /// Lists the benchmarks, roads and wells.
+        /// Lists the benchmarks, obstructions, roads and wells.
         /// </summary>
         /// <returns>Tables that have rows.</returns>
         private List<CutSheetTable> BuildTables
@@ -758,7 +806,30 @@ namespace AgGradeDesigner.Core.Export.CutSheet
                     })
                     .ToList()
             };
-            return new[] { Benchmarks, Roads, Wells }.Where(Table => Table.Rows.Count > 0).ToList();
+            CutSheetTable Obstructions = new CutSheetTable
+            {
+                Title = $"Obstructions ({Length}), keep out",
+                Columns = new[] { ("Name", 1.6f), ("East", 1.0f), ("North", 1.0f), ("Size E-W", 1.0f), ("Size N-S", 1.0f) },
+                Rows = _Project.Features.Obstructions
+                    .Select(Obstruction =>
+                    {
+                        List<(double East, double North)> Corners = Obstruction.Vertices
+                            .Select(Vertex => _Summary.Frame.ToLocal(Vertex.Latitude, Vertex.Longitude))
+                            .ToList();
+                        (double West, double East) = (Corners.Min(Corner => Corner.East), Corners.Max(Corner => Corner.East));
+                        (double South, double North) = (Corners.Min(Corner => Corner.North), Corners.Max(Corner => Corner.North));
+                        return new[]
+                        {
+                            Obstruction.Name,
+                            _Units.FormatDistance((West + East) * 0.5, 1),
+                            _Units.FormatDistance((South + North) * 0.5, 1),
+                            _Units.FormatDistance(East - West, 1),
+                            _Units.FormatDistance(North - South, 1)
+                        };
+                    })
+                    .ToList()
+            };
+            return new[] { Benchmarks, Obstructions, Roads, Wells }.Where(Table => Table.Rows.Count > 0).ToList();
         }
 
         /// <summary>
@@ -795,6 +866,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             Map.DrawBands(Canvas, _Summary.ElevationBands, (ExistingM, ProposedM) => IsProposed ? ProposedM : ExistingM);
             Map.DrawGrid(Canvas, Map.StakeStepM());
             Map.DrawContours(Canvas, IsProposed ? _Summary.Surface.Proposed : _Summary.Surface.Existing, _Summary.Surface.ContourCells(_Project.Features, IsProposed), ContourM, Map.CoveredPlaces(_Project, HasArrow));
+            Map.DrawObstructions(Canvas, _Project);
             Map.DrawRoads(Canvas, _Project);
             Map.DrawBoundary(Canvas, false);
             Map.DrawFeatures(Canvas, _Project, false);
@@ -840,8 +912,10 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             Map.DrawBackground(Canvas, null);
             Map.DrawBands(Canvas, _Summary.DepthBands, (ExistingM, ProposedM) => ProposedM - ExistingM, STAKE_LIGHTEN);
             Map.DrawGrid(Canvas, StepM);
+            Map.DrawObstructions(Canvas, _Project);
             Map.DrawBoundary(Canvas, false);
             Map.DrawStakes(Canvas, StepM);
+            Map.NameObstructions(Canvas, _Project);
             Map.DrawFrame(Canvas, false);
             float Left = WideMapRect.Right + GUTTER;
             float Top = DrawLegend(
@@ -866,7 +940,8 @@ namespace AgGradeDesigner.Core.Export.CutSheet
                 SIDE_WIDTH);
             DrawParagraph(
                 Canvas,
-                $"C is cut and F is fill, in {(_Units.Length == "ft" ? "feet" : "metres")}, at the dot below each number. Distances along the edges are from {(_Summary.Benchmarks.Count > 0 ? _Summary.Benchmarks[0].Name : "the south-west corner")}.",
+                $"C is cut and F is fill, in {(_Units.Length == "ft" ? "feet" : "metres")}, at the dot below each number. Distances along the edges are from {(_Summary.Benchmarks.Count > 0 ? _Summary.Benchmarks[0].Name : "the south-west corner")}." +
+                    (_Project.Features.Obstructions.Count > 0 ? " Stay out of the hatched areas." : ""),
                 Left,
                 Top + 14.0f,
                 SIDE_WIDTH);

@@ -11,7 +11,7 @@ using AgGradeDesigner.Rendering;
 namespace AgGradeDesigner.Controls
 {
     /// <summary>
-    /// Well and road placement on the field viewer. Clicks add points and polyline vertices
+    /// Well, road, reference-point, and obstruction placement on the field viewer. Clicks add points and polyline vertices
     /// the same way as the sidebar tools, but this code does not call those tools.
     /// </summary>
     public partial class FieldViewerControl
@@ -235,6 +235,7 @@ namespace AgGradeDesigner.Controls
             FeatureEditSession Session = FeatureEditSession!;
             if ((Session.Mode == FeatureEditMode.EditWell) ||
                 (Session.Mode == FeatureEditMode.EditRoad) ||
+                (Session.Mode == FeatureEditMode.EditObstruction) ||
                 (Session.Mode == FeatureEditMode.EditReferencePoint))
             {
                 if (!TryHitEditableVertex(Position, out int Index))
@@ -263,7 +264,7 @@ namespace AgGradeDesigner.Controls
                     return true;
                 }
             }
-            else if (Session.Mode == FeatureEditMode.AddRoad)
+            else if ((Session.Mode == FeatureEditMode.AddRoad) || (Session.Mode == FeatureEditMode.AddObstruction))
             {
                 if (TryHitEditableVertex(Position, out int VertexIndex))
                 {
@@ -274,6 +275,7 @@ namespace AgGradeDesigner.Controls
 
             if ((Session.Mode == FeatureEditMode.AddWells) ||
                 Session.IsAddingRoad ||
+                (Session.Mode == FeatureEditMode.AddObstruction) ||
                 (Session.Mode == FeatureEditMode.AddReferencePoints))
             {
                 _FeatureAddArmed = true;
@@ -378,10 +380,12 @@ namespace AgGradeDesigner.Controls
                 return;
 
             // A road vertex may sit outside the field. The drawn road is clipped to the boundary.
+            // An obstruction may hang over the edge, like trees that stand along it.
             bool AllowOutside = !_FeatureDragIsDraftWell &&
                 !_FeatureDragIsDraftReference &&
                 ((FeatureEditSession.Mode == FeatureEditMode.AddRoad) ||
-                    (FeatureEditSession.Mode == FeatureEditMode.EditRoad));
+                    (FeatureEditSession.Mode == FeatureEditMode.EditRoad) ||
+                    FeatureEditSession.IsDrawingObstruction);
             if (!TryPickWellOrRoadLatLon(Position, PreviewPick: false, AllowOutside, out double Latitude, out double Longitude))
                 return;
 
@@ -410,7 +414,7 @@ namespace AgGradeDesigner.Controls
             if (FeatureEditSession == null)
                 return;
 
-            bool AllowOutside = FeatureEditSession.IsAddingRoad;
+            bool AllowOutside = FeatureEditSession.IsAddingRoad || FeatureEditSession.IsDrawingObstruction;
             if (!TryPickWellOrRoadLatLon(Position, PreviewPick: false, AllowOutside, out double Latitude, out double Longitude, out Point Screen))
                 return;
 
@@ -426,6 +430,8 @@ namespace AgGradeDesigner.Controls
                 FeatureEditSession.AppendRoadVertex(Latitude, Longitude);
             else if (FeatureEditSession.Mode == FeatureEditMode.AddEdgeRoad)
                 FeatureEditSession.AddEdgeRoadClick(Latitude, Longitude);
+            else if (FeatureEditSession.Mode == FeatureEditMode.AddObstruction)
+                FeatureEditSession.AppendObstructionVertex(Latitude, Longitude);
 
             InvalidateVisual();
         }
@@ -449,7 +455,7 @@ namespace AgGradeDesigner.Controls
 
             FeatureEditSession? Session = FeatureEditSession;
             bool WantPreview = (Session != null) &&
-                Session.IsAddingRoad &&
+                (Session.IsAddingRoad || (Session.Mode == FeatureEditMode.AddObstruction)) &&
                 !_IsFeatureVertexDragging &&
                 CanUseFieldFeaturePointer();
             if (!WantPreview)
@@ -515,7 +521,7 @@ namespace AgGradeDesigner.Controls
                 return true;
 
             // The aimed segment runs from the last placed vertex to the pointer.
-            bool AddingNextPoint = (Session.Mode == FeatureEditMode.AddRoad) &&
+            bool AddingNextPoint = ((Session.Mode == FeatureEditMode.AddRoad) || (Session.Mode == FeatureEditMode.AddObstruction)) &&
                 !_IsFeatureVertexDragging &&
                 (Session.EditableVertices.Count >= 1);
             if (!AddingNextPoint)
@@ -836,7 +842,7 @@ namespace AgGradeDesigner.Controls
         }
 
         /// <summary>
-        /// True when the open edit is placing or moving a well or a road, not a reference point.
+        /// True when the open edit is placing or moving a well, a road, or an obstruction, not a reference point.
         /// </summary>
         /// <returns>True when the pointer should snap to reference points.</returns>
         private bool SnapsWellOrRoadPointer
@@ -851,7 +857,8 @@ namespace AgGradeDesigner.Controls
                 (Mode == FeatureEditMode.AddRoad) ||
                 (Mode == FeatureEditMode.AddEdgeRoad) ||
                 (Mode == FeatureEditMode.EditWell) ||
-                (Mode == FeatureEditMode.EditRoad);
+                (Mode == FeatureEditMode.EditRoad) ||
+                FeatureEditSession.IsDrawingObstruction;
         }
 
         /// <summary>
@@ -1044,6 +1051,7 @@ namespace AgGradeDesigner.Controls
 
             if ((Session.Mode != FeatureEditMode.AddWells) &&
                 !Session.IsAddingRoad &&
+                (Session.Mode != FeatureEditMode.AddObstruction) &&
                 (Session.Mode != FeatureEditMode.AddReferencePoints))
                 return false;
 
@@ -1086,6 +1094,7 @@ namespace AgGradeDesigner.Controls
             try
             {
                 DrawFieldFeatures(Context, Width, Height);
+                DrawRidge(Context, Width, Height);
                 DrawSlices(Context, Width, Height);
             }
             finally
@@ -1113,7 +1122,7 @@ namespace AgGradeDesigner.Controls
 
             DrawPivot(Context, Width, Height);
             FieldFeatureSet Features = Project.Features;
-            // The Features toggle hides saved roads and well pads only. A draft always shows, so it can be placed.
+            // The Features toggle hides saved roads, well pads and obstructions only. A draft always shows, so it can be placed.
             bool ShowSaved = Project.ViewerState.Display.Features;
             FeatureEditSession? Session = FeatureEditSession;
             if ((Session != null) &&
@@ -1139,6 +1148,7 @@ namespace AgGradeDesigner.Controls
             if ((Features.Wells.Count == 0) &&
                 (Features.Roads.Count == 0) &&
                 (Features.ReferencePoints.Count == 0) &&
+                (Features.Obstructions.Count == 0) &&
                 !HasDraft &&
                 !PreviewingRoadStart &&
                 !PreviewingWellPad &&
@@ -1147,6 +1157,8 @@ namespace AgGradeDesigner.Controls
 
             string? EditingId = Session?.EditingFeatureId;
             FeatureEditMode Mode = Session?.Mode ?? FeatureEditMode.None;
+            // Roads and wells go over the areas, so a road that runs into one can still be seen.
+            DrawObstructions(Context, Features, Session, ShowSaved);
             if ((Features.Roads.Count > 0) || ((Session != null) && Session.IsAddingRoad))
                 EnsureRoadCheck();
 
@@ -1779,7 +1791,9 @@ namespace AgGradeDesigner.Controls
             out Point Screen
             )
         {
-            if (!ProjectToolPointToScreen(Latitude, Longitude, out float ScreenX, out float ScreenY))
+            // The cut/fill map is flat, and its numbers are depths, not heights.
+            bool IsFlatMap = ResolveContentView() == FieldContentView.CutFill;
+            if (!ProjectToolPointToScreen(Latitude, Longitude, out float ScreenX, out float ScreenY, IsFlatMap))
             {
                 Screen = default;
                 return false;

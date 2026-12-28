@@ -12,6 +12,7 @@ namespace AgGradeDesigner.Core.Slices
         private const double EDGE_MARGIN_M = 1.0;
         private const double EDGE_MARGIN_SHARE = 0.1;
         private const double STRAIGHT_NORTH = 1e-9;
+        private const int SIDE_SEARCH_STEPS = 40;
 
         private readonly double _OriginLatitude;
         private readonly double _OriginLongitude;
@@ -159,6 +160,31 @@ namespace AgGradeDesigner.Core.Slices
         }
 
         /// <summary>
+        /// Lays a line beside another one. Unlike a moved line, it can go past the edge of the field.
+        /// </summary>
+        /// <param name="Ends">Line to lay it beside.</param>
+        /// <param name="DistanceM">Metres between them, positive to the left, looking from the start of the line to its end.</param>
+        /// <returns>Ends of the line beside it.</returns>
+        public SliceEnds Beside
+            (
+            SliceEnds Ends,
+            double DistanceM
+            )
+        {
+            (double X, double Y) A = ToMetres(Ends.StartLatitude, Ends.StartLongitude);
+            (double X, double Y) B = ToMetres(Ends.EndLatitude, Ends.EndLongitude);
+            double Length = Math.Sqrt(((B.X - A.X) * (B.X - A.X)) + ((B.Y - A.Y) * (B.Y - A.Y)));
+            if (Length < MIN_DRAWN_M)
+                return Ends;
+
+            double ShiftX = -(B.Y - A.Y) / Length * DistanceM;
+            double ShiftY = (B.X - A.X) / Length * DistanceM;
+            (double Latitude, double Longitude) Start = ToLatLon(A.X + ShiftX, A.Y + ShiftY);
+            (double Latitude, double Longitude) End = ToLatLon(B.X + ShiftX, B.Y + ShiftY);
+            return new SliceEnds(Start.Latitude, Start.Longitude, End.Latitude, End.Longitude);
+        }
+
+        /// <summary>
         /// Measures how far a drag goes sideways to a line.
         /// </summary>
         /// <param name="Ends">Line being dragged.</param>
@@ -181,6 +207,70 @@ namespace AgGradeDesigner.Core.Slices
             return TryDirection(A, B, out (double X, double Y) Direction)
                 ? OffsetOf((ToX - FromX, ToY - FromY), Direction)
                 : 0.0;
+        }
+
+        /// <summary>
+        /// Finds a place in the field near the middle of the part on one side of a line.
+        /// </summary>
+        /// <param name="Ends">Line across the field.</param>
+        /// <param name="Left">True for the left side, looking from the start of the line to its end.</param>
+        /// <returns>Latitude and longitude, or null when there is no field on that side.</returns>
+        public (double Latitude, double Longitude)? MiddleOfSide
+            (
+            SliceEnds Ends,
+            bool Left
+            )
+        {
+            (double X, double Y) A = ToMetres(Ends.StartLatitude, Ends.StartLongitude);
+            (double X, double Y) B = ToMetres(Ends.EndLatitude, Ends.EndLongitude);
+            double West = _Ring.Min(Point => Point.X);
+            double South = _Ring.Min(Point => Point.Y);
+            double StepX = (_Ring.Max(Point => Point.X) - West) / SIDE_SEARCH_STEPS;
+            double StepY = (_Ring.Max(Point => Point.Y) - South) / SIDE_SEARCH_STEPS;
+            List<(double X, double Y)> Inside = new List<(double X, double Y)>();
+            for (int Row = 0; Row < SIDE_SEARCH_STEPS; Row++)
+            {
+                for (int Col = 0; Col < SIDE_SEARCH_STEPS; Col++)
+                {
+                    (double X, double Y) Place = (West + ((Col + 0.5) * StepX), South + ((Row + 0.5) * StepY));
+                    double Side = ((B.X - A.X) * (Place.Y - A.Y)) - ((B.Y - A.Y) * (Place.X - A.X));
+                    if (Side > 0.0 == Left && IsInside(Place))
+                        Inside.Add(Place);
+                }
+            }
+
+            if (Inside.Count == 0)
+                return null;
+
+            // The middle of a bent field can be outside it, so the nearest place inside is used.
+            double MiddleX = Inside.Average(Place => Place.X);
+            double MiddleY = Inside.Average(Place => Place.Y);
+            (double X, double Y) Best = Inside.MinBy(Place =>
+                ((Place.X - MiddleX) * (Place.X - MiddleX)) + ((Place.Y - MiddleY) * (Place.Y - MiddleY)));
+            return ToLatLon(Best.X, Best.Y);
+        }
+
+        /// <summary>
+        /// Tells whether a place is in the field.
+        /// </summary>
+        /// <param name="Place">Place in metres.</param>
+        /// <returns>True inside the boundary.</returns>
+        public bool IsInside
+            (
+            (double X, double Y) Place
+            )
+        {
+            bool Inside = false;
+            for (int Index = 0, Last = _Ring.Count - 1; Index < _Ring.Count; Last = Index++)
+            {
+                (double X, double Y) From = _Ring[Last];
+                (double X, double Y) To = _Ring[Index];
+                if ((From.Y > Place.Y) != (To.Y > Place.Y) &&
+                    Place.X < From.X + ((To.X - From.X) * (Place.Y - From.Y) / (To.Y - From.Y)))
+                    Inside = !Inside;
+            }
+
+            return Inside;
         }
 
         /// <summary>

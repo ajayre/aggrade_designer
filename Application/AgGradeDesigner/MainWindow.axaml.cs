@@ -37,6 +37,9 @@ namespace AgGradeDesigner
         /// <summary>When true, the next close proceeds without re-prompting for unsaved changes.</summary>
         private bool _AllowCloseWithoutPrompt;
 
+        /// <summary>Control that had the keyboard when the current save started.</summary>
+        private IInputElement? _FocusBeforeSave;
+
         /// <summary>
         /// Initializes the window, view model, and field viewer event wiring.
         /// </summary>
@@ -56,6 +59,7 @@ namespace AgGradeDesigner
             {
                 _FullViewer.FeatureEditSession = Vm.FeatureEdits;
                 _FullViewer.SliceSession = Vm.SliceEdits;
+                _FullViewer.RidgeSession = Vm.RidgeEdits;
                 _FullViewer.RequestCommitFieldFeatures = () => Vm.Features.SaveCommand.Execute(null);
                 WireViewerEvents(Vm, _FullViewer);
                 WireMapToolEvents(Vm, _FullViewer);
@@ -131,6 +135,12 @@ namespace AgGradeDesigner
             {
                 FieldViewerControl Viewer = ResolveActiveViewer();
                 string? Name = Args.PropertyName;
+
+                if (Name == nameof(MainWindowViewModel.IsSaving))
+                {
+                    MoveFocusForSave(Vm.IsSaving);
+                    return;
+                }
 
                 if (Name == nameof(MainWindowViewModel.HaulFramePngBytes) ||
                     Name == nameof(MainWindowViewModel.HaulRouteOverlayPngBytes) ||
@@ -260,6 +270,13 @@ namespace AgGradeDesigner
             if (_AllowCloseWithoutPrompt)
                 return;
 
+            if (DataContext is MainWindowViewModel { IsSaving: true })
+            {
+                // Closing now would leave a half-written project file.
+                Args.Cancel = true;
+                return;
+            }
+
             if (DataContext is not MainWindowViewModel Vm || !Vm.Project.IsModified)
                 return;
 
@@ -286,6 +303,26 @@ namespace AgGradeDesigner
         }
 
         /// <summary>
+        /// Takes the keyboard away from the panels while a project is saved, and gives it back afterwards.
+        /// </summary>
+        /// <param name="Saving">True when a save starts.</param>
+        private void MoveFocusForSave
+            (
+            bool Saving
+            )
+        {
+            if (Saving)
+            {
+                _FocusBeforeSave = FocusManager?.GetFocusedElement();
+                this.FindControl<Border>("SaveOverlay")?.Focus();
+                return;
+            }
+
+            _FocusBeforeSave?.Focus();
+            _FocusBeforeSave = null;
+        }
+
+        /// <summary>
         /// Handles keyboard route scrub shortcuts while the haul view is active (§7.4.32).
         /// </summary>
         /// <param name="Sender">Event source.</param>
@@ -299,6 +336,12 @@ namespace AgGradeDesigner
             if (DataContext is not MainWindowViewModel Vm)
                 return;
 
+            if (Vm.IsSaving)
+            {
+                Args.Handled = true;
+                return;
+            }
+
             if ((Args.Key == Key.Escape) && Vm.FeatureEdits.IsActive)
             {
                 // Escape discards the unsaved well or road edit without using the sidebar tools.
@@ -310,6 +353,13 @@ namespace AgGradeDesigner
             if ((Args.Key == Key.Escape) && Vm.SliceEdits.IsDrawing)
             {
                 Vm.SliceEdits.CancelDrawing();
+                Args.Handled = true;
+                return;
+            }
+
+            if ((Args.Key == Key.Escape) && Vm.RidgeEdits.IsOpen)
+            {
+                Vm.Design.StopRidgeTool();
                 Args.Handled = true;
                 return;
             }

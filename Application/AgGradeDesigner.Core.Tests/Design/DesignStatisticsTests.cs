@@ -63,7 +63,7 @@ namespace AgGradeDesigner.Core.Tests.Design
             Assert.Equal("0.20 m", Metric["Deepest cut"]);
             Assert.Equal("0.10 m", Metric["Highest fill"]);
             Assert.Equal("0.10% to 180° S", Metric["Main slope"]);
-            Assert.Equal("0.05% to 90° E", Metric["Cross slope"]);
+            Assert.Equal("0.05% to 270° W", Metric["Cross slope"]);
             Assert.False(Metric.ContainsKey("Import to field"));
 
             Dictionary<string, string> Imperial = DesignStatistics.Build(Project)!.ToRows(DisplayUnitSystem.Imperial).ToDictionary(Row => Row.Name, Row => Row.Value);

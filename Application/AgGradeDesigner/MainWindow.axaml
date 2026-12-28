@@ -77,9 +77,16 @@
                         </ToggleButton>
                     </StackPanel>
                 </StackPanel>
-                <TextBlock Grid.Column="1" Text="{Binding ApplicationBranding}" VerticalAlignment="Center"
-                           FontSize="14" FontWeight="SemiBold"
-                           Foreground="{StaticResource AgAccentGoldBrush}" Margin="16,0,22,0"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" Margin="16,0,8,0">
+                    <TextBlock Text="{Binding ApplicationBranding}" VerticalAlignment="Center"
+                               FontSize="14" FontWeight="SemiBold"
+                               Foreground="{StaticResource AgAccentGoldBrush}"/>
+                    <Image Classes="toolbar-brand-logo"
+                           Source="avares://AgGradeDesigner/Assets/AgGrade-Logo.png"
+                           VerticalAlignment="Center"
+                           RenderOptions.BitmapInterpolationMode="HighQuality"
+                           IsHitTestVisible="False"/>
+                </StackPanel>
             </Grid>
         </Border>
 
@@ -104,8 +111,9 @@
                                 </Grid>
                             </Button>
                             <Button Classes="sidebar-button sidebar-dialog-button"
+                                    Classes.active="{Binding IsDesignPanelVisible}"
                                     IsEnabled="{Binding CanOpenDesignPanel}"
-                                    Command="{Binding OpenDesignDialogCommand}">
+                                    Command="{Binding ToggleDesignPanelCommand}">
                                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                     <Image Grid.Column="0" Classes="sidebar-button-icon"
                                            Source="avares://AgGradeDesigner/Assets/Icons/design_32px.png"/>
@@ -199,6 +207,20 @@
                     <StackPanel Grid.Row="1" Margin="0,8,0,0" HorizontalAlignment="Left">
                         <TextBlock Classes="section-header" Text="ELEVATION LEGEND" TextWrapping="NoWrap"
                                    IsVisible="{Binding ShowLegend}"/>
+                        <!-- Minor is the gap between contour lines; major is the gap between colour changes. -->
+                        <Grid ColumnDefinitions="Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="2"
+                              Margin="0,2,0,6" IsVisible="{Binding ShowContourSpacing}">
+                            <TextBlock Text="Minor contour" FontSize="11" TextWrapping="NoWrap"
+                                       ToolTip.Tip="Height between contour lines"
+                                       Foreground="{StaticResource AgTextSecondaryBrush}"/>
+                            <TextBlock Grid.Column="1" Text="{Binding MinorContourText}" FontSize="11" TextWrapping="NoWrap"
+                                       Foreground="{StaticResource AgTextSecondaryBrush}"/>
+                            <TextBlock Grid.Row="1" Text="Major contour" FontSize="11" TextWrapping="NoWrap"
+                                       ToolTip.Tip="Height between color changes"
+                                       Foreground="{StaticResource AgTextSecondaryBrush}"/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding MajorContourText}" FontSize="11" TextWrapping="NoWrap"
+                                       Foreground="{StaticResource AgTextSecondaryBrush}"/>
+                        </Grid>
                         <ItemsControl ItemsSource="{Binding LegendBands}" IsVisible="{Binding ShowLegend}"
                                         HorizontalAlignment="Left">
                             <ItemsControl.ItemTemplate>
@@ -331,6 +353,11 @@
                                                            HorizontalAlignment="Stretch"
                                                            DataContext="{Binding Features}"/>
                         </Border>
+                        <Border IsVisible="{Binding IsDesignPanelVisible}">
+                            <controls:DesignPalettePanel VerticalAlignment="Stretch"
+                                                         HorizontalAlignment="Stretch"
+                                                         DataContext="{Binding Design}"/>
+                        </Border>
                         <Border IsVisible="{Binding IsSlicePanelVisible}">
                             <controls:SlicePalettePanel VerticalAlignment="Stretch"
                                                         HorizontalAlignment="Stretch"
@@ -342,8 +369,8 @@
 
             <!-- Right sidebar (§7.5) -->
             <Border Grid.Column="2" Classes="right-sidebar-panel">
-                <Grid RowDefinitions="*,Auto">
-                    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+                <Grid>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Spacing="6">
                         <TextBlock Classes="section-header" Text="VIEW MODE"/>
                         <Button Content="Existing"
@@ -365,7 +392,7 @@
                                 Command="{Binding SelectHaulCommand}"/>
 
                         <TextBlock Classes="section-header" Text="DISPLAY OPTIONS"/>
-                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
                             <TextBlock Grid.Row="0" Grid.Column="0" Text="Survey Points" VerticalAlignment="Center"
                                        Foreground="{StaticResource AgTextPrimaryBrush}"/>
                             <ToggleSwitch Grid.Row="0" Grid.Column="1" IsChecked="{Binding SurveyPointsToggle}" IsEnabled="{Binding SurveyPointsToggleEnabled}"/>
@@ -401,6 +428,11 @@
                             <TextBlock Grid.Row="8" Grid.Column="0" Text="Features" VerticalAlignment="Center"
                                        Foreground="{StaticResource AgTextPrimaryBrush}"/>
                             <ToggleSwitch Grid.Row="8" Grid.Column="1" IsChecked="{Binding FeaturesToggle}" IsEnabled="{Binding HasSurvey}"/>
+
+                            <TextBlock Grid.Row="9" Grid.Column="0" Text="Design" VerticalAlignment="Center"
+                                       Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                            <ToggleSwitch Grid.Row="9" Grid.Column="1" IsChecked="{Binding DesignMarksToggle}" IsEnabled="{Binding HasSurvey}"
+                                          ToolTip.Tip="Shows the ridge line and its width, the slope arrows and the area names."/>
                         </Grid>
 
                         <TextBlock Classes="section-header" Text="VERTICAL EXAGGERATION"
@@ -420,14 +452,6 @@
                         </Grid>
                         </StackPanel>
                     </ScrollViewer>
-
-                    <Image Grid.Row="1"
-                           Classes="sidebar-brand-logo"
-                           Source="avares://AgGradeDesigner/Assets/AgGrade-Logo.png"
-                           HorizontalAlignment="Center"
-                           Margin="0,12,0,4"
-                           RenderOptions.BitmapInterpolationMode="HighQuality"
-                           IsHitTestVisible="False"/>
                 </Grid>
             </Border>
         </Grid>
@@ -443,6 +467,17 @@
                     <Run Text="Lon: "/><Run Text="{Binding StatusLongitude}"/>
                 </TextBlock>
                 <TextBlock Foreground="{StaticResource AgTextSecondaryBrush}" Text="{Binding GraphicsRuntimeStatus}"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Covers the whole window, so the project cannot be edited while it is being written. -->
+        <Border x:Name="SaveOverlay" Grid.Row="0" Grid.RowSpan="3" ZIndex="10" Focusable="True"
+                Background="#99111111" IsVisible="{Binding IsSaving}">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12">
+                <ProgressBar Minimum="0" Maximum="100" Value="{Binding SaveProgress}"
+                             Width="240" Height="6"/>
+                <TextBlock Text="{Binding SaveMessage}" HorizontalAlignment="Center"
+                           Foreground="{StaticResource AgTextPrimaryBrush}"/>
             </StackPanel>
         </Border>
     </Grid>

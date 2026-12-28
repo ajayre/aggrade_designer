@@ -325,5 +325,65 @@
                 </ScrollViewer>
             </DockPanel>
         </TabItem>
+        <TabItem Header="Obstructions">
+            <DockPanel Margin="0,8,0,0">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+                    <Button Classes="feature-add-button"
+                            Command="{Binding AddObstructionCommand}"
+                            IsEnabled="{Binding CanPlace}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Image Width="24" Height="24"
+                                   Source="avares://AgGradeDesigner/Assets/Icons/obstruction_32px.png"/>
+                            <TextBlock Classes="feature-label" Text="Add"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Content="Save"
+                            Classes="dialog-button primary"
+                            Command="{Binding SaveCommand}"
+                            IsVisible="{Binding ShowObstructionSave}"/>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,8" IsVisible="{Binding ShowObstructionSave}">
+                    <TextBlock Classes="feature-label" Text="Name"/>
+                    <TextBox Classes="feature-size feature-name" Text="{Binding ObstructionNameText}"/>
+                </StackPanel>
+                <TextBlock DockPanel.Dock="Top" Classes="feature-label" Text="{Binding ObstructionHint}" TextWrapping="Wrap"
+                           IsVisible="{Binding ShowObstructionSave}" Margin="0,0,0,8"/>
+                <TextBlock DockPanel.Dock="Top" Classes="feature-label" TextWrapping="Wrap"
+                           Foreground="{StaticResource FeatureEditingRowBorderBrush}"
+                           Text="The haul plan does not match these obstructions. Generate the haul again."
+                           IsVisible="{Binding IsHaulPlanBehindObstructions}" Margin="0,0,0,8"/>
+                <TextBlock DockPanel.Dock="Top" Classes="feature-label" Text="No obstructions"
+                           IsVisible="{Binding !HasObstructions}" Margin="0,0,0,8"/>
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding Obstructions}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ObstructionFeatureRowViewModel">
+                                <Border Classes="feature-row"
+                                        Classes.alt="{Binding IsAlternate}"
+                                        Classes.editing="{Binding IsLiveEdit}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <TextBlock Classes="feature-label" FontWeight="SemiBold" MinWidth="160" Text="{Binding NameText}"/>
+                                        <TextBlock Classes="feature-label" MinWidth="150" Text="{Binding SizeText}"/>
+                                        <Button Classes="feature-edit-button"
+                                                Command="{Binding EditCommand}"
+                                                IsVisible="{Binding ShowEditButton}"
+                                                Margin="8,0,0,0"
+                                                VerticalAlignment="Center">
+                                            <TextBlock Classes="feature-label" Text="Edit"/>
+                                        </Button>
+                                        <Button Classes="feature-edit-button"
+                                                Command="{Binding DeleteCommand}"
+                                                IsVisible="{Binding ShowEditButton}"
+                                                VerticalAlignment="Center">
+                                            <TextBlock Classes="feature-label" Text="Delete"/>
+                                        </Button>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
+        </TabItem>
     </TabControl>
 </UserControl>

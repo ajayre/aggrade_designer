@@ -167,6 +167,21 @@ namespace AgGradeDesigner.Core.Color
         }
 
         /// <summary>
+        /// Returns the height of one interior colour band. The highest and lowest bands are narrower.
+        /// </summary>
+        /// <param name="VMin">Minimum value of the display range.</param>
+        /// <param name="VMax">Maximum value of the display range.</param>
+        /// <returns>Band height in the units of the range, or 0 when the range is degenerate.</returns>
+        static public double GetBandSpacing
+            (
+            double VMin,
+            double VMax
+            )
+        {
+            return VMax > VMin ? BAND_CORE_RANGE_FRACTION * (VMax - VMin) / INTERIOR_BAND_STEP_COUNT : 0.0;
+        }
+
+        /// <summary>
         /// Returns the ten boundary elevations separating the nine display bands.
         /// </summary>
         /// <param name="VMin">Minimum value of the display range.</param>

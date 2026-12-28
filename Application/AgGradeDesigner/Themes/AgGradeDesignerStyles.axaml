@@ -193,8 +193,8 @@
         <Setter Property="Padding" Value="12,8"/>
     </Style>
 
-    <Style Selector="Image.sidebar-brand-logo">
-        <Setter Property="MaxWidth" Value="196"/>
+    <Style Selector="Image.toolbar-brand-logo">
+        <Setter Property="Height" Value="60"/>
         <Setter Property="Stretch" Value="Uniform"/>
     </Style>
 

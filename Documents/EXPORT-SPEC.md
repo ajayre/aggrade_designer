@@ -47,6 +47,7 @@
 | **0.7.0** | 2026-07-10 | **(Decided)** **`Data.TotalCutCY`/`TotalFillCY`** use **design** totals; **`PRAGMA user_version = 2`** (Control field DB is **1**) (**§5.1.3**, **§6.3.1**). |
 | **0.8.0** | 2026-07-10 | Proposed normative **Appendix A** DDL for topology tables, expanded **`HaulPaths`**, **`HaulRoutes`**, **`PivotMoves`**, **`PivotConfig`**, **`PivotPassBearings`**. |
 | **0.9.0** | 2026-07-10 | **Phase 2 (Designer):** export validation, file-name defaults, overwrite confirm, progress overlay, error/success reporting, automated tests (**§7.1.5**–**§7.1.6**). Control-side import remains out of scope. |
+| **0.10.0** | 2026-12-28 | **`PRAGMA user_version = 3`**. Added **`Obstructions`** and **`ObstructionVertices`** (**§5.7**, **§6.8**, **§A.6**). Export refuses a haul plan whose route enters an obstruction (**§7.1.7**). |
 
 **[0.1.2]** This document follows [semantic versioning](https://semver.org/): **MAJOR** = incompatible normative change, **MINOR** = backward-compatible addition, **PATCH** = clarification.
 
@@ -144,7 +145,7 @@
 
 **[5.1.2]** The file extension **shall** be **`.agcontrol`**.
 
-**[5.1.3]** Export **shall** set **`PRAGMA user_version = 2`**. Control’s current field-database schema uses **`user_version = 1`** (**`Database.FieldCreatorSchemaStatements`**); **`.agcontrol`** **shall** use the next integer so Control can distinguish Designer export databases from legacy Field Creator / AGD-import databases.
+**[5.1.3]** Export **shall** set **`PRAGMA user_version = 3`** (**2** before obstructions were added). Control’s current field-database schema uses **`user_version = 1`** (**`Database.FieldCreatorSchemaStatements`**); **`.agcontrol`** **shall** use the next integer so Control can distinguish Designer export databases from legacy Field Creator / AGD-import databases.
 
 **[5.1.4]** Export **should** write a **`Data`** provenance marker identifying Designer as the producer (exact key **TBD** in **Appendix A**).
 
@@ -213,6 +214,10 @@ HaulPaths (
 ### 5.6 Forward evolution
 
 **[5.6.1]** New columns or tables in later **`.agcontrol`** revisions **shall** bump **`PRAGMA user_version`** (and this specification). Control import **shall** target the versions it supports explicitly.
+
+### 5.7 Obstructions
+
+**[5.7.1]** Areas the machine has to stay out of **shall** live in **`Obstructions`** (one row each) and **`ObstructionVertices`** (corners in order). Column lists **shall** follow **Appendix A §A.6**.
 
 ---
 
@@ -284,6 +289,16 @@ HaulPaths (
 
 **[6.7.1]** Survey benchmarks **shall** be inserted as **`(Latitude, Longitude, Name, ElevationM)`**.
 
+### 6.8 Obstructions → `Obstructions` + `ObstructionVertices`
+
+**[6.8.1]** Every obstruction in the project **shall** be written, with or without a haul plan. **`ObstructionID`** is **1…n** in list order.
+
+**[6.8.2]** Corners **shall** be written with increasing **`PointNumber`** from **1**. The last corner joins the first, which **shall not** be repeated.
+
+**[6.8.3]** The outline is the obstruction itself. The machine's own width **shall** be added by whoever checks against it. The haul planner keeps the centerline half the machine width outside.
+
+**[6.8.4]** **`FieldState.TargetHeightM`** inside an obstruction is still the design height. Control **should** hold the blade up there.
+
 ---
 
 ## 7. Export workflow and UI
@@ -306,6 +321,8 @@ HaulPaths (
 
 **[7.1.6]** **UI placement (Decided — Designer Phase 2):** The **AgGrade Control (.agcontrol)** option lives in the existing toolbar **Export** choice dialog, enabled only when a **proposed surface** is present. When disabled, the dialog **shall** show a short hint that a design is required.
 
+**[7.1.7]** When the obstructions differ from those the haul was planned around, export **shall** fail if the route enters one, and **shall** warn otherwise.
+
 ---
 
 ## 8. Open design decisions
@@ -323,7 +340,7 @@ HaulPaths (
 **[8.0.10]** 9. **(Decided)** Guidance is an **ordered** cut-fill plan (**1…n**); each pair has a **blade depth**; the same cut-start bin **may** be revisited at different depths; Control follows **plan order** (**§4.2**, **§6.1.2**).
 **[8.0.11]** 10. **(Decided)** Cut-start bin + depth live on **`HaulRoutes`**; **`FieldState.HaulPath`** is **`0`** for Designer exports (**§6.1.5**–**§6.1.6**).
 **[8.0.12]** 11. **(Decided)** **`Data.TotalCutCY`** / **`TotalFillCY`** use **design** totals always (**§6.3.1**).
-**[8.0.13]** 12. **(Decided)** **`PRAGMA user_version = 2`** (increment from Control’s current **`1`**) (**§5.1.3**).
+**[8.0.13]** 12. **(Decided)** **`PRAGMA user_version`** started at **`2`** (increment from Control’s current **`1`**) and is now **`3`** (**§5.1.3**).
 
 **[8.0.14]** Still open:
 
@@ -335,20 +352,20 @@ HaulPaths (
 
 ## 9. Summary
 
-**[9.0.1]** **`.agcontrol`** is a **SQLite 3** Designer→Control package (**`user_version = 2`**): topology in familiar tables; an **ordered guidance plan** of cut-fill pairs (**`HaulRoutes`** + expanded **`HaulPaths`**) with per-pair **blade depth**; pivot tables for schedule/centre/bearings; **`Data`** cut/fill totals from the **design**. Export requires a **proposed surface**; haul is optional. Control executes pairs **1…n** and **may** return to the same cut-start bin at a later depth.
+**[9.0.1]** **`.agcontrol`** is a **SQLite 3** Designer→Control package (**`user_version = 3`**): topology in familiar tables; an **ordered guidance plan** of cut-fill pairs (**`HaulRoutes`** + expanded **`HaulPaths`**) with per-pair **blade depth**; pivot tables for schedule/centre/bearings; **`Data`** cut/fill totals from the **design**. Export requires a **proposed surface**; haul is optional. Control executes pairs **1…n** and **may** return to the same cut-start bin at a later depth.
 
 ---
 
 ## Appendix A. `.agcontrol` schema (proposed)
 
-**[A.0.1]** **`.agcontrol`** databases **shall** set **`PRAGMA user_version = 2`**.
+**[A.0.1]** **`.agcontrol`** databases **shall** set **`PRAGMA user_version = 3`**.
 
 **[A.0.2]** This appendix is a **concrete proposal** for review. Until accepted in **§8**, treat it as the working contract subject to column-level edits.
 
 **[A.0.3]**
 
 ```text
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;
 PRAGMA foreign_keys = ON;
 ```
 
@@ -529,4 +546,27 @@ CREATE TABLE PivotPassBearings (
 | **`Benchmarks`**, **`HaulArrows`** | Yes | Yes (zero rows) |
 | **`HaulPaths`**, **`HaulRoutes`** | Yes | Yes (zero rows) |
 | **`PivotConfig`**, **`PivotMoves`**, **`PivotPassBearings`** | Yes | Yes (zero rows) |
+| **`Obstructions`**, **`ObstructionVertices`** | Yes | Written without haul too (zero rows when there are none) |
 | **`Events`**, leveling tables | Yes | Always empty at export |
+
+### A.6 Obstruction tables
+
+**[A.6.1]**
+
+```text
+CREATE TABLE Obstructions (
+  ObstructionID INTEGER PRIMARY KEY,
+  Name TEXT NOT NULL
+);
+
+CREATE TABLE ObstructionVertices (
+  ObstructionID INTEGER NOT NULL,
+  PointNumber INTEGER NOT NULL,
+  Latitude REAL NOT NULL,
+  Longitude REAL NOT NULL,
+  EastingM REAL NOT NULL,
+  NorthingM REAL NOT NULL,
+  PRIMARY KEY (ObstructionID, PointNumber),
+  FOREIGN KEY (ObstructionID) REFERENCES Obstructions(ObstructionID) ON DELETE CASCADE
+);
+```

@@ -1,3 +1,4 @@
+using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
 
@@ -35,6 +36,14 @@ namespace AgGradeDesigner.Core.Export
         /// <summary>Warning when a guidance PassNo does not match a route id.</summary>
         public const string WARNING_GUIDANCE_PASS_OUT_OF_RANGE =
             "One or more guidance waypoints reference a pass number outside the ordered haul plan.";
+
+        /// <summary>User-facing error when the haul route drives into an obstruction it was not planned around.</summary>
+        public const string ERROR_HAUL_ENTERS_OBSTRUCTION =
+            "The haul plan drives through an obstruction. Generate the haul again, then export.";
+
+        /// <summary>Warning when the obstructions changed after the haul was planned, but its route is clear of them.</summary>
+        public const string WARNING_OBSTRUCTIONS_CHANGED =
+            "The obstructions have changed since the haul was planned. Generate the haul again to plan around them.";
 
         /// <summary>
         /// Validates whether the project can be exported to <c>.agcontrol</c>.
@@ -85,6 +94,16 @@ namespace AgGradeDesigner.Core.Export
                 Warnings.Add(WARNING_NO_GUIDANCE);
             else if (HasGuidanceOutsidePassRange(Haul))
                 Warnings.Add(WARNING_GUIDANCE_PASS_OUT_OF_RANGE);
+
+            ObstructionRings Obstructions = ObstructionRings.FromFeatures(Project.Features);
+            if (!Haul.Payload.PlannedObstructions().Equals(Obstructions))
+            {
+                // The operator follows the route on the screen, so one that crosses an obstruction must not reach the cab.
+                if (Haul.Payload.GuidancePoints.Any(Point => Obstructions.Contains(Point.X, Point.Y)))
+                    Errors.Add(ERROR_HAUL_ENTERS_OBSTRUCTION);
+                else
+                    Warnings.Add(WARNING_OBSTRUCTIONS_CHANGED);
+            }
 
             return new AgControlExportValidationResult(Errors, Warnings);
         }

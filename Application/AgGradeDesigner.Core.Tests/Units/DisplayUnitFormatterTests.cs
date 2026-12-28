@@ -39,6 +39,21 @@ namespace AgGradeDesigner.Core.Tests.Units
         }
 
         /// <summary>
+        /// Verifies contour spacing uses centimetres or feet with enough places for small heights.
+        /// </summary>
+        [Theory]
+        [InlineData(DisplayUnitSystem.Metric, "0.85 cm")]
+        [InlineData(DisplayUnitSystem.Imperial, "0.028 ft")]
+        public void FormatContourSpacing_ShowsSmallHeights
+            (
+            DisplayUnitSystem System,
+            string Expected
+            )
+        {
+            Assert.Equal(Expected, DisplayUnitFormatter.FormatContourSpacing(0.0085, System));
+        }
+
+        /// <summary>
         /// Verifies imperial area formatting uses acres.
         /// </summary>
         [Fact]

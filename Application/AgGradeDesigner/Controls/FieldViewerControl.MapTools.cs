@@ -650,7 +650,7 @@ namespace AgGradeDesigner.Controls
         }
 
         /// <summary>
-        /// Projects a geographic location to screen coordinates for erase hit testing.
+        /// Projects a tool point at its height to screen coordinates for erase hit testing.
         /// </summary>
         /// <param name="Latitude">Point latitude in decimal degrees.</param>
         /// <param name="Longitude">Point longitude in decimal degrees.</param>
@@ -663,6 +663,27 @@ namespace AgGradeDesigner.Controls
             double Longitude,
             out float ScreenX,
             out float ScreenY
+            )
+        {
+            return ProjectToolPointToScreen(Latitude, Longitude, out ScreenX, out ScreenY, FlatPlane: false);
+        }
+
+        /// <summary>
+        /// Projects a geographic location to screen coordinates.
+        /// </summary>
+        /// <param name="Latitude">Point latitude in decimal degrees.</param>
+        /// <param name="Longitude">Point longitude in decimal degrees.</param>
+        /// <param name="ScreenX">Output screen X in pixels.</param>
+        /// <param name="ScreenY">Output screen Y in pixels.</param>
+        /// <param name="FlatPlane">True to leave out the height, for a map that is drawn flat.</param>
+        /// <returns>True when projection succeeds.</returns>
+        private bool ProjectToolPointToScreen
+            (
+            double Latitude,
+            double Longitude,
+            out float ScreenX,
+            out float ScreenY,
+            bool FlatPlane
             )
         {
             ScreenX = 0f;
@@ -688,6 +709,8 @@ namespace AgGradeDesigner.Controls
 
             SKRect Viewport = SKRect.Create(0, 0, Width, Height);
             FieldContentView ContentView = ResolveContentView();
+            // The 2D haul map is a flat picture. Its heights are only sampled for the 3D view, so there may be none to use.
+            FlatPlane |= IsHaulTwoDView();
             RenderSnapshot? OverlayCameraSource = Fitted
                 ? _PresentedFrameCameraSnapshot
                 : TryResolveMapToolOverlayCameraSource();
@@ -722,7 +745,7 @@ namespace AgGradeDesigner.Controls
                 Longitude,
                 DisplayElevation,
                 Viewport,
-                FlatPlane: false,
+                FlatPlane,
                 out ScreenX,
                 out ScreenY,
                 out _);

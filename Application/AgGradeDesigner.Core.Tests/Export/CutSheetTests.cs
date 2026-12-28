@@ -128,6 +128,52 @@ namespace AgGradeDesigner.Core.Tests.Export
         }
 
         /// <summary>
+        /// Verifies the ground in an obstruction is reported as it is, that the haul plan made around it still counts as
+        /// current, and that a plan made before it does not.
+        /// </summary>
+        [Fact]
+        public async Task Obstructions_AreLeftOutOfTheVolumes
+            (
+            )
+        {
+            ProjectDocument Project = CreateProject();
+            double Whole = CutSheetSummary.Build(Project, new CutSheetUnits(DisplayUnitSystem.Imperial)).CutM3;
+            AddRoad(Project, 0.3);
+            Project.HaulData = CreateHaul(Project);
+            Project.Features.AddObstruction(
+                new[] { (0.1, 0.5), (0.3, 0.5), (0.3, 0.8), (0.1, 0.8) }
+                    .Select(Corner => PlaceAt(Corner.Item1, Corner.Item2))
+                    .Select(Place => new FeatureVertex(Place.Latitude, Place.Longitude))
+                    .ToArray(),
+                "Old barn");
+
+            CutSheetSummary Before = CutSheetSummary.Build(Project, new CutSheetUnits(DisplayUnitSystem.Imperial));
+            Assert.False(Before.Surface.IncludesFeatures);
+            Assert.Equal(Whole * (1.0 - (0.2 * 0.3 / 0.5)), Before.CutM3, Whole * 0.005);
+
+            // The haul engine gives the ground inside its own height as the target.
+            HaulPersistedPayload Payload = Project.HaulData.Payload;
+            List<(double X, double Y)> Ring = ObstructionRings.FromFeatures(Project.Features).Rings[0];
+            Payload.KeepOut.Add(new HaulKeepOutDto { X = Ring.Select(Corner => Corner.X).ToList(), Y = Ring.Select(Corner => Corner.Y).ToList() });
+            for (int Row = 0; Row < SIZE; Row++)
+            {
+                for (int Col = 0; Col < SIZE; Col++)
+                {
+                    (double X, double Y) = Payload.Grid!.CellCenterXy(Col, Row);
+                    if (Payload.PlannedObstructions().Contains(X, Y))
+                        Payload.Grid.Target[Row, Col] = Payload.Grid.Existing[Row, Col];
+                }
+            }
+
+            CutSheetSurface Surface = CutSheetSurface.FromProject(Project);
+            Assert.True(Surface.IncludesFeatures);
+            Assert.True(Surface.IsObstructed(20.0, 60.0));
+            Assert.Equal(Surface.Existing[60, 20], Surface.Proposed[60, 20]);
+            Assert.False(Surface.ContourCells(Project.Features, true)[60, 20]);
+            Assert.Equal((5, 0), await ExportAsync(Project, DisplayUnitSystem.Imperial));
+        }
+
+        /// <summary>
         /// Verifies a design made after the haul plan is reported instead of the plan.
         /// </summary>
         [Fact]

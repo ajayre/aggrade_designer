@@ -360,7 +360,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         }
 
         /// <summary>
-        /// Lists the places on the page that roads, wells, benchmarks and the slope arrow cover.
+        /// Lists the places on the page that roads, wells, obstructions, benchmarks and the slope arrow cover.
         /// </summary>
         /// <param name="Project">Project.</param>
         /// <param name="HasArrow">Whether the map gets a slope arrow.</param>
@@ -387,6 +387,21 @@ namespace AgGradeDesigner.Core.Export.CutSheet
 
             foreach (List<FeatureVertex> Piece in _Summary.Roads.SelectMany(Road => Road.Pieces))
                 AddPiece(Places, Piece, SPACING);
+
+            foreach (ObstructionFeature Obstruction in Project.Features.Obstructions)
+            {
+                using SKPath Outline = OutlineOf(Obstruction);
+                for (float Y = Outline.Bounds.Top; Y <= Outline.Bounds.Bottom; Y += SPACING)
+                {
+                    for (float X = Outline.Bounds.Left; X <= Outline.Bounds.Right; X += SPACING)
+                    {
+                        if (Outline.Contains(X, Y))
+                            Places.Add(new SKPoint(X, Y));
+                    }
+                }
+
+                AddPiece(Places, Obstruction.Vertices.Append(Obstruction.Vertices[0]).ToList(), SPACING);
+            }
 
             if (HasArrow)
             {
@@ -656,7 +671,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
                     double North = Up * StepM;
                     double Col = _LocalToCell[0] + (_LocalToCell[1] * East) + (_LocalToCell[2] * North);
                     double Row = _LocalToCell[3] + (_LocalToCell[4] * East) + (_LocalToCell[5] * North);
-                    if (!_Summary.Surface.TrySampleCell(Col, Row, out double ExistingM, out double ProposedM))
+                    if (_Summary.Surface.IsObstructed(Col, Row) || !_Summary.Surface.TrySampleCell(Col, Row, out double ExistingM, out double ProposedM))
                         continue;
 
                     double DepthM = ProposedM - ExistingM;
@@ -664,6 +679,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
                     bool IsLevel = !Depth.Any(Letter => Letter >= '1' && Letter <= '9');
                     SKPoint At = ToPage(East, North);
                     Canvas.DrawCircle(At, DOT, Dot);
+                    _Taken.Add(new SKRect(At.X - (float)(STAKE_ROOM * MIDDLE), At.Y - ABOVE - SMALL_SIZE, At.X + (float)(STAKE_ROOM * MIDDLE), At.Y + DOT));
                     _Ink.Draw(
                         Canvas,
                         IsLevel ? Depth : (DepthM < 0.0 ? "C " : "F ") + Depth,
@@ -702,6 +718,75 @@ namespace AgGradeDesigner.Core.Export.CutSheet
 
             using SKPaint Line = CutSheetInk.Stroke(OnPhoto ? SKColors.White : CutSheetInk.Text, OnPhoto ? 1.8f : 1.0f);
             Canvas.DrawPoints(SKPointMode.Polygon, Points, Line);
+        }
+
+        /// <summary>
+        /// Hatches the areas the machine has to stay out of. An area that hangs over the field edge is drawn whole.
+        /// </summary>
+        /// <param name="Canvas">Page.</param>
+        /// <param name="Project">Project.</param>
+        public void DrawObstructions
+            (
+            SKCanvas Canvas,
+            ProjectDocument Project
+            )
+        {
+            const float HATCH_GAP = 5.0f;
+            const float HATCH_WIDTH = 0.9f;
+            const float EDGE_WIDTH = 1.4f;
+            foreach (ObstructionFeature Obstruction in Project.Features.Obstructions)
+            {
+                using SKPath Outline = OutlineOf(Obstruction);
+                // Black on white stands out from the red and blue of the cut and fill, and survives a black and white printer.
+                using SKPaint Paper = CutSheetInk.Solid(SKColors.White.WithAlpha(0xC8));
+                using SKPaint Hatch = CutSheetInk.Stroke(CutSheetInk.Text, HATCH_WIDTH);
+                using SKPaint Edge = CutSheetInk.Stroke(CutSheetInk.Text, EDGE_WIDTH);
+                SKRect Area = Outline.Bounds;
+                Canvas.Save();
+                Canvas.ClipRect(Rect);
+                Canvas.Save();
+                Canvas.ClipPath(Outline, SKClipOperation.Intersect, true);
+                Canvas.DrawRect(Area, Paper);
+                for (float X = Area.Left - Area.Height; X <= Area.Right; X += HATCH_GAP)
+                    Canvas.DrawLine(X, Area.Bottom, X + Area.Height, Area.Top, Hatch);
+                Canvas.Restore();
+                Canvas.DrawPath(Outline, Edge);
+                Canvas.Restore();
+            }
+        }
+
+        /// <summary>
+        /// Names the obstructions. The operator has to know these on every page.
+        /// </summary>
+        /// <param name="Canvas">Page.</param>
+        /// <param name="Project">Project.</param>
+        public void NameObstructions
+            (
+            SKCanvas Canvas,
+            ProjectDocument Project
+            )
+        {
+            foreach (ObstructionFeature Obstruction in Project.Features.Obstructions)
+            {
+                using SKPath Outline = OutlineOf(Obstruction);
+                if (Rect.Contains(Outline.Bounds.MidX, Outline.Bounds.MidY))
+                    Label(Canvas, Obstruction.Name, new SKPoint(Outline.Bounds.MidX, Outline.Bounds.Top), true);
+            }
+        }
+
+        /// <summary>
+        /// Traces an obstruction on the page.
+        /// </summary>
+        /// <param name="Obstruction">Obstruction.</param>
+        /// <returns>Closed outline.</returns>
+        private SKPath OutlineOf
+            (
+            ObstructionFeature Obstruction
+            )
+        {
+            SKPath Outline = new SKPath { FillType = SKPathFillType.EvenOdd };
+            Outline.AddPoly(Obstruction.Vertices.Select(Vertex => PlaceToPage(Vertex.Latitude, Vertex.Longitude)).ToArray(), true);
+            return Outline;
         }
 
         /// <summary>
@@ -753,7 +838,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         }
 
         /// <summary>
-        /// Marks the wells and benchmarks, and names the roads.
+        /// Marks the wells and benchmarks, and names the obstructions and roads.
         /// </summary>
         /// <param name="Canvas">Page.</param>
         /// <param name="Project">Project.</param>
@@ -801,6 +886,8 @@ namespace AgGradeDesigner.Core.Export.CutSheet
 
             foreach ((string Name, SKPoint At) in Marks)
                 Label(Canvas, Name, At);
+
+            NameObstructions(Canvas, Project);
             if (!ShowNames)
                 return;
 

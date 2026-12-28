@@ -12,6 +12,9 @@ namespace AgGradeDesigner.Core.Units
         /// <summary>Square metres in one hectare.</summary>
         private const double SQUARE_METRES_PER_HECTARE = 10000.0;
 
+        /// <summary>Centimetres in one metre.</summary>
+        private const double CENTIMETRES_PER_METRE = 100.0;
+
         /// <summary>
         /// Formats a metre elevation with its unit suffix for UI labels.
         /// </summary>
@@ -28,6 +31,24 @@ namespace AgGradeDesigner.Core.Units
                 return NineBandColorScale.FormatFeet(ValueMetres) + " ft";
 
             return NineBandColorScale.FormatMetres(ValueMetres) + " m";
+        }
+
+        /// <summary>
+        /// Formats the height between contours, which is too small for the elevation format.
+        /// </summary>
+        /// <param name="SpacingMetres">Height between contours in metres.</param>
+        /// <param name="System">Display unit system.</param>
+        /// <returns>Formatted value with unit, e.g. "0.028 ft" or "0.85 cm".</returns>
+        static public string FormatContourSpacing
+            (
+            double SpacingMetres,
+            DisplayUnitSystem System
+            )
+        {
+            if (System == DisplayUnitSystem.Imperial)
+                return string.Format(CultureInfo.InvariantCulture, "{0:F3} ft", SpacingMetres / FieldConstants.METERS_PER_FOOT);
+
+            return string.Format(CultureInfo.InvariantCulture, "{0:F2} cm", SpacingMetres * CENTIMETRES_PER_METRE);
         }
 
         /// <summary>

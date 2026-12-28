@@ -1,4 +1,5 @@
 using AgGradeDesigner.Core;
+using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Geo;
 
 using AgGradeDesigner.Core.Models;
@@ -838,7 +839,37 @@ namespace AgGradeDesigner.Core.Rendering
             if (Project.HasDesign && Project.DesignGrid != null)
                 OverlayProposedFromDesignGrid(Project.DesignGrid, Progress);
 
+            LeaveObstructionsAlone(ObstructionRings.FromFeatures(Project.Features));
             ApplyFinalBoundaryClip();
+        }
+
+        /// <summary>
+        /// Proposes the ground inside obstructions as it is, because nothing is cut or filled there.
+        /// It comes after all smoothing, so the design does not blend into that ground.
+        /// </summary>
+        /// <param name="Rings">Areas to leave alone.</param>
+        private void LeaveObstructionsAlone
+            (
+            ObstructionRings Rings
+            )
+        {
+            if (Rings.Rings.Count == 0)
+                return;
+
+            Parallel.For(0, SampleHeight, Sy =>
+            {
+                double Lat = MaxLat - ((MaxLat - MinLat) * Sy / Math.Max(1, SampleHeight - 1));
+                for (int Sx = 0; Sx < SampleWidth; Sx++)
+                {
+                    int Idx = (Sy * SampleWidth) + Sx;
+                    if (!Valid[Idx])
+                        continue;
+
+                    UTM.UTMCoordinate Utm = UTM.FromLatLon(Lat, MinLon + ((MaxLon - MinLon) * Sx / Math.Max(1, SampleWidth - 1)));
+                    if (Rings.Contains(Utm.Easting, Utm.Northing))
+                        Proposed[Idx] = Existing[Idx];
+                }
+            });
         }
 
 
@@ -2034,7 +2065,7 @@ namespace AgGradeDesigner.Core.Rendering
 
             for (int Pass = 0; Pass < SMOOTH_PASSES; Pass++)
             {
-                SmoothPass(Proposed);
+                SmoothPass(Proposed, KeepEdgeSlope: true);
                 ProgressMapper.ReportSegment(
                     Progress,
                     PROGRESS_SMOOTH_START_PERCENT,
@@ -4567,12 +4598,14 @@ namespace AgGradeDesigner.Core.Rendering
         /// </summary>
 
         /// <param name="Field">Flattened scalar samples to smooth in place.</param>
+        /// <param name="KeepEdgeSlope">True to leave an even slope as it is up to the edge.</param>
 
         private void SmoothPass
 
             (
 
-            double[] Field
+            double[] Field,
+            bool KeepEdgeSlope = false
 
             )
 
@@ -4614,6 +4647,12 @@ namespace AgGradeDesigner.Core.Rendering
                             if (!Valid[NeighbourIdx] || double.IsNaN(Copy[NeighbourIdx]))
 
                                 continue;
+
+                            // A neighbour without its opposite would pull the edge of the field up or down its own slope.
+                            int OppositeIdx = ((Y - Dy) * SampleWidth) + (X - Dx);
+                            if (KeepEdgeSlope && (!Valid[OppositeIdx] || double.IsNaN(Copy[OppositeIdx])))
+                                continue;
+
 
                             Sum += Copy[NeighbourIdx];
 
@@ -4781,6 +4820,8 @@ namespace AgGradeDesigner.Core.Rendering
 
             {
 
+                ObstructionRings Rings = ObstructionRings.FromFeatures(Project.Features);
+
                 foreach (GridBinData Bin in Project.DesignGrid.Bins)
 
                 {
@@ -4791,13 +4832,17 @@ namespace AgGradeDesigner.Core.Rendering
 
 
 
+                    double ProposedM = Rings.ContainsBin(Project.DesignGrid, Bin) ? Bin.ExistingM : Bin.ProposedM;
+
+
+
                     double Value = View switch
 
                     {
 
-                        FieldContentView.Proposed => Bin.ProposedM,
+                        FieldContentView.Proposed => ProposedM,
 
-                        FieldContentView.CutFill => Bin.ExistingM - Bin.ProposedM,
+                        FieldContentView.CutFill => Bin.ExistingM - ProposedM,
 
                         _ => Bin.ExistingM
 

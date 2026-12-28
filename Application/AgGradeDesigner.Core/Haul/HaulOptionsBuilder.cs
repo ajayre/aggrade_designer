@@ -22,7 +22,7 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>
         /// Builds haul engine options for the active project and user settings.
         /// Committed wells and roads are included. A road drawn past the field is clipped to the boundary.
-        /// Reference points are names on the map and are not sent.
+        /// Obstructions are areas the machine may not enter. Reference points are names on the map and are not sent.
         /// </summary>
         /// <param name="Project">Open project with survey and design.</param>
         /// <param name="Settings">Persisted user haul defaults.</param>
@@ -81,6 +81,7 @@ namespace AgGradeDesigner.Core.Haul
 
             // intent: only features the user saved are built; an empty list leaves the field without a road or pad
             ApplyFieldFeatures(Options, Project);
+            Options.KeepOut.AddRange(ObstructionRings.FromFeatures(Project.Features).Rings);
             return Options;
         }
 

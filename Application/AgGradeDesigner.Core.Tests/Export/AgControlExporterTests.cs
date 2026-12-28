@@ -3,6 +3,8 @@ using Microsoft.Data.Sqlite;
 using AgGradeDesigner.Core;
 using AgGradeDesigner.Core.Design;
 using AgGradeDesigner.Core.Export;
+using AgGradeDesigner.Core.Features;
+using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Survey;
@@ -47,7 +49,9 @@ namespace AgGradeDesigner.Core.Tests.Export
             "PivotConfig",
             "PivotMoves",
             "PivotPassBearings",
-            "FillSpots"
+            "FillSpots",
+            "Obstructions",
+            "ObstructionVertices"
         };
 
         /// <summary>
@@ -153,6 +157,68 @@ namespace AgGradeDesigner.Core.Tests.Export
                         }
                     }
                 }
+            }
+            finally
+            {
+                TempFile.DeleteIfExists(Path);
+            }
+        }
+
+        /// <summary>
+        /// Verifies obstructions are written with their names and corners in order, and that a haul plan that drives
+        /// through one cannot be exported.
+        /// </summary>
+        [Fact]
+        public void Export_WritesObstructions_AndRefusesARouteThroughOne
+            (
+            )
+        {
+            ProjectDocument Project = BuildProjectWithDesign();
+            Project.HaulData = BuildSyntheticHaulData(Project.DesignGrid!);
+            HaulGuidancePointDto Point = Project.HaulData.Payload.GuidancePoints[0];
+            FeatureVertex[] Around(double OffsetM)
+            {
+                return new[] { (-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0) }
+                    .Select(Corner =>
+                    {
+                        UTM.ToLatLon(
+                            Project.DesignGrid!.UtmZone,
+                            Project.DesignGrid.UtmNorth,
+                            Point.X + OffsetM + Corner.Item1,
+                            Point.Y + OffsetM + Corner.Item2,
+                            out double Latitude,
+                            out double Longitude);
+                        return new FeatureVertex(Latitude, Longitude);
+                    })
+                    .ToArray();
+            }
+
+            string Path = TempFile.Write(AgControlConstants.FILE_EXTENSION, string.Empty);
+            try
+            {
+                Project.Features.AddObstruction(Around(5000.0), "Pump house");
+                Assert.Contains(AgControlExportValidator.WARNING_OBSTRUCTIONS_CHANGED, AgControlExporter.Export(Path, Project).Warnings);
+                using (SqliteConnection Connection = OpenReadOnly(Path))
+                {
+                    using SqliteCommand Command = Connection.CreateCommand();
+                    Command.CommandText =
+                        "SELECT o.Name, v.PointNumber, v.Latitude, v.Longitude, v.EastingM FROM Obstructions o " +
+                        "JOIN ObstructionVertices v USING (ObstructionID) ORDER BY o.ObstructionID, v.PointNumber;";
+                    using SqliteDataReader Reader = Command.ExecuteReader();
+                    foreach (FeatureVertex Corner in Project.Features.Obstructions[0].Vertices)
+                    {
+                        Assert.True(Reader.Read());
+                        Assert.Equal("Pump house", Reader.GetString(0));
+                        Assert.Equal((Corner.Latitude, Corner.Longitude), (Reader.GetDouble(2), Reader.GetDouble(3)));
+                        Assert.Equal(UTM.FromLatLon(Corner.Latitude, Corner.Longitude).Easting, Reader.GetDouble(4), 6);
+                    }
+
+                    Assert.False(Reader.Read());
+                }
+
+                Project.Features.AddObstruction(Around(0.0), "Pole");
+                Assert.Contains(AgControlExportValidator.ERROR_HAUL_ENTERS_OBSTRUCTION, AgControlExportValidator.Validate(Project).Errors);
+                Assert.Throws<InvalidOperationException>(() => AgControlExporter.Export(Path, Project));
             }
             finally
             {

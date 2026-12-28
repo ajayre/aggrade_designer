@@ -2303,6 +2303,12 @@ namespace AgGradeDesigner.Controls
         /// <summary>True while a resize refresh is already posted to the UI thread.</summary>
         private bool _ViewportResizeRefreshPosted;
 
+        /// <summary>Viewport height before the resize that is being handled.</summary>
+        private double _ResizeFromHeight;
+
+        /// <summary>2D zoom before the resize that is being handled.</summary>
+        private double _ResizeFromZoom;
+
         /// <summary>True while a viewport-size cache miss should show rebuild progress.</summary>
         private bool _ReportViewportResizeProgress;
 
@@ -2342,6 +2348,12 @@ namespace AgGradeDesigner.Controls
                 ResizeRefresh = HadSize &&
                     ((Math.Abs(FinalSize.Width - _LastArrangedSize.Width) > 0.5) ||
                      (Math.Abs(FinalSize.Height - _LastArrangedSize.Height) > 0.5));
+                if (ResizeRefresh && !_ViewportResizeRefreshPosted)
+                {
+                    _ResizeFromHeight = _LastArrangedSize.Height;
+                    _ResizeFromZoom = ZoomFactor;
+                }
+
                 _LastArrangedSize = FinalSize;
             }
 
@@ -2368,8 +2380,33 @@ namespace AgGradeDesigner.Controls
             if ((Project == null) || !Project.HasSurvey)
                 return;
 
+            KeepPlanHeightAfterResize();
+
             // Opening the palette or removing a feature row changes the pixel size, not the survey or design.
             InvalidateVisual();
+        }
+
+        /// <summary>
+        /// Scales the 2D zoom with the viewport height, so opening a panel does not hide part of the field.
+        /// The 3D camera already works this way.
+        /// </summary>
+        private void KeepPlanHeightAfterResize
+            (
+            )
+        {
+            // A zoom that changed since the resize was fitted to the new size already.
+            if ((_ResizeFromHeight <= MIN_VIEWPORT_DIMENSION) || (ZoomFactor != _ResizeFromZoom))
+                return;
+
+            double NewZoom = Math.Clamp(
+                ZoomFactor * _LastArrangedSize.Height / _ResizeFromHeight,
+                SatelliteMapLayout.MIN_ZOOM_FACTOR,
+                SatelliteMapLayout.MAX_ZOOM_FACTOR);
+            if (NewZoom == ZoomFactor)
+                return;
+
+            ZoomFactor = NewZoom;
+            RaiseViewCameraChanged();
         }
 
         /// <summary>
@@ -3171,6 +3208,7 @@ namespace AgGradeDesigner.Controls
                 Hillshade = Source.Hillshade,
                 Benchmarks = Source.Benchmarks,
                 Features = Source.Features,
+                DesignMarks = Source.DesignMarks,
                 HaulFlow = Source.HaulFlow,
                 Water = Source.Water,
                 DesignOverlay = Source.DesignOverlay,
@@ -3466,17 +3504,24 @@ namespace AgGradeDesigner.Controls
                 return;
             }
 
-            // Uniform scale keeps clicks lined up with the picture until a frame exists for this size.
-            double Scale = Math.Min(
-                ViewportWidth / (double)FrameWidth,
-                ViewportHeight / (double)FrameHeight);
+            // The camera keeps the height of the view, so this is where the picture will be once a frame exists for this size.
+            double Scale = ViewportHeight / (double)FrameHeight;
             double DestWidth = FrameWidth * Scale;
             double DestHeight = FrameHeight * Scale;
             double OriginX = (ViewportWidth - DestWidth) * 0.5;
             double OriginY = (ViewportHeight - DestHeight) * 0.5;
             _PresentedFrameSourceSize = new Size(FrameWidth, FrameHeight);
             _PresentedFrameDestRect = new Rect(OriginX, OriginY, DestWidth, DestHeight);
-            Context.FillRectangle(Brushes.Black, new Rect(0, 0, ViewportWidth, ViewportHeight));
+            if (DestWidth < ViewportWidth)
+            {
+                // The sides have no picture yet. Draw the edges of this one outward, because black bars look like a fault.
+                Context.DrawImage(Frame, new Rect(0, 0, 1, FrameHeight), new Rect(0, 0, OriginX + 1, ViewportHeight));
+                Context.DrawImage(
+                    Frame,
+                    new Rect(FrameWidth - 1, 0, 1, FrameHeight),
+                    new Rect(OriginX + DestWidth - 1, 0, OriginX + 1, ViewportHeight));
+            }
+
             Context.DrawImage(Frame, _PresentedFrameDestRect);
         }
 
@@ -4495,7 +4540,7 @@ namespace AgGradeDesigner.Controls
         /// <param name="Width">Viewport width in pixels.</param>
         /// <param name="Height">Viewport height in pixels.</param>
         /// <param name="Snapshot">Current camera and display state.</param>
-        /// <returns>True when the existing picture was drawn and no frame rebuild is required.</returns>
+        /// <returns>True when the existing picture was drawn. A frame for the new size is then on its way.</returns>
         private bool TryReuseFrameWhenGeometryUnchanged
             (
             DrawingContext Context,
@@ -4520,6 +4565,9 @@ namespace AgGradeDesigner.Controls
             DrawPresentedFrameFitted(Context, Frame, Width, Height);
             if (ViewMode == ViewMode.ThreeD)
                 DrawViewCubeOverlay(Context, Width, Height);
+
+            if (!SuppressSynchronousPrepare)
+                MarkInteractiveViewDirty();
 
             return true;
         }
