@@ -17,7 +17,10 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>Cumulative cut BCY completed before this route starts.</summary>
         public double TotalCutBcyBefore { get; set; }
 
-        /// <summary>Cumulative fill BCY completed before this route starts.</summary>
+        /// <summary>
+        /// Dirt placed before this route starts, as the bank cubic yards of cut it came from.
+        /// Divide by the plan's cut to fill ratio for finished fill.
+        /// </summary>
         public double TotalFillBcyBefore { get; set; }
 
         /// <summary>Estimated time to complete this route in seconds.</summary>

@@ -71,6 +71,7 @@ namespace AgGradeDesigner.Core.Tests.Export
             )
         {
             ProjectDocument Project = BuildProjectWithDesign();
+            Project.HaulSettings.CutFillRatio = 1.35;
             string Path = TempFile.Write(AgControlConstants.FILE_EXTENSION, string.Empty);
             try
             {
@@ -78,6 +79,7 @@ namespace AgGradeDesigner.Core.Tests.Export
 
                 using (SqliteConnection Connection = OpenReadOnly(Path))
                 {
+                    Assert.Equal(1.35, ReadDataValue(Connection, AgControlConstants.DATA_NAME_CUT_FILL_RATIO));
                     Assert.Equal(AgControlConstants.USER_VERSION, ReadUserVersion(Connection));
                     Assert.True(CountRows(Connection, "FieldState") > 0);
                     Assert.Equal(0, CountRows(Connection, "HaulPaths"));
@@ -122,6 +124,9 @@ namespace AgGradeDesigner.Core.Tests.Export
         {
             ProjectDocument Project = BuildProjectWithDesign();
             Project.HaulData = BuildSyntheticHaulData(Project.DesignGrid!);
+            Project.HaulData.Payload.CutFillRatio = 1.25;
+            Project.HaulData.Payload.CutFillPairs[0].TotalCutBcyBefore = 30.0;
+            Project.HaulData.Payload.CutFillPairs[0].TotalFillBcyBefore = 30.0;
             string Path = TempFile.Write(AgControlConstants.FILE_EXTENSION, string.Empty);
             try
             {
@@ -129,19 +134,22 @@ namespace AgGradeDesigner.Core.Tests.Export
 
                 using (SqliteConnection Connection = OpenReadOnly(Path))
                 {
+                    Assert.Equal(1.25, ReadDataValue(Connection, AgControlConstants.DATA_NAME_CUT_FILL_RATIO));
                     Assert.Equal(1, CountRows(Connection, "HaulRoutes"));
                     Assert.Equal(2, CountRows(Connection, "HaulPaths"));
                     Assert.Equal(0, ReadAllFieldStateHaulPaths(Connection));
 
                     using (SqliteCommand Command = Connection.CreateCommand())
                     {
-                        Command.CommandText = "SELECT HaulPath, BladeDepthMm, LoadBcy FROM HaulRoutes LIMIT 1;";
+                        Command.CommandText = "SELECT HaulPath, BladeDepthMm, LoadBcy, TotalCutBcyBefore, TotalFillBcyBefore FROM HaulRoutes LIMIT 1;";
                         using (SqliteDataReader Reader = Command.ExecuteReader())
                         {
                             Assert.True(Reader.Read());
                             Assert.Equal(1, Reader.GetInt32(0));
                             Assert.Equal(GUIDANCE_DEPTH_MM, Reader.GetDouble(1));
                             Assert.Equal(LOAD_BCY, Reader.GetDouble(2));
+                            Assert.Equal(30.0, Reader.GetDouble(3), precision: 6);
+                            Assert.Equal(24.0, Reader.GetDouble(4), precision: 6);
                         }
                     }
                 }

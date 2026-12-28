@@ -76,6 +76,7 @@ namespace AgGradeDesigner.Core.Haul
             HaulFlowField Flow = BuildFlow(Grid, Payload.OrderedPasses, out HaulGrid ArrowGrid);
             Payload.FlowField = HaulFlowFieldCodec.Encode(ArrowGrid, Flow);
             Payload.DieselCost = Result.DieselCost;
+            Payload.CutFillRatio = Result.Options.CutFillRatio;
             if (Result.Options.Pivot is CenterPivot Pivot)
             {
                 UTM.ToLatLon(Grid.Zone, Grid.IsNorthern, Pivot.X, Pivot.Y, out double Latitude, out double Longitude);

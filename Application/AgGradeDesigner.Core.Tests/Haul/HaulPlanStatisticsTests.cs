@@ -36,11 +36,11 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 }
             ];
 
-            HaulPlanSummary? Summary = HaulPlanStatistics.BuildPlanSummary(Pairs);
+            HaulPlanSummary? Summary = HaulPlanStatistics.BuildPlanSummary(Pairs, 1.25);
 
             Assert.NotNull(Summary);
             Assert.Equal(25.0, Summary.TotalCutBcy, precision: 6);
-            Assert.Equal(25.0, Summary.TotalFillBcy, precision: 6);
+            Assert.Equal(20.0, Summary.TotalFillCy, precision: 6);
             Assert.Equal(5400.0, Summary.TotalTimeSeconds, precision: 6);
             Assert.Equal(2, Summary.RouteCount);
         }
@@ -66,7 +66,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             ];
 
             const double GuidanceTotalSeconds = 7200.0;
-            HaulPlanSummary? Summary = HaulPlanStatistics.BuildPlanSummary(Pairs, GuidanceTotalSeconds);
+            HaulPlanSummary? Summary = HaulPlanStatistics.BuildPlanSummary(Pairs, 1.25, GuidanceTotalSeconds);
 
             Assert.NotNull(Summary);
             Assert.Equal(GuidanceTotalSeconds, Summary.TotalTimeSeconds, precision: 6);
@@ -100,16 +100,53 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 }
             ];
 
-            HaulPlanSummary Summary = HaulPlanStatistics.BuildPlanSummary(Pairs)!;
+            HaulPlanSummary Summary = HaulPlanStatistics.BuildPlanSummary(Pairs, 1.25)!;
             HaulRouteStatistics? RouteStats = HaulPlanStatistics.BuildRouteStatistics(Pairs, 1, Summary);
 
             Assert.NotNull(RouteStats);
             Assert.Equal(1800.0, RouteStats.TimeBeforeSeconds, precision: 6);
             Assert.Equal(10.0, RouteStats.CutBeforeBcy, precision: 6);
-            Assert.Equal(10.0, RouteStats.FillBeforeBcy, precision: 6);
+            Assert.Equal(8.0, RouteStats.FillBeforeCy, precision: 6);
             Assert.Equal(15.0, RouteStats.LoadBcy, precision: 6);
             Assert.Equal(3600.0, RouteStats.RouteTimeSeconds, precision: 6);
             Assert.Equal(0.4, RouteStats.CutCompleteFraction, precision: 6);
+        }
+
+        /// <summary>
+        /// Verifies a plan keeps the ratio it was made with, and one saved without it uses the project's.
+        /// </summary>
+        [Fact]
+        public void ResolveCutFillRatio_PrefersThePlan
+            (
+            )
+        {
+            HaulSettings Settings = new HaulSettings { CutFillRatio = 1.3 };
+
+            Assert.Equal(1.1, HaulPlanStatistics.ResolveCutFillRatio(new HaulPersistedPayload { CutFillRatio = 1.1 }, Settings));
+            Assert.Equal(1.3, HaulPlanStatistics.ResolveCutFillRatio(new HaulPersistedPayload(), Settings));
+        }
+
+        /// <summary>
+        /// Verifies the design cut counts only cut, and only in the field.
+        /// </summary>
+        [Fact]
+        public void SumDesignCutBcy_CountsOnlyCutInTheField
+            (
+            )
+        {
+            HaulGrid Grid = new HaulGrid(
+                2.0,
+                3,
+                1,
+                0.0,
+                0.0,
+                15,
+                true,
+                new double[,] { { 10.5, 10.0, 12.0 } },
+                new double[,] { { 10.0, 11.0, 10.0 } },
+                new bool[,] { { true, true, false } });
+
+            Assert.Equal(2.0 * HaulBuilder.Constants.M3_TO_CY, HaulPlanStatistics.SumDesignCutBcy(Grid), precision: 3);
         }
 
         /// <summary>

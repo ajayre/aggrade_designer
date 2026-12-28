@@ -422,12 +422,13 @@
             and hauls that would strand dirt somewhere else score worse.
             </summary>
         </member>
-        <member name="M:HaulBuilder.DirtGuide.#ctor(HaulBuilder.Ground,System.Action{System.Double})">
+        <member name="M:HaulBuilder.DirtGuide.#ctor(HaulBuilder.Ground,System.Action{System.Double},HaulBuilder.DirtGuide)">
             <summary>
             Matches the cuts of a field to its fills.
             </summary>
             <param name="Ground">The field as it is now.</param>
-            <param name="Matched">Told the share of the cuts matched so far, from 0 to 1. On a big field the matching takes seconds.</param>
+            <param name="Matched">Told the share of the cuts matched so far, from 0 to 1. On a big field the matching takes a while.</param>
+            <param name="Last">The matching before this one. Starting from it is much quicker, and comes to the same answer.</param>
         </member>
         <member name="P:HaulBuilder.DirtGuide.AverageCarryM">
             <summary>Metres the average yard would be carried in the best possible plan.</summary>
@@ -441,10 +442,17 @@
         <member name="M:HaulBuilder.DirtGuide.Fill(System.Double,System.Double)">
             <summary>Worth of dumping here, in metres of carrying.</summary>
         </member>
-        <member name="M:HaulBuilder.DirtGuide.Match(System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double,System.Double}},System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double,System.Double}},System.Action{System.Int32,System.Int32,System.Double},System.Action{System.Double})">
+        <member name="M:HaulBuilder.DirtGuide.Relax(System.Span{System.Double},System.Double[],System.Double[],System.Double[],System.Double[],System.Double,System.Double,System.Int32)">
+            <summary>Reaches every fill from one cut, several at a time. Returns the nearest fill still open.</summary>
+        </member>
+        <member name="M:HaulBuilder.DirtGuide.Least(System.Double[])">
+            <summary>The smallest of many numbers, several at a time.</summary>
+        </member>
+        <member name="M:HaulBuilder.DirtGuide.Match(System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double,System.Double}},System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double,System.Double}},System.Action{System.Int32,System.Int32,System.Double},System.Action{System.Double},System.Double[])">
             <summary>
             Exact least-carry matching by shortest augmenting paths.
             Returns worths U and V with U[i] + V[j] never above the distance from i to j.
+            <paramref name="Hint"/> is a guess at V. A good one saves most of the work. A bad one does no harm.
             </summary>
         </member>
         <member name="T:HaulBuilder.Pose">
@@ -505,6 +513,12 @@
         </member>
         <member name="P:HaulBuilder.FieldLanes.Reachable">
             <summary>Survey points that some lane can really work: it can be driven onto before them and off after them.</summary>
+        </member>
+        <member name="P:HaulBuilder.FieldLanes.Stale">
+            <summary>Lanes where something has changed since the planner last listed their runs. The planner clears it.</summary>
+        </member>
+        <member name="M:HaulBuilder.FieldLanes.AddLanesOver(System.Int32,System.Collections.Generic.HashSet{System.Int32})">
+            <summary>Adds every lane that works a survey point.</summary>
         </member>
         <member name="P:HaulBuilder.FieldLanes.CutYards">
             <summary>Bank yards one pass cuts from each station.</summary>
@@ -615,6 +629,12 @@
         </member>
         <member name="P:HaulBuilder.Ground.Surface">
             <summary>Which surface each point belongs to.</summary>
+        </member>
+        <member name="P:HaulBuilder.Ground.Touched">
+            <summary>Points changed since the step limit last looked.</summary>
+        </member>
+        <member name="P:HaulBuilder.Ground.AllTouched">
+            <summary>Gets or sets a value indicating whether any of the ground may have changed. Set it after replacing the heights.</summary>
         </member>
         <member name="P:HaulBuilder.Ground.Rise">
             <summary>Gets or sets how far each surface is built above the field, in metres, by surface number.</summary>
@@ -1031,6 +1051,12 @@
         <member name="F:HaulBuilder.HaulPlanner.CUTS_TRIED">
             <summary>Cuts looked at in full for each haul.</summary>
         </member>
+        <member name="F:HaulBuilder.HaulPlanner.PROMISING">
+            <summary>Dumps worked out in order of promise. After these hardly any of the rest can still win.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulPlanner.ROUNDING">
+            <summary>Rounding allowed for, in dollars, when a run is passed over because it cannot win.</summary>
+        </member>
         <member name="F:HaulBuilder.HaulPlanner.LONGEST_GAP_M">
             <summary>Longest the blade stays down over finished ground between two pieces of work.</summary>
         </member>
@@ -1093,6 +1119,21 @@
         </member>
         <member name="F:HaulBuilder.HaulPlanner._Purpose">
             <summary>What the hauls being planned are for, when they are not simply the next ones. Goes before the haul number.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulPlanner._Guide">
+            <summary>The last matching of cuts to fills. The next one starts from it.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulPlanner._CutsOf">
+            <summary>The runs of each lane. A lane is only looked at again when something in it has changed.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulPlanner._Cuts">
+            <summary>Every run the next haul can choose from.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulPlanner._Dumps">
+            <summary>Dumps found, with the ones the machine cannot turn round after.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulPlanner._Bounds">
+            <summary>Room for each thread to note the least every dump can cost.</summary>
         </member>
         <member name="P:HaulBuilder.HaulPlanner.StopReason">
             <summary>Why hauling stopped.</summary>
@@ -1160,7 +1201,47 @@
         <member name="M:HaulBuilder.HaulPlanner.OrdinaryYard(System.Double)">
             <summary>Diesel for one yard of a full load that is dug, carried and dumped without trouble.</summary>
         </member>
-        <member name="M:HaulBuilder.HaulPlanner.Complete(HaulBuilder.Run,System.Double,System.Collections.Generic.List{HaulBuilder.Run},System.Collections.Generic.List{HaulBuilder.Run})">
+        <member name="T:HaulBuilder.HaulPlanner.Choice">
+            <summary>A run that could be made, with what the search asks about it over and over.</summary>
+            <param name="Run">The run.</param>
+            <param name="Entry">Where the machine must be before it.</param>
+            <param name="Rate">The most carrying worth any yard of it has.</param>
+            <param name="Score">What a cut costs, less what it is worth. Zero for a dump.</param>
+            <param name="Turns">True when the machine can turn round after it. Always true for a cut.</param>
+        </member>
+        <member name="M:HaulBuilder.HaulPlanner.Choice.#ctor(HaulBuilder.Run,HaulBuilder.Pose,System.Double,System.Double,System.Boolean)">
+            <summary>A run that could be made, with what the search asks about it over and over.</summary>
+            <param name="Run">The run.</param>
+            <param name="Entry">Where the machine must be before it.</param>
+            <param name="Rate">The most carrying worth any yard of it has.</param>
+            <param name="Score">What a cut costs, less what it is worth. Zero for a dump.</param>
+            <param name="Turns">True when the machine can turn round after it. Always true for a cut.</param>
+        </member>
+        <member name="P:HaulBuilder.HaulPlanner.Choice.Run">
+            <summary>The run.</summary>
+        </member>
+        <member name="P:HaulBuilder.HaulPlanner.Choice.Entry">
+            <summary>Where the machine must be before it.</summary>
+        </member>
+        <member name="P:HaulBuilder.HaulPlanner.Choice.Rate">
+            <summary>The most carrying worth any yard of it has.</summary>
+        </member>
+        <member name="P:HaulBuilder.HaulPlanner.Choice.Score">
+            <summary>What a cut costs, less what it is worth. Zero for a dump.</summary>
+        </member>
+        <member name="P:HaulBuilder.HaulPlanner.Choice.Turns">
+            <summary>True when the machine can turn round after it. Always true for a cut.</summary>
+        </member>
+        <member name="M:HaulBuilder.HaulPlanner.ListRuns">
+            <summary>
+            Lists every run the next haul can choose from. Only the lanes that have changed are looked at again.
+            While the step limit is eased every lane is, and that list is not kept.
+            </summary>
+        </member>
+        <member name="M:HaulBuilder.HaulPlanner.Rate(HaulBuilder.Run@,System.Boolean)">
+            <summary>The most carrying worth any yard of a run has, a hair over so rounding never makes it too little.</summary>
+        </member>
+        <member name="M:HaulBuilder.HaulPlanner.Complete(HaulBuilder.Run,System.Double)">
             <summary>Builds the best whole trip that starts with one cut. The haul is null when there is none.</summary>
         </member>
         <member name="M:HaulBuilder.HaulPlanner.Nothing(HaulBuilder.Miss)">
@@ -1184,8 +1265,8 @@
             Beside a ditch or trees it can be cheaper to drive on, turn in toward the field, and bend back onto the lane.
             </summary>
         </member>
-        <member name="M:HaulBuilder.HaulPlanner.Starts(System.Boolean)">
-            <summary>Every place a run could usefully start, with the best run from there.</summary>
+        <member name="M:HaulBuilder.HaulPlanner.Starts(System.Int32,System.Boolean)">
+            <summary>Every place in a lane where a run could usefully start, with the best run from there.</summary>
         </member>
         <member name="M:HaulBuilder.HaulPlanner.Longest(System.Int32,System.Int32,System.Int32,System.Boolean,System.Double)">
             <summary>The run from one station that is worth most after its own diesel, moving no more than a limit.</summary>
@@ -1744,6 +1825,15 @@
         <member name="F:HaulBuilder.StepLimit.SLACK_M">
             <summary>A whole number of passes may miss the limit by this much, so five passes of 61 mm still make a foot.</summary>
         </member>
+        <member name="F:HaulBuilder.StepLimit._Highest">
+            <summary>Highest and lowest ground round each block.</summary>
+        </member>
+        <member name="F:HaulBuilder.StepLimit._High">
+            <summary>Average height of each block itself. Not a number where it has too few points.</summary>
+        </member>
+        <member name="F:HaulBuilder.StepLimit._Start">
+            <summary>The survey points of each block, in order, and the lanes that work it.</summary>
+        </member>
         <member name="P:HaulBuilder.StepLimit.Limits">
             <summary>True when there is a limit.</summary>
         </member>
@@ -1751,10 +1841,16 @@
             <summary>Gets or sets a value indicating whether the limit is lifted for now.</summary>
         </member>
         <member name="M:HaulBuilder.StepLimit.Look">
-            <summary>Measures how high and how low the ground is round every blade-wide block of the field.</summary>
+            <summary>
+            Measures how high and how low the ground is round every blade-wide block of the field. Only blocks where the
+            ground has changed are measured again, and the lanes that this makes a difference to are marked stale.
+            </summary>
         </member>
-        <member name="M:HaulBuilder.StepLimit.Heights(System.Func{System.Int32,System.Boolean})">
-            <summary>Average height of every block, counting the points asked for that the machine can reach. Not a number where there are too few.</summary>
+        <member name="M:HaulBuilder.StepLimit.Average(System.Int32)">
+            <summary>Averages the height of one block, over the points the machine can reach.</summary>
+        </member>
+        <member name="M:HaulBuilder.StepLimit.Round(System.Int32)">
+            <summary>Finds the highest and lowest of a block and the eight round it. True when either has changed.</summary>
         </member>
         <member name="M:HaulBuilder.StepLimit.TooFar(System.Int32,System.Boolean)">
             <summary>True when one more pass at a station would leave it too far below or above the ground round it.</summary>

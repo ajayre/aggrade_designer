@@ -98,6 +98,7 @@ namespace AgGradeDesigner.Core.Export
             }
 
             ReportProgress(Progress, AgControlConstants.PROGRESS_VALIDATED_PERCENT);
+            double CutFillRatio = HaulPlanStatistics.ResolveCutFillRatio(Project);
 
             string ResolvedPath = EnsureExtension(FilePath);
             DesignGrid Grid = Project.DesignGrid!;
@@ -130,13 +131,18 @@ namespace AgGradeDesigner.Core.Export
                     WriteFieldState(Connection, Transaction, Grid);
                     ReportProgress(Progress, AgControlConstants.PROGRESS_FIELD_STATE_PERCENT);
 
-                    WriteData(Connection, Transaction, Grid);
+                    WriteData(Connection, Transaction, Grid, CutFillRatio);
                     WriteBenchmarks(Connection, Transaction, Project.Survey);
                     ReportProgress(Progress, AgControlConstants.PROGRESS_DATA_PERCENT);
 
                     if (Project.HasHaulData && (Project.HaulData != null))
                     {
-                        WriteHaulPlan(Connection, Transaction, Grid, Project.HaulData);
+                        WriteHaulPlan(
+                            Connection,
+                            Transaction,
+                            Grid,
+                            Project.HaulData,
+                            CutFillRatio);
                         ReportProgress(Progress, AgControlConstants.PROGRESS_HAUL_PERCENT);
 
                         WriteFlowArrows(Connection, Transaction, Grid, Project);
@@ -251,11 +257,13 @@ namespace AgGradeDesigner.Core.Export
         /// <param name="Connection">Open SQLite connection.</param>
         /// <param name="Transaction">Active write transaction.</param>
         /// <param name="Grid">Design grid supplying extents and design cut/fill totals.</param>
+        /// <param name="CutFillRatio">Bank yards of cut for one yard of finished fill.</param>
         static private void WriteData
             (
             SqliteConnection Connection,
             SqliteTransaction Transaction,
-            DesignGrid Grid
+            DesignGrid Grid,
+            double CutFillRatio
             )
         {
             ComputeLatLonExtents(Grid, out double MinLat, out double MinLon, out double MaxLat, out double MaxLon);
@@ -278,6 +286,7 @@ namespace AgGradeDesigner.Core.Export
             (double TotalCutCy, double TotalFillCy) = DesignPlaneFitter.ComputeCutFillVolumes(Grid);
             InsertData(Connection, Transaction, AgControlConstants.DATA_NAME_TOTAL_CUT_CY, TotalCutCy);
             InsertData(Connection, Transaction, AgControlConstants.DATA_NAME_TOTAL_FILL_CY, TotalFillCy);
+            InsertData(Connection, Transaction, AgControlConstants.DATA_NAME_CUT_FILL_RATIO, CutFillRatio);
             InsertData(Connection, Transaction, AgControlConstants.DATA_NAME_COMPLETED_CUT_CY, AgControlConstants.DATA_COMPLETED_CUT_CY);
             InsertData(Connection, Transaction, AgControlConstants.DATA_NAME_COMPLETED_FILL_CY, AgControlConstants.DATA_COMPLETED_FILL_CY);
             InsertData(Connection, Transaction, AgControlConstants.DATA_NAME_CALIBRATED, AgControlConstants.DATA_CALIBRATED_FALSE);
@@ -402,12 +411,14 @@ namespace AgGradeDesigner.Core.Export
         /// <param name="Transaction">Active write transaction.</param>
         /// <param name="Grid">Design grid for cut-start bin indices.</param>
         /// <param name="Haul">Valid haul payload.</param>
+        /// <param name="CutFillRatio">Bank yards of cut for one yard of finished fill.</param>
         static private void WriteHaulPlan
             (
             SqliteConnection Connection,
             SqliteTransaction Transaction,
             DesignGrid Grid,
-            HaulData Haul
+            HaulData Haul,
+            double CutFillRatio
             )
         {
             IReadOnlyList<HaulPassDto> Passes = Haul.Payload.OrderedPasses;
@@ -436,7 +447,8 @@ namespace AgGradeDesigner.Core.Export
                     CutStartBinX,
                     CutStartBinY,
                     Pass,
-                    Pair);
+                    Pair,
+                    CutFillRatio);
             }
 
             WriteHaulPaths(Connection, Transaction, Guidance);
@@ -500,6 +512,7 @@ namespace AgGradeDesigner.Core.Export
         /// <param name="CutStartBinY">Design-bin row under blade centre at cut start.</param>
         /// <param name="Pass">Pass sweep endpoints and load.</param>
         /// <param name="Pair">Optional pair timing/cumulative stats.</param>
+        /// <param name="CutFillRatio">Bank yards of cut for one yard of finished fill.</param>
         static private void InsertHaulRoute
             (
             SqliteConnection Connection,
@@ -509,7 +522,8 @@ namespace AgGradeDesigner.Core.Export
             int CutStartBinX,
             int CutStartBinY,
             HaulPassDto Pass,
-            HaulCutFillPairDto? Pair
+            HaulCutFillPairDto? Pair,
+            double CutFillRatio
             )
         {
             const string Sql =
@@ -544,7 +558,10 @@ namespace AgGradeDesigner.Core.Export
                 Command.Parameters.AddWithValue("$HaulDistanceM", Pair?.HaulDistanceM ?? Pass.HaulDistanceM);
                 Command.Parameters.AddWithValue("$RouteTimeSeconds", Pair?.RouteTimeSeconds ?? 0.0);
                 Command.Parameters.AddWithValue("$TotalCutBcyBefore", Pair?.TotalCutBcyBefore ?? 0.0);
-                Command.Parameters.AddWithValue("$TotalFillBcyBefore", Pair?.TotalFillBcyBefore ?? 0.0);
+                // Finished fill, like Data.TotalFillCY, so the two can be compared.
+                Command.Parameters.AddWithValue(
+                    "$TotalFillBcyBefore",
+                    HaulPlanStatistics.ToFinishedFill(Pair?.TotalFillBcyBefore ?? 0.0, CutFillRatio));
                 Command.ExecuteNonQuery();
             }
         }
@@ -772,7 +789,7 @@ namespace AgGradeDesigner.Core.Export
 
             HaulGrid Grid = Project.HaulData!.Grid;
             // Dirt packs down, so a yard of fill takes more than a yard of cut. Designer lists the spots the same way.
-            double CutPerFill = Project.HaulSettings.CutFillRatio;
+            double CutPerFill = HaulPlanStatistics.ResolveCutFillRatio(Project);
             for (int Index = 0; Index < Spots.Count; Index++)
             {
                 FillSpot Spot = Spots[Index];

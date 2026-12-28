@@ -116,6 +116,9 @@ namespace AgGradeDesigner.Core.Export
         /// <summary><c>Data.Name</c> key for design total fill volume (cubic yards).</summary>
         public const string DATA_NAME_TOTAL_FILL_CY = "TotalFillCY";
 
+        /// <summary><c>Data.Name</c> key for the bank yards of cut that make one yard of finished fill.</summary>
+        public const string DATA_NAME_CUT_FILL_RATIO = "CutFillRatio";
+
         /// <summary><c>Data.Name</c> key for completed cut volume (cubic yards).</summary>
         public const string DATA_NAME_COMPLETED_CUT_CY = "CompletedCutCY";
 

@@ -59,11 +59,15 @@ namespace AgGradeDesigner.ViewModels
         [ObservableProperty]
         private bool _HasHaulPlanStatistics;
 
-        /// <summary>Formatted total cut volume label for the haul plan summary.</summary>
+        /// <summary>Formatted cut in the whole design, for comparing the haul plan with the cut sheet.</summary>
+        [ObservableProperty]
+        private string _HaulPlanDesignCutLabel = string.Empty;
+
+        /// <summary>Formatted hauled cut volume label for the haul plan summary.</summary>
         [ObservableProperty]
         private string _HaulPlanTotalCutLabel = string.Empty;
 
-        /// <summary>Formatted total fill volume label for the haul plan summary.</summary>
+        /// <summary>Formatted finished fill volume label for the haul plan summary.</summary>
         [ObservableProperty]
         private string _HaulPlanTotalFillLabel = string.Empty;
 
@@ -1267,8 +1271,10 @@ namespace AgGradeDesigner.ViewModels
 
             _HaulCutFillPairs = Data.Payload.CutFillPairs;
             HaulGuidanceTimeDto? GuidanceTime = Data.Payload.GuidanceTime;
+            double CutFillRatio = HaulPlanStatistics.ResolveCutFillRatio(Data.Payload, _Project.HaulSettings);
             _HaulPlanSummary = HaulPlanStatistics.BuildPlanSummary(
                 _HaulCutFillPairs,
+                CutFillRatio,
                 GuidanceTime?.TotalSeconds);
             HasHaulPlanStatistics = _HaulPlanSummary != null;
 
@@ -1280,11 +1286,12 @@ namespace AgGradeDesigner.ViewModels
             }
 
             DisplayUnitSystem Units = UserSettingsService.Instance.ActiveDisplayUnitsSettings.System;
+            HaulPlanDesignCutLabel = HaulPlanStatistics.FormatBankVolume(HaulPlanStatistics.SumDesignCutBcy(Data.Grid), Units);
             HaulPlanTotalCutLabel = HaulPlanStatistics.FormatBankVolume(_HaulPlanSummary.TotalCutBcy, Units);
-            HaulPlanTotalFillLabel = HaulPlanStatistics.FormatBankVolume(_HaulPlanSummary.TotalFillBcy, Units);
+            HaulPlanTotalFillLabel = HaulPlanStatistics.FormatBankVolume(_HaulPlanSummary.TotalFillCy, Units);
             HaulPlanTotalTimeLabel = HaulPlanStatistics.FormatHours(_HaulPlanSummary.TotalTimeSeconds);
             ApplyHaulDieselCost(Data.Payload.DieselCost);
-            ApplyHaulFinish(Data.Payload.Finish, Units);
+            ApplyHaulFinish(Data.Payload.Finish, CutFillRatio, Units);
             RefreshHaulRouteStatistics(RouteScrubIndex);
             OnPropertyChanged(nameof(ShowHaulPlanStatistics));
         }
@@ -1313,10 +1320,12 @@ namespace AgGradeDesigner.ViewModels
         /// Shows how close the finished field comes to the design.
         /// </summary>
         /// <param name="Finish">What the haul engine measured, or null.</param>
+        /// <param name="CutFillRatio">Bank yards of cut for one yard of finished fill.</param>
         /// <param name="Units">Shown units.</param>
         private void ApplyHaulFinish
             (
             HaulFinishDto? Finish,
+            double CutFillRatio,
             DisplayUnitSystem Units
             )
         {
@@ -1329,7 +1338,9 @@ namespace AgGradeDesigner.ViewModels
             HaulFinishLeftLabel = HaulPlanStatistics.FormatLeftToCut(Finish, Units);
             HaulFinishOutOfReachLabel = HaulPlanStatistics.FormatBankVolume(Finish.OutOfReachBcy, Units);
             ShowHaulFinishFill = Finish.LeftToFillBcy != null;
-            HaulFinishFillLabel = HaulPlanStatistics.FormatBankVolume(Finish.LeftToFillBcy ?? 0.0, Units);
+            HaulFinishFillLabel = HaulPlanStatistics.FormatBankVolume(
+                HaulPlanStatistics.ToFinishedFill(Finish.LeftToFillBcy ?? 0.0, CutFillRatio),
+                Units);
             bool Early = HaulPlanStatistics.StoppedEarly(Finish);
             HaulFinishStopLabel = Early ? string.Empty : Finish.StopReason;
             HaulFinishStoppedEarlyLabel = Early
@@ -1419,7 +1430,7 @@ namespace AgGradeDesigner.ViewModels
 
             DisplayUnitSystem Units = UserSettingsService.Instance.ActiveDisplayUnitsSettings.System;
             // Dirt packs down, so a yard of fill takes more than a yard of cut. Loads are counted the same way.
-            double CutPerFill = _Project.HaulSettings.CutFillRatio;
+            double CutPerFill = HaulPlanStatistics.ResolveCutFillRatio(_Project);
             FillSpotRows = Spots
                 .Select((Spot, Index) => new FillSpotRow(
                     (Index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -1484,7 +1495,7 @@ namespace AgGradeDesigner.ViewModels
             DisplayUnitSystem Units = UserSettingsService.Instance.ActiveDisplayUnitsSettings.System;
             HaulRouteTimeBeforeLabel = HaulPlanStatistics.FormatHours(RouteStats.TimeBeforeSeconds);
             HaulRouteCutBeforeLabel = HaulPlanStatistics.FormatBankVolume(RouteStats.CutBeforeBcy, Units);
-            HaulRouteFillBeforeLabel = HaulPlanStatistics.FormatBankVolume(RouteStats.FillBeforeBcy, Units);
+            HaulRouteFillBeforeLabel = HaulPlanStatistics.FormatBankVolume(RouteStats.FillBeforeCy, Units);
             HaulRouteLoadLabel = HaulPlanStatistics.FormatBankVolume(RouteStats.LoadBcy, Units);
             HaulRouteTimeLabel = HaulPlanStatistics.FormatHours(RouteStats.RouteTimeSeconds);
             HaulRouteCutCompleteLabel = HaulPlanStatistics.FormatCutCompletePercent(RouteStats.CutCompleteFraction);
@@ -1511,6 +1522,7 @@ namespace AgGradeDesigner.ViewModels
             (
             )
         {
+            HaulPlanDesignCutLabel = string.Empty;
             HaulPlanTotalCutLabel = string.Empty;
             HaulPlanTotalFillLabel = string.Empty;
             HaulPlanTotalTimeLabel = string.Empty;

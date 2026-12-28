@@ -422,6 +422,8 @@ namespace AgGradeDesigner.Core.Tests.Haul
             }
 
             Assert.Equal(Data.Payload.CutFillPairs.Count, Read.Payload.CutFillPairs.Count);
+            Assert.NotNull(Read.Payload.CutFillRatio);
+            Assert.Equal(Data.Payload.CutFillRatio, Read.Payload.CutFillRatio);
             Assert.Equal(Data.Payload.Finish!.FinishedShare, Read.Payload.Finish!.FinishedShare);
             Assert.NotNull(Read.Payload.Finish.LeftToCutBcy);
             Assert.NotNull(Read.Payload.Finish.LeftToFillBcy);

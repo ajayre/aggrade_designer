@@ -166,6 +166,9 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>How close the finished field comes to the design.</summary>
         public HaulFinishDto? Finish { get; set; }
 
+        /// <summary>Bank yards of cut for one yard of finished fill the plan was made with. Null in plans saved before it was kept.</summary>
+        public double? CutFillRatio { get; set; }
+
         /// <summary>Center pivot and where to park its arm, or null when the plan has none.</summary>
         public HaulPivotDto? Pivot { get; set; }
     }

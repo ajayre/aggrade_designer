@@ -256,6 +256,8 @@ HaulPaths (
 
 **[6.3.3]** Per-route stats **shall** be written to **`HaulRoutes`** when a haul plan is present; otherwise **`HaulRoutes`** **shall** be empty.
 
+**[6.3.4]** **`Data.CutFillRatio`** **shall** be the bank yards of cut for one yard of finished fill: the ratio the haul plan was made with, or the project's haul setting when there is no plan. Control **shall** use it in place of a fixed ratio.
+
 ### 6.4 Flow arrows → `HaulArrows`
 
 **[6.4.1]** When a haul **flow field** is present, export **shall** populate **`HaulArrows`** with **`(Latitude, Longitude, Heading)`** from Designer **flow field** samples, heading **degrees clockwise from north** (**`atan2(east, north)`**, normalized to **`[0, 360)`**).
@@ -270,7 +272,7 @@ HaulPaths (
 
 **[6.5.2]** For each valid bin: **`InitialHeightM`** = existing (m); **`CurrentHeightM`** = existing (m) at export; **`TargetHeightM`** = proposed (m); centroids from the bin; nodata **`-1000`**.
 
-**[6.5.3]** **`Data`** **shall** include at least the Control-familiar keys: **`GridWidth`**, **`GridHeight`**, **`MeanLat`**, **`MeanLon`**, **`MinX`**, **`MinY`**, **`MaxX`**, **`MaxY`**, **`MinLat`**, **`MinLon`**, **`MaxLat`**, **`MaxLon`**, **`TotalCutCY`**, **`TotalFillCY`**, **`CompletedCutCY`**, **`CompletedFillCY`**, **`Calibrated`**, **`HeightOffsetM`**, **`EastingOffsetM`**, **`NorthingOffsetM`**.
+**[6.5.3]** **`Data`** **shall** include at least the Control-familiar keys: **`GridWidth`**, **`GridHeight`**, **`MeanLat`**, **`MeanLon`**, **`MinX`**, **`MinY`**, **`MaxX`**, **`MaxY`**, **`MinLat`**, **`MinLon`**, **`MaxLat`**, **`MaxLon`**, **`TotalCutCY`**, **`TotalFillCY`**, **`CutFillRatio`**, **`CompletedCutCY`**, **`CompletedFillCY`**, **`Calibrated`**, **`HeightOffsetM`**, **`EastingOffsetM`**, **`NorthingOffsetM`**.
 
 **[6.5.4]** At export, calibration offsets **shall** be **`0`** and **`Calibrated`** false unless a later revision defines otherwise.
 
@@ -418,7 +420,7 @@ CREATE INDEX idx_opbin_operation ON LevelingOperationBin (OperationId);
 CREATE INDEX idx_opbin_xy ON LevelingOperationBin (X, Y);
 ```
 
-**[A.1.3]** Required **`Data.Name`** keys: **`GridWidth`**, **`GridHeight`**, **`MeanLat`**, **`MeanLon`**, **`MinX`**, **`MinY`**, **`MaxX`**, **`MaxY`**, **`MinLat`**, **`MinLon`**, **`MaxLat`**, **`MaxLon`**, **`TotalCutCY`**, **`TotalFillCY`**, **`CompletedCutCY`** (=0), **`CompletedFillCY`** (=0), **`Calibrated`** (=0), **`HeightOffsetM`** (=0), **`EastingOffsetM`** (=0), **`NorthingOffsetM`** (=0).
+**[A.1.3]** Required **`Data.Name`** keys: **`GridWidth`**, **`GridHeight`**, **`MeanLat`**, **`MeanLon`**, **`MinX`**, **`MinY`**, **`MaxX`**, **`MaxY`**, **`MinLat`**, **`MinLon`**, **`MaxLat`**, **`MaxLon`**, **`TotalCutCY`**, **`TotalFillCY`**, **`CutFillRatio`**, **`CompletedCutCY`** (=0), **`CompletedFillCY`** (=0), **`Calibrated`** (=0), **`HeightOffsetM`** (=0), **`EastingOffsetM`** (=0), **`NorthingOffsetM`** (=0).
 
 **[A.1.4]** Optional provenance: **`ProducerDesigner`** = **`1`**.
 
@@ -482,6 +484,8 @@ CREATE UNIQUE INDEX idx_haulroutes_path ON HaulRoutes (HaulPath);
 ```
 
 **[A.3.3]** Mapped from **`HaulPassDto`** + **`HaulCutFillPairDto`**. Zero rows when no haul plan.
+
+**[A.3.4]** **`LoadBcy`** and **`TotalCutBcyBefore`** are **bank** cubic yards of cut. **`TotalFillBcyBefore`** **shall** be cubic yards of **finished fill** (the dirt placed divided by the plan's cut to fill ratio), so it compares with **`Data.TotalFillCY`**. The column keeps its name.
 
 ### A.4 Pivot tables
 

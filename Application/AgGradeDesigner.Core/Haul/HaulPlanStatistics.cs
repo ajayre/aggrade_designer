@@ -1,5 +1,7 @@
 using System.Globalization;
 
+using AgGradeDesigner.Core.Geo;
+using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Units;
 
 namespace AgGradeDesigner.Core.Haul
@@ -9,11 +11,14 @@ namespace AgGradeDesigner.Core.Haul
     /// </summary>
     public sealed class HaulPlanSummary
     {
-        /// <summary>Total field cut volume in BCY after all routes complete.</summary>
+        /// <summary>Cut hauled by all routes in BCY. Cut the plan leaves behind is not in it.</summary>
         public double TotalCutBcy { get; init; }
 
-        /// <summary>Total field fill volume in BCY after all routes complete.</summary>
-        public double TotalFillBcy { get; init; }
+        /// <summary>Finished fill placed by all routes in cubic yards.</summary>
+        public double TotalFillCy { get; init; }
+
+        /// <summary>Bank yards of cut for one yard of finished fill.</summary>
+        public double CutFillRatio { get; init; }
 
         /// <summary>Total estimated plan time in seconds.</summary>
         public double TotalTimeSeconds { get; init; }
@@ -36,8 +41,8 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>Cumulative cut BCY completed before this route starts.</summary>
         public double CutBeforeBcy { get; init; }
 
-        /// <summary>Cumulative fill BCY completed before this route starts.</summary>
-        public double FillBeforeBcy { get; init; }
+        /// <summary>Finished fill placed before this route starts, in cubic yards.</summary>
+        public double FillBeforeCy { get; init; }
 
         /// <summary>Load moved on this route in BCY.</summary>
         public double LoadBcy { get; init; }
@@ -73,9 +78,78 @@ namespace AgGradeDesigner.Core.Haul
         private const string DIESEL_COST_PREFIX = "$";
 
         /// <summary>
+        /// Finds the cut to fill ratio a plan was made with.
+        /// </summary>
+        /// <param name="Payload">Haul plan.</param>
+        /// <param name="Settings">Project's haul settings, for a plan saved without its ratio.</param>
+        /// <returns>Bank yards of cut for one yard of finished fill.</returns>
+        public static double ResolveCutFillRatio
+            (
+            HaulPersistedPayload Payload,
+            HaulSettings Settings
+            )
+        {
+            return Payload.CutFillRatio ?? Settings.CutFillRatio;
+        }
+
+        /// <summary>
+        /// Finds the project's cut to fill ratio: the one its haul plan was made with, or the haul setting without a plan.
+        /// </summary>
+        /// <param name="Project">Project.</param>
+        /// <returns>Bank yards of cut for one yard of finished fill.</returns>
+        public static double ResolveCutFillRatio
+            (
+            ProjectDocument Project
+            )
+        {
+            return Project.HaulData is HaulData Haul
+                ? ResolveCutFillRatio(Haul.Payload, Project.HaulSettings)
+                : Project.HaulSettings.CutFillRatio;
+        }
+
+        /// <summary>
+        /// Converts dirt measured where it was cut to the fill it makes. Dirt packs down, so the fill is smaller.
+        /// </summary>
+        /// <param name="CutBcy">Bank cubic yards of cut.</param>
+        /// <param name="CutFillRatio">Bank yards of cut for one yard of finished fill.</param>
+        /// <returns>Cubic yards of finished fill.</returns>
+        public static double ToFinishedFill
+            (
+            double CutBcy,
+            double CutFillRatio
+            )
+        {
+            return CutBcy / CutFillRatio;
+        }
+
+        /// <summary>
+        /// Adds up all the cut in the ground a plan was made for, with its roads and well pads, the same way the cut sheet does.
+        /// </summary>
+        /// <param name="Grid">Ground before the first haul.</param>
+        /// <returns>Bank cubic yards.</returns>
+        public static double SumDesignCutBcy
+            (
+            HaulGrid Grid
+            )
+        {
+            double DepthM = 0.0;
+            for (int Row = 0; Row < Grid.Height; Row++)
+            {
+                for (int Col = 0; Col < Grid.Width; Col++)
+                {
+                    if (Grid.Valid[Row, Col])
+                        DepthM += Math.Max(0.0, Grid.Existing[Row, Col] - Grid.Target[Row, Col]);
+                }
+            }
+
+            return DepthM * Grid.GridSizeM * Grid.GridSizeM * FieldConstants.CUBIC_YARDS_PER_CUBIC_METER;
+        }
+
+        /// <summary>
         /// Builds plan totals from route-ordered cut/fill pairs.
         /// </summary>
         /// <param name="Pairs">Route-ordered cut/fill pairs.</param>
+        /// <param name="CutFillRatio">Bank yards of cut for one yard of finished fill.</param>
         /// <param name="GuidanceTotalTimeSeconds">
         /// Optional guidance-track total time that replaces the sum of pair route times when provided.
         /// </param>
@@ -83,6 +157,7 @@ namespace AgGradeDesigner.Core.Haul
         public static HaulPlanSummary? BuildPlanSummary
             (
             IReadOnlyList<HaulCutFillPairDto> Pairs,
+            double CutFillRatio,
             double? GuidanceTotalTimeSeconds = null
             )
         {
@@ -101,7 +176,8 @@ namespace AgGradeDesigner.Core.Haul
             return new HaulPlanSummary
             {
                 TotalCutBcy = LastPair.TotalCutBcyBefore + LastPair.LoadBcy,
-                TotalFillBcy = LastPair.TotalFillBcyBefore + LastPair.LoadBcy,
+                TotalFillCy = ToFinishedFill(LastPair.TotalFillBcyBefore + LastPair.LoadBcy, CutFillRatio),
+                CutFillRatio = CutFillRatio,
                 TotalTimeSeconds = TotalTimeSeconds,
                 RouteCount = Pairs.Count
             };
@@ -140,7 +216,7 @@ namespace AgGradeDesigner.Core.Haul
                 RouteIndex = Index,
                 TimeBeforeSeconds = TimeBeforeSeconds,
                 CutBeforeBcy = Pair.TotalCutBcyBefore,
-                FillBeforeBcy = Pair.TotalFillBcyBefore,
+                FillBeforeCy = ToFinishedFill(Pair.TotalFillBcyBefore, Summary.CutFillRatio),
                 LoadBcy = Pair.LoadBcy,
                 RouteTimeSeconds = Pair.RouteTimeSeconds,
                 CutCompleteFraction = Math.Clamp(CutCompleteFraction, 0.0, 1.0)
