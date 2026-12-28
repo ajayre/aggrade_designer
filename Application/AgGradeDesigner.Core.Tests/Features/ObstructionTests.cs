@@ -235,6 +235,29 @@ namespace AgGradeDesigner.Core.Tests.Features
         }
 
         /// <summary>
+        /// A place past the field has the height of the nearest edge, and a place in the field has its own.
+        /// </summary>
+        [Fact]
+        public void PastTheField_TheEdgeHeightCarriesOn
+            (
+            )
+        {
+            FieldSurfaceSampler Surface = new FieldSurfaceSampler();
+            Surface.BuildFromProject(HaulPlanTests.OpenAgd("Shop Test Area C.agd"));
+            int Row = Surface.SampleHeight / 2;
+            int East = Enumerable.Range(0, Surface.SampleWidth).Last(Col => Surface.Valid[(Row * Surface.SampleWidth) + Col]);
+            double Lat = Surface.MaxLat - ((Surface.MaxLat - Surface.MinLat) * Row / (Surface.SampleHeight - 1));
+            double Lon = Surface.MinLon + ((Surface.MaxLon - Surface.MinLon) * East / (Surface.SampleWidth - 1));
+            double EdgeM = Surface.Existing[(Row * Surface.SampleWidth) + East];
+            Assert.True(EdgeM > Surface.MinElevation + 0.02);
+
+            Assert.True(double.IsNaN(Surface.SampleExisting(Lat, Lon + 0.0003)));
+            Assert.Equal(EdgeM, Surface.SampleScalarPastEdge(FieldContentView.Existing, Lat, Lon + 0.0003), 1);
+            double Middle = (Surface.MinLon + Surface.MaxLon) / 2.0;
+            Assert.Equal(Surface.SampleProposed(Lat, Middle), Surface.SampleScalarPastEdge(FieldContentView.Proposed, Lat, Middle));
+        }
+
+        /// <summary>
         /// A road through an obstruction shows as one the machine cannot build there.
         /// </summary>
         [Fact]

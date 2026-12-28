@@ -1,7 +1,9 @@
 using Avalonia;
 using Avalonia.Media;
 
+using AgGradeDesigner.Core;
 using AgGradeDesigner.Core.Features;
+using AgGradeDesigner.Core.Models;
 
 namespace AgGradeDesigner.Controls
 {
@@ -18,6 +20,12 @@ namespace AgGradeDesigner.Controls
 
         /// <summary>White line under an outline, so it shows over red ground.</summary>
         private static readonly IPen ObstructionCasingPen = new Pen(Brushes.White, 4.5);
+
+        /// <summary>Longest straight piece of an outline in 3D, in metres. Between its ends the line does not follow the ground.</summary>
+        private const double OBSTRUCTION_STEP_M = 3.0;
+
+        /// <summary>Most pieces one side is split into, so a huge area does not slow the view down.</summary>
+        private const int OBSTRUCTION_MAX_STEPS = 200;
 
         /// <summary>
         /// Draws the saved obstructions and the one being drawn or edited.
@@ -53,7 +61,7 @@ namespace AgGradeDesigner.Controls
             DrawObstruction(Context, Corners, Session.ObstructionName, ObstructionEditFillBrush, FeatureEditRoadPen);
             foreach (DraftVertex Corner in Session.EditableVertices)
             {
-                if (TryProjectFeature(Corner.Latitude, Corner.Longitude, out Point Screen))
+                if (TryProjectObstruction(Corner.Latitude, Corner.Longitude, out Point Screen))
                     DrawFeatureHandle(Context, Screen, FeatureEditFillBrush);
             }
         }
@@ -75,11 +83,12 @@ namespace AgGradeDesigner.Controls
             IPen Outline
             )
         {
+            bool IsArea = Corners.Count >= FieldFeatureSet.MIN_OBSTRUCTION_VERTICES;
             List<Point> Ring = new List<Point>(Corners.Count);
-            foreach (FeatureVertex Corner in Corners)
+            foreach (FeatureVertex Corner in ViewMode == ViewMode.ThreeD ? FollowGround(Corners, IsArea) : Corners)
             {
                 // Leaving out a corner would draw a different area, so nothing is drawn.
-                if (!TryProjectFeature(Corner.Latitude, Corner.Longitude, out Point Screen))
+                if (!TryProjectObstruction(Corner.Latitude, Corner.Longitude, out Point Screen))
                     return;
 
                 Ring.Add(Screen);
@@ -89,13 +98,74 @@ namespace AgGradeDesigner.Controls
                 return;
 
             PolylineGeometry Shape = new PolylineGeometry(Ring, isFilled: true);
-            if (Ring.Count >= FieldFeatureSet.MIN_OBSTRUCTION_VERTICES)
+            if (IsArea)
                 Shape = new PolylineGeometry(Ring.Append(Ring[0]).ToList(), isFilled: true);
 
             Context.DrawGeometry(null, ObstructionCasingPen, Shape);
             Context.DrawGeometry(Fill, Outline, Shape);
-            if (Ring.Count >= FieldFeatureSet.MIN_OBSTRUCTION_VERTICES)
+            if (IsArea)
                 DrawObstructionName(Context, Ring, Name);
+        }
+
+        /// <summary>
+        /// Splits the sides into short pieces, so an outline goes over the ground instead of through it.
+        /// </summary>
+        /// <param name="Corners">Corners in order.</param>
+        /// <param name="IsClosed">True when the last corner joins the first.</param>
+        /// <returns>The corners with places between them.</returns>
+        private static List<FeatureVertex> FollowGround
+            (
+            IReadOnlyList<FeatureVertex> Corners,
+            bool IsClosed
+            )
+        {
+            List<FeatureVertex> Path = new List<FeatureVertex>();
+            for (int Index = 0; Index < Corners.Count; Index++)
+            {
+                FeatureVertex From = Corners[Index];
+                Path.Add(From);
+                if (!IsClosed && (Index == Corners.Count - 1))
+                    break;
+
+                FeatureVertex To = Corners[(Index + 1) % Corners.Count];
+                double NorthM = (To.Latitude - From.Latitude) * FieldConstants.METRES_PER_DEGREE_LAT;
+                double EastM = (To.Longitude - From.Longitude) * FieldConstants.METRES_PER_DEGREE_LAT * Math.Cos(From.Latitude * Math.PI / 180.0);
+                double Pieces = Math.Clamp(Math.Ceiling(Math.Sqrt((NorthM * NorthM) + (EastM * EastM)) / OBSTRUCTION_STEP_M), 1.0, OBSTRUCTION_MAX_STEPS);
+                for (int Piece = 1; Piece < Pieces; Piece++)
+                {
+                    double Share = Piece / Pieces;
+                    Path.Add(new FeatureVertex(
+                        From.Latitude + ((To.Latitude - From.Latitude) * Share),
+                        From.Longitude + ((To.Longitude - From.Longitude) * Share)));
+                }
+            }
+
+            return Path;
+        }
+
+        /// <summary>
+        /// Projects a place on an outline. In 3D it goes on the existing ground, because that is what stays inside.
+        /// The design next to it can be far higher or lower, and a corner on the step between them could land on either.
+        /// </summary>
+        /// <param name="Latitude">Latitude in decimal degrees.</param>
+        /// <param name="Longitude">Longitude in decimal degrees.</param>
+        /// <param name="Screen">Screen position in pixels.</param>
+        /// <returns>True when the projection succeeds.</returns>
+        private bool TryProjectObstruction
+            (
+            double Latitude,
+            double Longitude,
+            out Point Screen
+            )
+        {
+            if ((ViewMode != ViewMode.ThreeD) || (ResolveContentView() == FieldContentView.CutFill))
+                return TryProjectFeature(Latitude, Longitude, out Screen);
+
+            EnsureSurfaceBuiltForFit();
+            double HeightM = _Surface.SampleScalarPastEdge(FieldContentView.Existing, Latitude, Longitude);
+            bool Placed = ProjectToolPointToScreen(Latitude, Longitude, out float ScreenX, out float ScreenY, FlatPlane: false, HeightM);
+            Screen = new Point(ScreenX, ScreenY);
+            return Placed;
         }
 
         /// <summary>
@@ -162,7 +232,11 @@ namespace AgGradeDesigner.Controls
             if (Math.Abs(Twice) < 1.0)
                 return new Point(Ring.Average(Corner => Corner.X), Ring.Average(Corner => Corner.Y));
 
-            return Ring[0] + new Point(X / (3.0 * Twice), Y / (3.0 * Twice));
+            Point Centre = Ring[0] + new Point(X / (3.0 * Twice), Y / (3.0 * Twice));
+            // Seen edge on, an outline crosses itself and its sides nearly cancel, which can throw the centre far away.
+            bool IsAmongCorners = (Centre.X >= Ring.Min(Corner => Corner.X)) && (Centre.X <= Ring.Max(Corner => Corner.X)) &&
+                (Centre.Y >= Ring.Min(Corner => Corner.Y)) && (Centre.Y <= Ring.Max(Corner => Corner.Y));
+            return IsAmongCorners ? Centre : new Point(Ring.Average(Corner => Corner.X), Ring.Average(Corner => Corner.Y));
         }
     }
 }

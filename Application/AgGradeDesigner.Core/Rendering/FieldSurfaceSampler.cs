@@ -1767,6 +1767,81 @@ namespace AgGradeDesigner.Core.Rendering
 
 
         /// <summary>
+        /// Samples the ground at a place, and carries the height of the nearest field edge out to a place past it.
+        /// </summary>
+        /// <param name="View">Scalar channel to sample.</param>
+        /// <param name="Lat">Sample latitude in decimal degrees.</param>
+        /// <param name="Lon">Sample longitude in decimal degrees.</param>
+        /// <returns>Value in metres, or NaN when the field has no samples.</returns>
+        public double SampleScalarPastEdge
+            (
+            FieldContentView View,
+            double Lat,
+            double Lon
+            )
+        {
+            double Value = SampleScalar(View, Lat, Lon);
+            if (double.IsFinite(Value) || (SampleWidth < 2) || (SampleHeight < 2))
+                return Value;
+
+            // Every build makes a new mask, so the edge found for this one stays right.
+            (bool[] Mask, int[] Samples) Edge = _FieldEdge;
+            if (!ReferenceEquals(Edge.Mask, Valid))
+            {
+                Edge = (Valid, FindEdgeSamples());
+                _FieldEdge = Edge;
+            }
+
+            double LatStep = (MaxLat - MinLat) / (SampleHeight - 1);
+            // A degree of longitude is shorter than a degree of latitude.
+            double Narrowing = Math.Cos(Lat * Math.PI / 180.0);
+            double LonStep = (MaxLon - MinLon) / (SampleWidth - 1);
+            int Nearest = -1;
+            double BestSq = double.MaxValue;
+            foreach (int Idx in Edge.Samples)
+            {
+                double North = MaxLat - ((Idx / SampleWidth) * LatStep) - Lat;
+                double East = (MinLon + ((Idx % SampleWidth) * LonStep) - Lon) * Narrowing;
+                double Sq = (North * North) + (East * East);
+                if (Sq >= BestSq)
+                    continue;
+
+                BestSq = Sq;
+                Nearest = Idx;
+            }
+
+            return Nearest < 0 ? double.NaN : GetScalarAtIndex(View, Nearest);
+        }
+
+        /// <summary>The samples along the field edge, and the mask they were found in.</summary>
+        private (bool[] Mask, int[] Samples) _FieldEdge = (Array.Empty<bool>(), Array.Empty<int>());
+
+        /// <summary>
+        /// Lists the samples in the field that have a neighbour outside it.
+        /// </summary>
+        /// <returns>Sample indexes.</returns>
+        private int[] FindEdgeSamples
+            (
+            )
+        {
+            List<int> Found = new List<int>();
+            for (int Idx = 0; Idx < Valid.Length; Idx++)
+            {
+                if (!Valid[Idx])
+                    continue;
+
+                int Sx = Idx % SampleWidth;
+                int Sy = Idx / SampleWidth;
+                bool Surrounded = (Sx > 0) && (Sx < SampleWidth - 1) && (Sy > 0) && (Sy < SampleHeight - 1) &&
+                    Valid[Idx - 1] && Valid[Idx + 1] && Valid[Idx - SampleWidth] && Valid[Idx + SampleWidth];
+                if (!Surrounded)
+                    Found.Add(Idx);
+            }
+
+            return Found.ToArray();
+        }
+
+        /// <summary>
 
         /// Performs bilinear interpolation with nearest-neighbour fallback for partial corners.
 

@@ -676,6 +676,7 @@ namespace AgGradeDesigner.Controls
         /// <param name="ScreenX">Output screen X in pixels.</param>
         /// <param name="ScreenY">Output screen Y in pixels.</param>
         /// <param name="FlatPlane">True to leave out the height, for a map that is drawn flat.</param>
+        /// <param name="HeightM">Height to draw at in metres, or null for the height of the surface shown there.</param>
         /// <returns>True when projection succeeds.</returns>
         private bool ProjectToolPointToScreen
             (
@@ -683,7 +684,8 @@ namespace AgGradeDesigner.Controls
             double Longitude,
             out float ScreenX,
             out float ScreenY,
-            bool FlatPlane
+            bool FlatPlane,
+            double? HeightM = null
             )
         {
             ScreenX = 0f;
@@ -735,8 +737,10 @@ namespace AgGradeDesigner.Controls
             if (_IsDrawingFeatureOverlay)
                 _FeatureOverlayCamera = Camera;
 
-            double DisplayElevation = ResolveToolFeatureDisplayElevation(Latitude, Longitude);
-            // A road point past the field has no surface sample. Project it on the field's lowest ground so the marker stays on the map.
+            double DisplayElevation = HeightM ?? ResolveToolFeatureDisplayElevation(Latitude, Longitude);
+            // A point past the field has no surface sample. The height of the nearest edge is carried out to it.
+            if (!double.IsFinite(DisplayElevation))
+                DisplayElevation = _Surface.SampleScalarPastEdge(ContentView, Latitude, Longitude);
             if (double.IsNaN(DisplayElevation) || double.IsInfinity(DisplayElevation))
                 DisplayElevation = _Surface.ResolveMinElevation(ContentView);
 
