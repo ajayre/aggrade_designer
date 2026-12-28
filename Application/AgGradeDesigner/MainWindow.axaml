@@ -254,6 +254,7 @@
                     HaulFrameKind="{Binding HaulFrameKind}"
                     HaulThreeDRouteScrubIndex="{Binding HaulThreeDRouteScrubIndex}"
                     HaulRouteScrubIndex="{Binding RouteScrubIndex}"/>
+                <controls:DesignStatisticsOverlay Grid.Row="0" DataContext="{Binding}"/>
                 <Border Grid.Row="0" Background="#CC111111" IsVisible="{Binding IsViewerBusy}">
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12">
                         <ProgressBar Minimum="0" Maximum="100" Value="{Binding ViewerBusyProgress}"
@@ -276,10 +277,36 @@
                                      Width="240" Height="6"/>
                         <TextBlock Text="{Binding DesignBusyMessage}" HorizontalAlignment="Center"
                                    Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                        <TextBlock Text="{Binding DesignBusyDetail}" HorizontalAlignment="Center"
+                                   IsVisible="{Binding DesignBusyDetail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                   FontSize="12" Opacity="0.8"
+                                   Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                        <Button Content="Cancel" Classes="dialog-button" HorizontalAlignment="Center"
+                                IsVisible="{Binding CanCancelHaulGeneration}"
+                                Command="{Binding CancelHaulGenerationCommand}"/>
                     </StackPanel>
                 </Border>
                 <controls:HaulRouteScrubOverlay x:Name="FullHaulRouteScrubOverlay" Grid.Row="0" DataContext="{Binding}"/>
                 <controls:HaulPlanStatisticsOverlay Grid.Row="0" DataContext="{Binding}"/>
+                <Border Grid.Row="0" Classes="haul-plan-statistics-panel"
+                        IsVisible="{Binding ShowDesignOverlayKey}"
+                        IsHitTestVisible="False"
+                        HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,12,12">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Proposed surface" FontWeight="SemiBold"/>
+                        <TextBlock Text="The whole proposed surface, in the colors of the elevation legend. Raise Opacity to compare it with the ground."
+                                   IsVisible="{Binding IsGroundHidden}" TextWrapping="Wrap" MaxWidth="250" HorizontalAlignment="Left"/>
+                        <Grid IsVisible="{Binding !IsGroundHidden}"
+                              ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="6">
+                            <Border Grid.Row="0" Width="28" Height="16" Background="#969EEB9E" BorderBrush="#14183C" BorderThickness="1"/>
+                            <TextBlock Grid.Row="0" Grid.Column="1" Text="White sheet over ground: needs fill"/>
+                            <Border Grid.Row="1" Width="28" Height="16" Background="#00CD00" BorderBrush="#5914183C" BorderThickness="1"/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="Clear ground, faint grid: needs cut"/>
+                            <Border Grid.Row="2" Width="28" Height="16" Background="#00CD00" BorderBrush="#14183C" BorderThickness="1"/>
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="Clear ground, dark grid: finished"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
                 <GridSplitter x:Name="BottomPaletteSplitter"
                               Grid.Row="1"
                               Height="4"
@@ -338,7 +365,7 @@
                                 Command="{Binding SelectHaulCommand}"/>
 
                         <TextBlock Classes="section-header" Text="DISPLAY OPTIONS"/>
-                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
                             <TextBlock Grid.Row="0" Grid.Column="0" Text="Survey Points" VerticalAlignment="Center"
                                        Foreground="{StaticResource AgTextPrimaryBrush}"/>
                             <ToggleSwitch Grid.Row="0" Grid.Column="1" IsChecked="{Binding SurveyPointsToggle}" IsEnabled="{Binding SurveyPointsToggleEnabled}"/>
@@ -363,13 +390,17 @@
                                        Foreground="{StaticResource AgTextPrimaryBrush}"/>
                             <ToggleSwitch Grid.Row="5" Grid.Column="1" IsChecked="{Binding HaulFlowToggle}" IsEnabled="{Binding HaulFlowToggleEnabled}"/>
 
-                            <TextBlock Grid.Row="6" Grid.Column="0" Text="Satellite" VerticalAlignment="Center"
+                            <TextBlock Grid.Row="6" Grid.Column="0" Text="Proposed" VerticalAlignment="Center"
                                        Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                            <ToggleSwitch Grid.Row="6" Grid.Column="1" IsChecked="{Binding SatelliteToggle}" IsEnabled="{Binding HasSurvey}"/>
+                            <ToggleSwitch Grid.Row="6" Grid.Column="1" IsChecked="{Binding DesignOverlayToggle}" IsEnabled="{Binding DesignOverlayToggleEnabled}"/>
 
-                            <TextBlock Grid.Row="7" Grid.Column="0" Text="Features" VerticalAlignment="Center"
+                            <TextBlock Grid.Row="7" Grid.Column="0" Text="Satellite" VerticalAlignment="Center"
                                        Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                            <ToggleSwitch Grid.Row="7" Grid.Column="1" IsChecked="{Binding FeaturesToggle}" IsEnabled="{Binding HasSurvey}"/>
+                            <ToggleSwitch Grid.Row="7" Grid.Column="1" IsChecked="{Binding SatelliteToggle}" IsEnabled="{Binding HasSurvey}"/>
+
+                            <TextBlock Grid.Row="8" Grid.Column="0" Text="Features" VerticalAlignment="Center"
+                                       Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                            <ToggleSwitch Grid.Row="8" Grid.Column="1" IsChecked="{Binding FeaturesToggle}" IsEnabled="{Binding HasSurvey}"/>
                         </Grid>
 
                         <TextBlock Classes="section-header" Text="VERTICAL EXAGGERATION"

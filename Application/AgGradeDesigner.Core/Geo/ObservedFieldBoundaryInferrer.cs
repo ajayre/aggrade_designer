@@ -3,6 +3,9 @@ using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Survey;
 
+using NetTopologySuite.Algorithm.Hull;
+using NetTopologySuite.Geometries;
+
 namespace AgGradeDesigner.Core.Geo
 {
     /// <summary>
@@ -15,6 +18,23 @@ namespace AgGradeDesigner.Core.Geo
 
         /// <summary>Morphological close passes applied to the observed-cell mask.</summary>
         private const int MORPHOLOGY_CLOSE_PASSES = 2;
+
+        /// <summary>
+        /// Longest straight edges allowed in the outline of a field that was surveyed in tracks, in metres, tried in turn.
+        /// An edge has to be longer than the space between tracks, or the outline goes in between them.
+        /// </summary>
+        private static readonly double[] TRACK_EDGE_LENGTHS_M = { 5.0, 10.0, 20.0, 40.0 };
+
+        /// <summary>
+        /// Share of the ground inside the loosest outline that a tighter one must hold. One that goes in between the tracks holds less.
+        /// </summary>
+        private const double MIN_TRACK_AREA_SHARE = 0.95;
+
+        /// <summary>Cells taken off each side of the ground to tell a field from a driven line.</summary>
+        private const int LINE_ERODE_PASSES = 4;
+
+        /// <summary>Share of the ground that must be left after that when it is a field.</summary>
+        private const double MIN_SOLID_SHARE = 0.5;
 
         /// <summary>Padding around observed UTM extent when rasterizing for inference.</summary>
         private const double EXTENT_PAD_M = 2.0;
@@ -118,6 +138,13 @@ namespace AgGradeDesigner.Core.Geo
 
             // Going along the edge cell by cell keeps a notch in the field in order. Sorting by angle does not.
             List<(int X, int Y)>? Outline = TraceOutline(Filled, Observed, GridWidth, GridHeight);
+            if (Outline == null || !IsSolid(Filled, GridWidth, GridHeight))
+            {
+                List<(double Lat, double Lon)>? Tracks = TraceTracks(UtmPoints);
+                if (Tracks != null)
+                    return Tracks;
+            }
+
             if (Outline != null)
             {
                 List<(double Lat, double Lon)> Ring = new List<(double Lat, double Lon)>(Outline.Count);
@@ -143,6 +170,59 @@ namespace AgGradeDesigner.Core.Geo
                 return null;
 
             return BoundaryMask.OrderBoundaryLatLon(EdgePoints);
+        }
+
+        /// <summary>
+        /// Finds the outline of a field that was surveyed in spaced tracks. It goes along the outermost samples.
+        /// </summary>
+        /// <param name="Points">Samples.</param>
+        /// <returns>Outline in order, or null when the samples enclose no ground.</returns>
+        private static List<(double Lat, double Lon)>? TraceTracks
+            (
+            IReadOnlyList<UTM.UTMCoordinate> Points
+            )
+        {
+            MultiPoint Samples = new GeometryFactory().CreateMultiPointFromCoords(
+                Points.Select(Point => new NetTopologySuite.Geometries.Coordinate(Point.Easting, Point.Northing)).ToArray());
+            double LoosestAreaM2 = ConcaveHull.ConcaveHullByLength(Samples, TRACK_EDGE_LENGTHS_M[^1]).Area;
+            foreach (double EdgeLengthM in TRACK_EDGE_LENGTHS_M)
+            {
+                if (ConcaveHull.ConcaveHullByLength(Samples, EdgeLengthM) is not Polygon Hull ||
+                    Hull.IsEmpty ||
+                    Hull.Area < LoosestAreaM2 * MIN_TRACK_AREA_SHARE)
+                    continue;
+
+                // The last vertex of the ring repeats the first.
+                List<(double Lat, double Lon)> Ring = new List<(double Lat, double Lon)>();
+                foreach (NetTopologySuite.Geometries.Coordinate Vertex in Hull.ExteriorRing.Coordinates.SkipLast(1))
+                {
+                    UTM.ToLatLon(Points[0].Zone, Points[0].IsNorthernHemisphere, Vertex.X, Vertex.Y, out double Lat, out double Lon);
+                    Ring.Add((Lat, Lon));
+                }
+
+                return Ring;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Tells a field from a driven line. A line joins all its samples too, but there is no ground inside it.
+        /// </summary>
+        /// <param name="Filled">Observed cells with gaps closed and holes filled.</param>
+        /// <param name="GridWidth">Grid width in cells.</param>
+        /// <param name="GridHeight">Grid height in cells.</param>
+        /// <returns>True when most of the ground is away from the edge.</returns>
+        private static bool IsSolid
+            (
+            bool[] Filled,
+            int GridWidth,
+            int GridHeight
+            )
+        {
+            bool[] Ground = LargestComponent(Filled, GridWidth, GridHeight);
+            int Inside = MorphErode(Ground, GridWidth, GridHeight, LINE_ERODE_PASSES).Count(Cell => Cell);
+            return Inside >= Ground.Count(Cell => Cell) * MIN_SOLID_SHARE;
         }
 
         /// <summary>

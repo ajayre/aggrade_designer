@@ -11,6 +11,9 @@ namespace AgGradeDesigner.Core.Models
         /// <summary>Maximum topo/cut-fill overlay opacity percentage.</summary>
         public const double OPACITY_PERCENT_MAX = 100.0;
 
+        /// <summary>Opacity below which the surface counts as hidden.</summary>
+        private const double OPACITY_HIDDEN_BELOW_PERCENT = 0.5;
+
         /// <summary>Default vertical exaggeration multiplier for 3D terrain display.</summary>
         public const double DEFAULT_VERTICAL_EXAGGERATION = 1.0;
         /// <summary>Draw survey point markers.</summary>
@@ -34,7 +37,7 @@ namespace AgGradeDesigner.Core.Models
         /// <summary>Draw the surface water layer decoration over the active field content view.</summary>
         public bool Water { get; set; }
 
-        /// <summary>Reserved; proposed surface is not drawn over existing/cut-fill views.</summary>
+        /// <summary>Draw the proposed surface over the current ground. Only the haul 3D view uses it.</summary>
         public bool DesignOverlay { get; set; }
 
         /// <summary>Draw satellite imagery basemap.</summary>
@@ -45,5 +48,8 @@ namespace AgGradeDesigner.Core.Models
 
         /// <summary>Opacity percentage (0–100) for the active topo or cut/fill colour surface.</summary>
         public double TopoCutFillOpacityPercent { get; set; } = OPACITY_PERCENT_MAX;
+
+        /// <summary>True when the colour surface is faded out completely, which is where its label reads 0%.</summary>
+        public bool IsSurfaceHidden => TopoCutFillOpacityPercent < OPACITY_HIDDEN_BELOW_PERCENT;
     }
 }

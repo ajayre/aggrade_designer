@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AgGrade Test Field Generator</title>
+<link rel="stylesheet" href="leaflet/leaflet.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<aside>
+  <section>
+    <h2>Find the field</h2>
+    <form id="searchForm" class="row">
+      <input id="searchText" type="text" placeholder="Town, address or lat, long" aria-label="Town, address or latitude and longitude">
+      <button type="submit">Go</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>Outline the field</h2>
+    <p id="drawHelp" class="help"></p>
+    <div class="row">
+      <button id="drawButton" class="grow" type="button">Draw outline</button>
+      <button id="undoButton" type="button" title="Ctrl+Z">Undo</button>
+      <button id="clearButton" type="button">Clear</button>
+    </div>
+    <p id="acreage" class="figure" hidden></p>
+    <p id="outlineError" class="warning" hidden></p>
+    <button id="openButton" class="link" type="button">Open a saved field…</button>
+  </section>
+
+  <section>
+    <h2>Check the ground</h2>
+    <button id="checkButton" class="wide" type="button">Show elevations</button>
+    <div id="results" hidden>
+      <div id="ramp"></div>
+      <div class="row spread small"><span id="lowLabel"></span><span id="highLabel"></span></div>
+      <dl>
+        <dt>Relief</dt><dd id="relief"></dd>
+        <dt>Average slope</dt><dd id="slope"></dd>
+        <dt>Cut to a best-fit plane</dt><dd id="cut"></dd>
+        <dt>Elevation data</dt><dd id="source"></dd>
+      </dl>
+      <p id="fieldNote" class="warning" hidden></p>
+    </div>
+    <label id="showReliefLabel" class="check" hidden><input id="showRelief" type="checkbox" checked> Show colors on the map</label>
+    <label id="showPointsLabel" class="check" hidden><input id="showPoints" type="checkbox" checked> Show survey points on the map</label>
+  </section>
+
+  <section>
+    <h2>Generate the survey</h2>
+    <label>Field name <input id="fieldName" type="text" value="Test Field 1" maxlength="80"></label>
+    <details>
+      <summary>Survey settings</summary>
+      <div class="grid">
+        <label>Pass spacing (ft) <input id="passSpacingFt" type="number" min="2" max="500" step="any"></label>
+        <label>Point spacing (ft) <input id="pointSpacingFt" type="number" min="2" max="500" step="any"></label>
+        <label>Boundary spacing (ft) <input id="boundarySpacingFt" type="number" min="2" max="500" step="any"></label>
+        <label>Pass direction (°) <input id="passDirectionDegrees" type="number" min="0" max="360" step="any" placeholder="Auto"></label>
+        <label title="One standard deviation, added to every point">GPS noise (ft) <input id="elevationNoiseFt" type="number" min="0" max="2" step="any"></label>
+        <label>Steering wander (ft) <input id="wanderFt" type="number" min="0" max="20" step="any"></label>
+        <label title="The same field, settings and seed always give the same survey">Random seed <input id="seed" type="number" min="0" max="2000000000" step="1"></label>
+      </div>
+      <button id="resetButton" class="link" type="button">Reset to defaults</button>
+    </details>
+    <p id="estimate" class="small"></p>
+    <button id="generateButton" class="wide primary" type="button">Generate AGS file…</button>
+    <div id="done" hidden>
+      <p id="doneText"></p>
+      <button id="folderButton" class="link" type="button">Open folder</button>
+    </div>
+  </section>
+
+  <p class="small footer">Test data only. Do not grade a real field from these files.</p>
+</aside>
+
+<main>
+  <div id="map"></div>
+  <div id="busy" role="status" hidden></div>
+  <div id="message" role="alert" hidden><span id="messageText"></span><button id="messageClose" type="button">Close</button></div>
+</main>
+
+<dialog id="overwriteDialog">
+  <p id="overwriteText"></p>
+  <form method="dialog" class="row end">
+    <button value="cancel">Cancel</button>
+    <button value="replace" class="primary">Replace</button>
+  </form>
+</dialog>
+
+<script src="leaflet/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

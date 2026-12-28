@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 
+using AgGradeDesigner.Core.Design;
 using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Models;
@@ -36,12 +37,6 @@ namespace AgGradeDesigner.Core.Export.CutSheet
 
         /// <summary>Most elevation bands.</summary>
         private const int MOST_ELEVATION_BANDS = 12;
-
-        /// <summary>Largest distance from a plane that still counts as on it, in metres.</summary>
-        private const double ON_PLANE_M = 0.03;
-
-        /// <summary>Share of the design that must be on its plane for one slope to describe it.</summary>
-        private const double PLANE_SHARE = 0.9;
 
         /// <summary>Room for rounding when a range ends exactly on a step, as a share of the step.</summary>
         private const double STEP_SLACK = 1e-6;
@@ -176,7 +171,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             Summary.MaxFillAt = CellAt(Surface, Frame, Found.HighRow, Found.HighCol);
             Summary.ExistingRangeM = Found.Existing;
             Summary.ProposedRangeM = Found.Proposed;
-            Summary.IsPlane = FitsPlane(Project.DesignGrid!);
+            Summary.IsPlane = DesignPlaneFitter.FitsPlane(Project.DesignGrid!);
             Summary.AddUp();
             return Summary;
         }
@@ -487,33 +482,6 @@ namespace AgGradeDesigner.Core.Export.CutSheet
                 out double Latitude,
                 out double Longitude);
             return Frame.ToLocal(Latitude, Longitude);
-        }
-
-        /// <summary>
-        /// Checks that the design is one plane. An imported design can have several grades, and then its slope is only an average.
-        /// </summary>
-        /// <param name="Grid">Design.</param>
-        /// <returns>True when one slope describes it.</returns>
-        static private bool FitsPlane
-            (
-            DesignGrid Grid
-            )
-        {
-            int Known = 0;
-            int OnPlane = 0;
-            foreach (GridBinData Bin in Grid.Bins)
-            {
-                if (!Bin.Valid || Bin.ExistingM == FieldConstants.BIN_NO_DATA_SENTINEL)
-                    continue;
-
-                double PlaneM = (Grid.PlaneA * (Bin.X + CELL_MIDDLE) * Grid.BinSizeM) +
-                    (Grid.PlaneB * (Bin.Y + CELL_MIDDLE) * Grid.BinSizeM) +
-                    Grid.PlaneC;
-                Known++;
-                OnPlane += Math.Abs(Bin.ProposedM - PlaneM) <= ON_PLANE_M ? 1 : 0;
-            }
-
-            return OnPlane >= Known * PLANE_SHARE;
         }
     }
 }

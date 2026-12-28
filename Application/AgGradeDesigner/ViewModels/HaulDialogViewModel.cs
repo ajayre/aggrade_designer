@@ -260,6 +260,8 @@ namespace AgGradeDesigner.ViewModels
                 "MaxStepMm" => HaulDisplayUnits.DepthToDisplay(Settings.MaxStepMm, Units),
                 "LeaveFieldFt" => HaulDisplayUnits.LengthToDisplay(Settings.LeaveFieldFt, Units),
                 "SwellFactor" => Settings.SwellFactor,
+                // An imported design gives a long decimal. A row that is not edited keeps the exact value.
+                "CutFillRatio" => Math.Round(Settings.CutFillRatio, 3),
                 "CutSpeedMph" => ShownSpeed(Settings.LoadingSpeedMph),
                 "LoadedTravelSpeedMph" => ShownSpeed(Settings.HaulSpeedMph),
                 "FillSpeedMph" => ShownSpeed(Settings.DumpingSpeedMph),
@@ -308,6 +310,9 @@ namespace AgGradeDesigner.ViewModels
                     break;
                 case "SwellFactor":
                     Settings.SwellFactor = Shown;
+                    break;
+                case "CutFillRatio":
+                    Settings.CutFillRatio = Shown;
                     break;
                 case "CutSpeedMph":
                     Settings.LoadingSpeedMph = HaulDisplayUnits.SpeedMphFromDisplay(Shown, Units);

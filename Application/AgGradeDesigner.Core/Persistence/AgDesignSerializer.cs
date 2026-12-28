@@ -109,6 +109,7 @@ namespace AgGradeDesigner.Core.Persistence
             if (DesignEl != null)
                 ReadDesign(DesignEl, Project);
 
+            Project.CopyCutFillRatioToHaul();
             XElement? HaulEl = Root.Element(Ns + "Haul");
             if (HaulEl != null)
                 ReadHaul(HaulEl, Project);
@@ -421,6 +422,7 @@ namespace AgGradeDesigner.Core.Persistence
                 new XAttribute("leaveFieldFt", Settings.LeaveFieldFt.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("scraperCapacityLcy", Settings.ScraperCapacityLcy.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("swellFactor", Settings.SwellFactor.ToString("G17", CultureInfo.InvariantCulture)),
+                new XAttribute("cutFillRatio", Settings.CutFillRatio.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("bladeWidthMm", Settings.BladeWidthMm.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("maxDepthMm", Settings.MaxDepthMm.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("toleranceMm", Settings.ToleranceMm.ToString("G17", CultureInfo.InvariantCulture)),
@@ -521,7 +523,10 @@ namespace AgGradeDesigner.Core.Persistence
             ProjectDocument Project
             )
         {
+            // intent: in a project saved before the haul settings had this ratio, the haul used the one of the design
+            double DesignCutFillRatio = Project.HaulSettings.CutFillRatio;
             ReadHaulSettings(HaulEl, Project.HaulSettings);
+            Project.HaulSettings.CutFillRatio = ParseAttrDouble(HaulEl, "cutFillRatio", DesignCutFillRatio);
 
             string? PayloadJson = HaulEl.Element(Ns + "Payload")?.Value;
             if (PayloadJson != null)

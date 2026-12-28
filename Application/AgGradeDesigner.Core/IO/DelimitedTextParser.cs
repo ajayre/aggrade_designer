@@ -68,7 +68,9 @@ namespace AgGradeDesigner.Core.IO
             if (AfterThird < Line.Length)
             {
                 FourthFieldStart = AfterThird;
-                FourthFieldLength = Line.Length - AfterThird;
+                // A comments column can follow, so the field ends at the next comma.
+                int Comma = Line[AfterThird..].IndexOf(',');
+                FourthFieldLength = Comma < 0 ? Line.Length - AfterThird : Comma;
             }
 
             return true;

@@ -32,14 +32,24 @@
             <StackPanel Spacing="4" IsVisible="{Binding ShowHaulFinish}">
                 <Border Height="1" Background="{StaticResource AgBorderBrush}" Margin="0,2"/>
                 <TextBlock Text="Finished field" FontWeight="SemiBold"/>
-                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="4">
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="4">
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding HaulFinishToleranceCaption}" Opacity="0.75"/>
                     <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding HaulFinishShareLabel}" HorizontalAlignment="Right"/>
                     <TextBlock Grid.Row="1" Grid.Column="0" Text="Left to cut" Opacity="0.75"/>
                     <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding HaulFinishLeftLabel}" HorizontalAlignment="Right"/>
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Out of reach" Opacity="0.75"/>
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Cut out of reach" Opacity="0.75"/>
                     <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding HaulFinishOutOfReachLabel}" HorizontalAlignment="Right"/>
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Left to fill" Opacity="0.75"
+                               IsVisible="{Binding ShowHaulFinishFill}"/>
+                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding HaulFinishFillLabel}" HorizontalAlignment="Right"
+                               IsVisible="{Binding ShowHaulFinishFill}"/>
                 </Grid>
+                <TextBlock Text="{Binding HaulFinishStopLabel}" Opacity="0.75" TextWrapping="Wrap" MaxWidth="220" HorizontalAlignment="Left"
+                           IsVisible="{Binding HaulFinishStopLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                <Border Background="#FFF3CD" CornerRadius="3" Padding="6,4"
+                        IsVisible="{Binding HaulFinishStoppedEarlyLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                    <TextBlock Text="{Binding HaulFinishStoppedEarlyLabel}" TextWrapping="Wrap" MaxWidth="220" HorizontalAlignment="Left"/>
+                </Border>
             </StackPanel>
 
             <Border Height="1" Background="{StaticResource AgBorderBrush}" Margin="0,2"/>

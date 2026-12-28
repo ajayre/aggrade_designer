@@ -422,6 +422,13 @@
             and hauls that would strand dirt somewhere else score worse.
             </summary>
         </member>
+        <member name="M:HaulBuilder.DirtGuide.#ctor(HaulBuilder.Ground,System.Action{System.Double})">
+            <summary>
+            Matches the cuts of a field to its fills.
+            </summary>
+            <param name="Ground">The field as it is now.</param>
+            <param name="Matched">Told the share of the cuts matched so far, from 0 to 1. On a big field the matching takes seconds.</param>
+        </member>
         <member name="P:HaulBuilder.DirtGuide.AverageCarryM">
             <summary>Metres the average yard would be carried in the best possible plan.</summary>
         </member>
@@ -434,7 +441,7 @@
         <member name="M:HaulBuilder.DirtGuide.Fill(System.Double,System.Double)">
             <summary>Worth of dumping here, in metres of carrying.</summary>
         </member>
-        <member name="M:HaulBuilder.DirtGuide.Match(System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double,System.Double}},System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double,System.Double}},System.Action{System.Int32,System.Int32,System.Double})">
+        <member name="M:HaulBuilder.DirtGuide.Match(System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double,System.Double}},System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double,System.Double}},System.Action{System.Int32,System.Int32,System.Double},System.Action{System.Double})">
             <summary>
             Exact least-carry matching by shortest augmenting paths.
             Returns worths U and V with U[i] + V[j] never above the distance from i to j.
@@ -716,26 +723,29 @@
         <member name="T:HaulBuilder.HaulBuilderEngine">
             <summary>Plans the hauls that turn a surveyed field into its design.</summary>
         </member>
-        <member name="M:HaulBuilder.HaulBuilderEngine.Run(HaulBuilder.HaulBuilderOptions,System.IProgress{System.Double},System.Threading.CancellationToken)">
+        <member name="F:HaulBuilder.HaulBuilderEngine.PLANNING_FROM">
+            <summary>Share of the run done when the planning of hauls starts, and when it ends.</summary>
+        </member>
+        <member name="M:HaulBuilder.HaulBuilderEngine.Run(HaulBuilder.HaulBuilderOptions,System.IProgress{HaulBuilder.HaulProgress},System.Threading.CancellationToken)">
             <summary>
             Makes a plan.
             </summary>
             <param name="Options">The job, the machine and the fuel.</param>
-            <param name="Progress">Told the share of the cut that has been planned, from 0 to 1.</param>
+            <param name="Progress">Told how far the run has got and what it is doing.</param>
             <param name="Cancel">Stops the run.</param>
             <returns>The plan. It has been driven over the original survey and measured.</returns>
         </member>
-        <member name="M:HaulBuilder.HaulBuilderEngine.Run(HaulBuilder.HaulBuilderOptions,HaulBuilder.AgdField,System.IProgress{System.Double},System.Threading.CancellationToken)">
+        <member name="M:HaulBuilder.HaulBuilderEngine.Run(HaulBuilder.HaulBuilderOptions,HaulBuilder.AgdField,System.IProgress{HaulBuilder.HaulProgress},System.Threading.CancellationToken)">
             <summary>
             Makes a plan for a field that has already been read.
             </summary>
             <param name="Options">The job, the machine and the fuel.</param>
             <param name="Field">The survey and design.</param>
-            <param name="Progress">Told the share of the cut that has been planned, from 0 to 1.</param>
+            <param name="Progress">Told how far the run has got and what it is doing.</param>
             <param name="Cancel">Stops the run.</param>
             <returns>The plan. It has been driven over the original survey and measured.</returns>
         </member>
-        <member name="M:HaulBuilder.HaulBuilderEngine.Traced(HaulBuilder.HaulBuilderOptions,System.Func{HaulBuilder.DebugTrace,HaulBuilder.AgdField},System.IProgress{System.Double},System.Threading.CancellationToken)">
+        <member name="M:HaulBuilder.HaulBuilderEngine.Traced(HaulBuilder.HaulBuilderOptions,System.Func{HaulBuilder.DebugTrace,HaulBuilder.AgdField},System.IProgress{HaulBuilder.HaulProgress},System.Threading.CancellationToken)">
             <summary>Makes the plan, with a debug trace when one is asked for. A run that fails is traced as well.</summary>
         </member>
         <member name="T:HaulBuilder.HaulBuilderOptions">
@@ -1060,6 +1070,15 @@
             elsewhere, and the machine also needs room to turn beside the arm. Much more than this takes extra moves.
             </summary>
         </member>
+        <member name="F:HaulBuilder.HaulPlanner.FIELD_SHARE">
+            <summary>Share of the planning that goes to the field when there are roads and pads to finish after it.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulPlanner.FIRST_STOP_SHARE">
+            <summary>Share of the field's planning that goes to the first place of the pivot arm.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulPlanner.TRIALS_SHARE">
+            <summary>Share of what is left of the bar that trying places for the pivot arm gets. Another move may follow.</summary>
+        </member>
         <member name="F:HaulBuilder.HaulPlanner.NEWLY_CLEAR">
             <summary>Yards that the arm was in the way of count this many times over when it moves.</summary>
         </member>
@@ -1069,11 +1088,27 @@
             is worked out once. An empty list means there is no room.
             </summary>
         </member>
+        <member name="F:HaulBuilder.HaulPlanner._ShareFrom">
+            <summary>The part of the progress bar that the work in hand covers.</summary>
+        </member>
+        <member name="F:HaulBuilder.HaulPlanner._Purpose">
+            <summary>What the hauls being planned are for, when they are not simply the next ones. Goes before the haul number.</summary>
+        </member>
         <member name="P:HaulBuilder.HaulPlanner.StopReason">
             <summary>Why hauling stopped.</summary>
         </member>
         <member name="P:HaulBuilder.HaulPlanner.Stops">
             <summary>Where the pivot arm is parked, in order. Empty without a pivot.</summary>
+        </member>
+        <member name="M:HaulBuilder.HaulPlanner.Plan(System.IProgress{HaulBuilder.HaulProgress},System.Double,System.Double,System.Threading.CancellationToken)">
+            <summary>
+            Plans every haul.
+            </summary>
+            <param name="Progress">Told about every haul.</param>
+            <param name="ShareFrom">Share of the whole run that is done already.</param>
+            <param name="ShareTo">Share of the whole run that is done when this returns.</param>
+            <param name="Cancel">Stops the planning.</param>
+            <returns>The hauls in order.</returns>
         </member>
         <member name="M:HaulBuilder.HaulPlanner.Work(System.Collections.Generic.List{HaulBuilder.Haul},System.Boolean)">
             <summary>
@@ -1082,7 +1117,7 @@
             arm is parked on. Otherwise that ground comes last, and whatever the field is short of ends up as one deep strip there.
             </summary>
         </member>
-        <member name="M:HaulBuilder.HaulPlanner.MoveArm(System.Collections.Generic.List{HaulBuilder.Haul})">
+        <member name="M:HaulBuilder.HaulPlanner.MoveArm(System.Collections.Generic.List{HaulBuilder.Haul},System.Double)">
             <summary>
             Moves the pivot arm for as long as that is worth it. Each time, every haul is planned with the arm in several
             places, and the place where the most dirt gets moved is kept. For the roads and pads alone it is moved once at
@@ -1094,6 +1129,15 @@
             Parks the pivot arm and finds again where the machine can work. The arm then stays put until every haul
             worth making beside it has been made. That is what keeps the moves few.
             </summary>
+        </member>
+        <member name="M:HaulBuilder.HaulPlanner.MatchDirt(System.Int32)">
+            <summary>Matches the cuts that are left to the fills that are left, and tells the user how that is going.</summary>
+        </member>
+        <member name="M:HaulBuilder.HaulPlanner.HaulName(System.Int32)">
+            <summary>The next haul, in words for the user.</summary>
+        </member>
+        <member name="M:HaulBuilder.HaulPlanner.Tell(System.Double,System.String)">
+            <summary>Tells the user what is being done, and how much of the work in hand is done, from 0 to 1.</summary>
         </member>
         <member name="M:HaulBuilder.HaulPlanner.UnderArm">
             <summary>Yards still needed on the ground the parked arm keeps the machine off.</summary>
@@ -1157,6 +1201,22 @@
             The cheapest drive that fits, including the straight leads at both ends.
             The cost is the largest number when nothing fits for less than <paramref name="Below"/>.
             </summary>
+        </member>
+        <member name="T:HaulBuilder.HaulProgress">
+            <summary>How far a run has got, and what it is doing now.</summary>
+            <param name="Share">Share of the whole run that is done, from 0 to 1. It never goes down.</param>
+            <param name="Doing">What is being worked on now, in words for the user.</param>
+        </member>
+        <member name="M:HaulBuilder.HaulProgress.#ctor(System.Double,System.String)">
+            <summary>How far a run has got, and what it is doing now.</summary>
+            <param name="Share">Share of the whole run that is done, from 0 to 1. It never goes down.</param>
+            <param name="Doing">What is being worked on now, in words for the user.</param>
+        </member>
+        <member name="P:HaulBuilder.HaulProgress.Share">
+            <summary>Share of the whole run that is done, from 0 to 1. It never goes down.</summary>
+        </member>
+        <member name="P:HaulBuilder.HaulProgress.Doing">
+            <summary>What is being worked on now, in words for the user.</summary>
         </member>
         <member name="T:HaulBuilder.Gait">
             <summary>One way of driving: how fast, and what a second of it costs in diesel.</summary>

@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="TestFieldGenerator/TestFieldGenerator.csproj" />
+  <Project Path="TestFieldGenerator.Core/TestFieldGenerator.Core.csproj" />
+  <Project Path="TestFieldGenerator.Tests/TestFieldGenerator.Tests.csproj" />
+</Solution>

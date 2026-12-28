@@ -116,6 +116,8 @@ namespace AgGradeDesigner.Core.Haul
             // intent: haul 3D must never seed from survey Existing; unset samples stay NaN until resampled
             double[] HaulLeveled = new double[Sampler.Existing.Length];
             Array.Fill(HaulLeveled, double.NaN);
+            double[] HaulTarget = new double[Sampler.Existing.Length];
+            Array.Fill(HaulTarget, double.NaN);
             bool[] Valid = Sampler.Valid;
             double LatSpan = Sampler.MaxLat - Sampler.MinLat;
             double LonSpan = Sampler.MaxLon - Sampler.MinLon;
@@ -123,6 +125,7 @@ namespace AgGradeDesigner.Core.Haul
                 return;
 
             // intent: a cell without a survey point inside the field would leave a hole in the 3D mesh
+            HaulGrid TargetGrid = FillInteriorGaps(WithTargetAsGround(LeveledGrid));
             LeveledGrid = FillInteriorGaps(LeveledGrid);
 
             int SampleWidthSpan = Math.Max(1, Sampler.SampleWidth - 1);
@@ -162,6 +165,18 @@ namespace AgGradeDesigner.Core.Haul
                             out bool UsedEdgeClamp))
                     {
                         HaulLeveled[Idx] = Elevation;
+                        if (TrySampleLeveledExistingClamped(
+                                TargetGrid,
+                                Utm.Easting,
+                                Utm.Northing,
+                                MaxEasting,
+                                MaxNorthing,
+                                out double Finished,
+                                out _))
+                        {
+                            HaulTarget[Idx] = Finished;
+                        }
+
                         DiagnosticsCollector?.Record(
                             Idx,
                             UsedEdgeClamp
@@ -179,7 +194,30 @@ namespace AgGradeDesigner.Core.Haul
                 }
             }
 
-            Sampler.SetHaulLeveledChannel(HaulLeveled);
+            Sampler.SetHaulLeveledChannel(HaulLeveled, HaulTarget);
+        }
+
+        /// <summary>
+        /// Returns a grid whose ground is the finished field, so it is sampled exactly like the current ground.
+        /// </summary>
+        /// <param name="Grid">Haul grid. It is not changed.</param>
+        /// <returns>Grid with the finished heights as its ground.</returns>
+        private static HaulGrid WithTargetAsGround
+            (
+            HaulGrid Grid
+            )
+        {
+            return new HaulGrid(
+                Grid.GridSizeM,
+                Grid.Width,
+                Grid.Height,
+                Grid.MinX,
+                Grid.MinY,
+                Grid.Zone,
+                Grid.IsNorthern,
+                Grid.Target,
+                Grid.Target,
+                Grid.Valid);
         }
 
         /// <summary>

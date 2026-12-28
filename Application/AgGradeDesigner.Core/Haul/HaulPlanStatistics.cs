@@ -233,6 +233,35 @@ namespace AgGradeDesigner.Core.Haul
         }
 
         /// <summary>
+        /// Formats the cut left on the finished field, such as "495.9 CY (24.4 CY/acre)".
+        /// </summary>
+        /// <param name="Finish">What the haul engine measured.</param>
+        /// <param name="System">Shown units.</param>
+        /// <returns>Total and amount per acre, or only the amount per acre for a plan saved without the total.</returns>
+        public static string FormatLeftToCut
+            (
+            HaulFinishDto Finish,
+            DisplayUnitSystem System
+            )
+        {
+            string PerAcre = FormatBankVolume(Finish.LeftPerAcreBcy, System) + "/acre";
+            return Finish.LeftToCutBcy is double Total ? $"{FormatBankVolume(Total, System)} ({PerAcre})" : PerAcre;
+        }
+
+        /// <summary>
+        /// Tells whether hauling ended with more cut left than the stop point allows.
+        /// </summary>
+        /// <param name="Finish">What the haul engine measured.</param>
+        /// <returns>True when the plan ended early. False for a plan saved without its stop point.</returns>
+        public static bool StoppedEarly
+            (
+            HaulFinishDto Finish
+            )
+        {
+            return Finish.StopBcyPerAcre is double Stop && Finish.LeftPerAcreBcy > Stop;
+        }
+
+        /// <summary>
         /// Formats a compass direction, such as "280° W".
         /// </summary>
         /// <param name="BearingDeg">Degrees clockwise from north.</param>

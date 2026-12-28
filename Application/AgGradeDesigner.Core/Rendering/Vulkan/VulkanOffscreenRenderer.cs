@@ -80,6 +80,9 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
         /// <summary>Alpha-blended line pipeline for contour overlays.</summary>
         private readonly Pipeline _OverlayLinePipeline;
 
+        /// <summary>Alpha-blended line pipeline that also draws lines behind the terrain.</summary>
+        private readonly Pipeline _HiddenLinePipeline;
+
         /// <summary>Plan-view coloured vertex shader for 2D field rendering.</summary>
         private readonly ShaderModule _PlanVertexShader;
 
@@ -142,6 +145,15 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
 
         /// <summary>Last uploaded border line vertex source array reference.</summary>
         private GpuVertex[]? _UploadedBorderLineSource;
+
+        /// <summary>Last uploaded proposed surface vertex source array reference.</summary>
+        private GpuVertex[]? _UploadedProposedSolidSource;
+
+        /// <summary>Last uploaded proposed sheet vertex source array reference.</summary>
+        private GpuVertex[]? _UploadedProposedMeshSource;
+
+        /// <summary>Last uploaded proposed grid line vertex source array reference.</summary>
+        private GpuVertex[]? _UploadedProposedLineSource;
 
         /// <summary>Last uploaded textured tile vertex source array reference.</summary>
         private GpuTexturedVertex[]? _UploadedTexturedSource;
@@ -218,6 +230,33 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
         /// <summary>Current capacity of <see cref="_BorderLineVertexBuffer"/> in bytes.</summary>
         private ulong _BorderLineVertexCapacity;
 
+        /// <summary>Host-visible vertex buffer for the whole proposed surface.</summary>
+        private VkBuffer _ProposedSolidVertexBuffer;
+
+        /// <summary>Device memory backing <see cref="_ProposedSolidVertexBuffer"/>.</summary>
+        private DeviceMemory _ProposedSolidVertexMemory;
+
+        /// <summary>Current capacity of <see cref="_ProposedSolidVertexBuffer"/> in bytes.</summary>
+        private ulong _ProposedSolidVertexCapacity;
+
+        /// <summary>Host-visible vertex buffer for the proposed sheet.</summary>
+        private VkBuffer _ProposedMeshVertexBuffer;
+
+        /// <summary>Device memory backing <see cref="_ProposedMeshVertexBuffer"/>.</summary>
+        private DeviceMemory _ProposedMeshVertexMemory;
+
+        /// <summary>Current capacity of <see cref="_ProposedMeshVertexBuffer"/> in bytes.</summary>
+        private ulong _ProposedMeshVertexCapacity;
+
+        /// <summary>Host-visible vertex buffer for the proposed grid lines.</summary>
+        private VkBuffer _ProposedLineVertexBuffer;
+
+        /// <summary>Device memory backing <see cref="_ProposedLineVertexBuffer"/>.</summary>
+        private DeviceMemory _ProposedLineVertexMemory;
+
+        /// <summary>Current capacity of <see cref="_ProposedLineVertexBuffer"/> in bytes.</summary>
+        private ulong _ProposedLineVertexCapacity;
+
         /// <summary>Host-visible buffer receiving colour attachment readback.</summary>
         private VkBuffer _ReadbackBuffer;
 
@@ -248,6 +287,7 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
         /// <param name="TexturedPipeline">Textured triangle pipeline for satellite tiles.</param>
         /// <param name="LinePipeline">Opaque line pipeline for field borders.</param>
         /// <param name="OverlayLinePipeline">Alpha-blended line pipeline for contours.</param>
+        /// <param name="HiddenLinePipeline">Alpha-blended line pipeline that also draws lines behind the terrain.</param>
         /// <param name="PlanVertexShader">Plan-view coloured vertex shader module.</param>
         /// <param name="PlanTexturedVertexShader">Plan-view textured vertex shader module.</param>
         /// <param name="PlanTrianglePipeline">Plan-view filled triangle pipeline.</param>
@@ -274,6 +314,7 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
             Pipeline TexturedPipeline,
             Pipeline LinePipeline,
             Pipeline OverlayLinePipeline,
+            Pipeline HiddenLinePipeline,
             ShaderModule PlanVertexShader,
             ShaderModule PlanTexturedVertexShader,
             Pipeline PlanTrianglePipeline,
@@ -306,6 +347,7 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
             _TexturedPipeline = TexturedPipeline;
             _LinePipeline = LinePipeline;
             _OverlayLinePipeline = OverlayLinePipeline;
+            _HiddenLinePipeline = HiddenLinePipeline;
             _PlanVertexShader = PlanVertexShader;
             _PlanTexturedVertexShader = PlanTexturedVertexShader;
             _PlanTrianglePipeline = PlanTrianglePipeline;
@@ -424,6 +466,7 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
             Pipeline TexturedPipeline = default;
             Pipeline LinePipeline = default;
             Pipeline OverlayLinePipeline = default;
+            Pipeline HiddenLinePipeline = default;
             Pipeline PlanTrianglePipeline = default;
             Pipeline PlanMeshTrianglePipeline = default;
             Pipeline PlanTexturedPipeline = default;
@@ -686,6 +729,19 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
                     TexturedVertexShader,
                     TexturedFragmentShader);
 
+                HiddenLinePipeline = CreateGraphicsPipeline(
+                    VkApi,
+                    Device,
+                    RenderPass,
+                    PipelineLayout,
+                    VertexShader,
+                    OverlayFragmentShader,
+                    PrimitiveTopology.LineList,
+                    PolygonMode.Fill,
+                    VulkanConstants.OVERLAY_LINE_WIDTH,
+                    EnableAlphaBlend: true,
+                    EnableDepth: false);
+
                 PlanTrianglePipeline = CreateGraphicsPipeline(
                     VkApi,
                     Device,
@@ -767,6 +823,7 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
                     TexturedPipeline,
                     LinePipeline,
                     OverlayLinePipeline,
+                    HiddenLinePipeline,
                     PlanVertexShader,
                     PlanTexturedVertexShader,
                     PlanTrianglePipeline,
@@ -784,6 +841,8 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
                     VkApi.DestroySampler(Device, Sampler, null);
                 if (OverlayLinePipeline.Handle != 0)
                     VkApi.DestroyPipeline(Device, OverlayLinePipeline, null);
+                if (HiddenLinePipeline.Handle != 0)
+                    VkApi.DestroyPipeline(Device, HiddenLinePipeline, null);
                 if (PlanOverlayLinePipeline.Handle != 0)
                     VkApi.DestroyPipeline(Device, PlanOverlayLinePipeline, null);
                 if (PlanLinePipeline.Handle != 0)
@@ -860,6 +919,9 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
                 UploadVerticesIfChanged(Frame.MeshVertices, ref _UploadedMeshSource, ref _MeshVertexBuffer, ref _MeshVertexMemory, ref _MeshVertexCapacity);
                 UploadVerticesIfChanged(Frame.LineVertices, ref _UploadedLineSource, ref _LineVertexBuffer, ref _LineVertexMemory, ref _LineVertexCapacity);
                 UploadVerticesIfChanged(Frame.BorderLineVertices, ref _UploadedBorderLineSource, ref _BorderLineVertexBuffer, ref _BorderLineVertexMemory, ref _BorderLineVertexCapacity);
+                UploadVerticesIfChanged(Frame.ProposedSolidVertices, ref _UploadedProposedSolidSource, ref _ProposedSolidVertexBuffer, ref _ProposedSolidVertexMemory, ref _ProposedSolidVertexCapacity);
+                UploadVerticesIfChanged(Frame.ProposedMeshVertices, ref _UploadedProposedMeshSource, ref _ProposedMeshVertexBuffer, ref _ProposedMeshVertexMemory, ref _ProposedMeshVertexCapacity);
+                UploadVerticesIfChanged(Frame.ProposedLineVertices, ref _UploadedProposedLineSource, ref _ProposedLineVertexBuffer, ref _ProposedLineVertexMemory, ref _ProposedLineVertexCapacity);
                 UploadTexturedVerticesIfChanged(Frame.CombinedTextureVertices);
 
                 ulong StagingBytesRequired = 0;
@@ -981,6 +1043,16 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
                     _Vk.CmdDraw(CommandBuffer, DrawSpec.VertexCount, 1, DrawSpec.FirstVertex, 0);
                 }
 
+                float TerrainOpacity = Math.Clamp(Frame.SurfaceOverlayOpacity, VulkanConstants.OVERLAY_OPACITY_MIN, VulkanConstants.OVERLAY_OPACITY_MAX);
+                if (Frame.ProposedSolidVertices.Length > 0 && TerrainOpacity < VulkanConstants.OVERLAY_OPACITY_MAX)
+                {
+                    // The satellite plane must not hide a design that goes below it, and the surface must not hide the terrain.
+                    ResetDepth(CommandBuffer);
+                    DrawOverlay(CommandBuffer, _MeshTrianglePipeline, in _ProposedSolidVertexBuffer, Frame.ProposedSolidVertices.Length, VulkanConstants.OVERLAY_OPACITY_MAX - TerrainOpacity);
+                    if (TerrainOpacity > VulkanConstants.OVERLAY_OPACITY_MIN)
+                        ResetDepth(CommandBuffer);
+                }
+
                 if (Frame.MeshVertices.Length > 0 && Frame.SurfaceOverlayOpacity > VulkanConstants.OVERLAY_OPACITY_MIN)
                 {
                     float OverlayOpacity = Math.Clamp(
@@ -1018,6 +1090,11 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
                     _Vk.CmdBindVertexBuffers(CommandBuffer, 0, 1, in _LineVertexBuffer, in LineOffset);
                     _Vk.CmdDraw(CommandBuffer, (uint)Frame.LineVertices.Length, 1, 0, 0);
                 }
+
+                float ComparisonOpacity = GpuFieldFrame.ProposedComparisonOpacity(TerrainOpacity);
+                DrawOverlay(CommandBuffer, _HiddenLinePipeline, in _ProposedLineVertexBuffer, Frame.ProposedLineVertices.Length, GpuFieldFrame.HIDDEN_LINE_OPACITY * ComparisonOpacity);
+                DrawOverlay(CommandBuffer, _MeshTrianglePipeline, in _ProposedMeshVertexBuffer, Frame.ProposedMeshVertices.Length, ComparisonOpacity);
+                DrawOverlay(CommandBuffer, _OverlayLinePipeline, in _ProposedLineVertexBuffer, Frame.ProposedLineVertices.Length, VulkanConstants.OVERLAY_OPACITY_MAX);
 
                 if (Frame.BorderLineVertices.Length > 0)
                 {
@@ -1153,6 +1230,62 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
         }
 
         /// <summary>
+        /// Clears the depth of the whole picture, so what is drawn next goes over everything before it.
+        /// </summary>
+        /// <param name="CommandBuffer">Command buffer inside the render pass.</param>
+        private void ResetDepth
+            (
+            CommandBuffer CommandBuffer
+            )
+        {
+            ClearAttachment Depth = new ClearAttachment
+            {
+                AspectMask = ImageAspectFlags.DepthBit,
+                ClearValue = new ClearValue { DepthStencil = new ClearDepthStencilValue(VulkanConstants.DEPTH_CLEAR_VALUE, 0) }
+            };
+            ClearRect Whole = new ClearRect
+            {
+                Rect = new Rect2D(new Offset2D(0, 0), new Extent2D(_Width, _Height)),
+                BaseArrayLayer = 0,
+                LayerCount = 1
+            };
+            _Vk.CmdClearAttachments(CommandBuffer, 1, in Depth, 1, in Whole);
+        }
+
+        /// <summary>
+        /// Records one blended draw of a whole vertex buffer.
+        /// </summary>
+        /// <param name="CommandBuffer">Command buffer inside the render pass.</param>
+        /// <param name="Pipeline">Pipeline that uses the overlay fragment shader.</param>
+        /// <param name="Buffer">Vertex buffer.</param>
+        /// <param name="VertexCount">Vertices to draw. Nothing is recorded for zero.</param>
+        /// <param name="Opacity">Opacity from 0 to 1, multiplied by the alpha of each vertex.</param>
+        private void DrawOverlay
+            (
+            CommandBuffer CommandBuffer,
+            Pipeline Pipeline,
+            in VkBuffer Buffer,
+            int VertexCount,
+            float Opacity
+            )
+        {
+            if (VertexCount == 0 || Opacity <= VulkanConstants.OVERLAY_OPACITY_MIN)
+                return;
+
+            _Vk.CmdPushConstants(
+                CommandBuffer,
+                _PipelineLayout,
+                ShaderStageFlags.FragmentBit,
+                0,
+                VulkanConstants.PUSH_CONSTANT_OVERLAY_OPACITY_SIZE_BYTES,
+                &Opacity);
+            _Vk.CmdBindPipeline(CommandBuffer, PipelineBindPoint.Graphics, Pipeline);
+            ulong Offset = 0;
+            _Vk.CmdBindVertexBuffers(CommandBuffer, 0, 1, in Buffer, in Offset);
+            _Vk.CmdDraw(CommandBuffer, (uint)VertexCount, 1, 0, 0);
+        }
+
+        /// <summary>
         /// Releases GPU images, buffers, pipelines, shaders, and tile textures owned by this renderer.
         /// </summary>
         public void Dispose
@@ -1170,6 +1303,9 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
             DestroyBuffer(ref _BackgroundVertexBuffer, ref _BackgroundVertexMemory);
             DestroyBuffer(ref _LineVertexBuffer, ref _LineVertexMemory);
             DestroyBuffer(ref _BorderLineVertexBuffer, ref _BorderLineVertexMemory);
+            DestroyBuffer(ref _ProposedSolidVertexBuffer, ref _ProposedSolidVertexMemory);
+            DestroyBuffer(ref _ProposedMeshVertexBuffer, ref _ProposedMeshVertexMemory);
+            DestroyBuffer(ref _ProposedLineVertexBuffer, ref _ProposedLineVertexMemory);
             DestroyBuffer(ref _TexturedVertexBuffer, ref _TexturedVertexMemory);
             DestroyBuffer(ref _TileStagingBuffer, ref _TileStagingMemory);
             DestroyBuffer(ref _UniformBuffer, ref _UniformMemory);
@@ -1179,6 +1315,7 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
             _Vk.DestroyPipeline(_Device, _PlanTexturedPipeline, null);
             _Vk.DestroyPipeline(_Device, _PlanMeshTrianglePipeline, null);
             _Vk.DestroyPipeline(_Device, _PlanTrianglePipeline, null);
+            _Vk.DestroyPipeline(_Device, _HiddenLinePipeline, null);
             _Vk.DestroyPipeline(_Device, _OverlayLinePipeline, null);
             _Vk.DestroyPipeline(_Device, _LinePipeline, null);
             _Vk.DestroyPipeline(_Device, _TexturedPipeline, null);
@@ -1935,6 +2072,7 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
         /// <param name="PolygonMode">Rasterizer polygon mode.</param>
         /// <param name="LineWidth">Rasterizer line width in pixels.</param>
         /// <param name="EnableAlphaBlend">When true, enables standard alpha blending on the colour attachment.</param>
+        /// <param name="EnableDepth">When false, draws over everything and leaves the depth buffer alone.</param>
         /// <returns>Created graphics pipeline handle.</returns>
         static private Pipeline CreateGraphicsPipeline
             (
@@ -1947,7 +2085,8 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
             PrimitiveTopology Topology,
             PolygonMode PolygonMode,
             float LineWidth,
-            bool EnableAlphaBlend = false
+            bool EnableAlphaBlend = false,
+            bool EnableDepth = true
             )
         {
             byte* EntryName = (byte*)Silk.NET.Core.Native.SilkMarshal.StringToPtr("main");
@@ -2041,8 +2180,8 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
                     PipelineDepthStencilStateCreateInfo DepthStencil = new PipelineDepthStencilStateCreateInfo
                     {
                         SType = StructureType.PipelineDepthStencilStateCreateInfo,
-                        DepthTestEnable = true,
-                        DepthWriteEnable = true,
+                        DepthTestEnable = EnableDepth,
+                        DepthWriteEnable = EnableDepth,
                         DepthCompareOp = CompareOp.LessOrEqual
                     };
 

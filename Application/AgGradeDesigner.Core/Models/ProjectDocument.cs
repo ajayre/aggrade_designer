@@ -79,6 +79,9 @@ namespace AgGradeDesigner.Core.Models
         /// <summary>Path to the on-disk project file, or null for unsaved projects.</summary>
         public string? FilePath { get; set; }
 
+        /// <summary>Name of the last imported file, without its extension. It names the project until the project is saved.</summary>
+        public string? ImportedName { get; private set; }
+
         /// <summary>True when in-memory changes have not been saved to disk.</summary>
         public bool IsModified { get; set; }
 
@@ -92,20 +95,40 @@ namespace AgGradeDesigner.Core.Models
         /// <summary>True when haul data is present and valid for display.</summary>
         public bool HasHaulData => HaulData?.IsValid == true;
 
-        /// <summary>Project name for UI display, or "Untitled" when no path is set.</summary>
+        /// <summary>Project name for UI display: the saved file, else the imported file, else "Untitled".</summary>
         public string DisplayName
         {
             get
             {
-                // Unsaved projects show a fixed placeholder instead of an empty title.
+                // Projects that were never saved or imported show a fixed placeholder instead of an empty title.
                 if (string.IsNullOrWhiteSpace(FilePath))
-                    return "Untitled";
+                    return string.IsNullOrWhiteSpace(ImportedName) ? "Untitled" : ImportedName;
                 return System.IO.Path.GetFileNameWithoutExtension(FilePath);
             }
         }
 
         /// <summary>Display name with an asterisk suffix when the project is modified.</summary>
         public string TitleBarName => IsModified ? (DisplayName + "*") : DisplayName;
+
+        /// <summary>File name to suggest when the project is saved.</summary>
+        public string SuggestedFileName => DisplayName + FILE_EXTENSION;
+
+        /// <summary>
+        /// Names the project after an imported file. A project that is already saved keeps the name of its own file.
+        /// </summary>
+        /// <param name="ImportPath">Path of the imported file.</param>
+        /// <param name="IsAdded">True when the file was added to the data already there. The project then keeps the name it has.</param>
+        public void NameAfterImport
+            (
+            string ImportPath,
+            bool IsAdded = false
+            )
+        {
+            if (IsAdded && !string.IsNullOrWhiteSpace(ImportedName))
+                return;
+
+            ImportedName = System.IO.Path.GetFileNameWithoutExtension(ImportPath);
+        }
 
         /// <summary>
         /// Marks the project as modified and updates <see cref="ModifiedUtc"/>.
@@ -131,6 +154,17 @@ namespace AgGradeDesigner.Core.Models
         }
 
         /// <summary>
+        /// Gives the haul settings the cut-to-fill ratio of the design. Call it when the project gets a new design.
+        /// </summary>
+        public void CopyCutFillRatioToHaul
+            (
+            )
+        {
+            if (DesignParameters != null && DesignParameters.CutFillRatio > 0.0)
+                HaulSettings.CutFillRatio = DesignParameters.CutFillRatio;
+        }
+
+        /// <summary>
         /// Resets all project content to an empty unsaved state.
         /// </summary>
         public void ResetToEmpty
@@ -149,6 +183,7 @@ namespace AgGradeDesigner.Core.Models
             Slices = new SliceSet();
             Property = new PropertyDetails();
             FilePath = null;
+            ImportedName = null;
             IsModified = false;
             CreatedUtc = DateTime.UtcNow;
             ModifiedUtc = DateTime.UtcNow;

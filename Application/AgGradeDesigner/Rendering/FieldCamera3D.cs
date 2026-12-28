@@ -167,7 +167,7 @@ namespace AgGradeDesigner.Rendering
         /// <summary>
         /// Orbit pitch in degrees above horizontal.
         /// </summary>
-        public double PitchDeg => PitchRad * DEGREES_PER_RADIAN;
+        public double PitchDeg => PitchRad * DEGREES_PER_RADIAN / Math.PI;
 
         /// <summary>
         /// True when the camera is locked to near-nadir plan view (2D mode).
@@ -218,7 +218,8 @@ namespace AgGradeDesigner.Rendering
                 return (0, 0);
 
             // Pivot moves opposite to drag so the scene follows the pointer (camera-aligned axes).
-            double DRx = -DxPx / Scale;
+            // Project() negates Rx, so camera-space Rx grows to the left and the X sign is positive here.
+            double DRx = DxPx / Scale;
             double AbsSinPitch = Math.Max(Math.Abs(Math.Sin(PitchRad)), MIN_PITCH_SINE_FOR_PAN);
             double DFy = -DyPx / (Scale * AbsSinPitch);
 

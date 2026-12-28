@@ -1,3 +1,4 @@
+using AgGradeDesigner.Core.Design;
 using AgGradeDesigner.Core.Models;
 
 namespace AgGradeDesigner.Core.Rendering
@@ -40,7 +41,9 @@ namespace AgGradeDesigner.Core.Rendering
                 return true;
 
             // intent: near-flat proposed planes produce unusable micro-contours; skip them entirely
-            return ResolveProposedGradePercent(Grid) >= MinDesignGradeForContoursPercent;
+            // A shaped design, such as a crowned field, can average no slope at all and still have relief to show
+            return ResolveProposedGradePercent(Grid) >= MinDesignGradeForContoursPercent
+                || !DesignPlaneFitter.FitsPlane(Grid);
         }
 
         /// <summary>

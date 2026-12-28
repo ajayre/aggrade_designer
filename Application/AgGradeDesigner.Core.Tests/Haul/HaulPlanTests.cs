@@ -74,6 +74,8 @@ namespace AgGradeDesigner.Core.Tests.Haul
             )
         {
             ProjectDocument Project = ImportHandoffProjectFactory.CreateFakeField01Project();
+            // The import fills the ground between the points, so keep one bin in five each way, which is 10 feet.
+            Project.DesignGrid!.Bins.RemoveAll(Bin => Bin.X % 5 != 0 || Bin.Y % 5 != 0);
             // The file only has cuts. Give it a cut on one side and a fill on the other.
             foreach (GridBinData Bin in Project.DesignGrid!.Bins)
                 Bin.ProposedM = Bin.ExistingM + (Bin.X < Project.DesignGrid.Width / 2 ? 0.05 : -0.07);
@@ -421,6 +423,12 @@ namespace AgGradeDesigner.Core.Tests.Haul
 
             Assert.Equal(Data.Payload.CutFillPairs.Count, Read.Payload.CutFillPairs.Count);
             Assert.Equal(Data.Payload.Finish!.FinishedShare, Read.Payload.Finish!.FinishedShare);
+            Assert.NotNull(Read.Payload.Finish.LeftToCutBcy);
+            Assert.NotNull(Read.Payload.Finish.LeftToFillBcy);
+            Assert.NotNull(Read.Payload.Finish.StopBcyPerAcre);
+            Assert.NotEmpty(Read.Payload.Finish.StopReason);
+            Assert.Equal(Data.Payload.Finish.LeftToFillBcy!.Value, Read.Payload.Finish.LeftToFillBcy.Value, 0.01);
+            Assert.Equal(Data.Payload.Finish.StopReason, Read.Payload.Finish.StopReason);
             Assert.True(HaulFlowFieldResolver.HasFlowArrowData(Read));
         }
 

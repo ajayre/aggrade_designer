@@ -418,7 +418,7 @@ namespace AgGradeDesigner.ViewModels
         private bool _WaterToggle;
 
         /// <summary>
-        /// Proposed design overlay visibility toggle in non-proposed views.
+        /// Shows the proposed surface over the current ground in the haul 3D view.
         /// </summary>
         [ObservableProperty]
         private bool _DesignOverlayToggle;
@@ -456,6 +456,21 @@ namespace AgGradeDesigner.ViewModels
         /// Whether the hillshade overlay toggle is enabled.
         /// </summary>
         public bool HillshadeToggleEnabled => HasSurvey && (!IsHaulActive || IsThreeD);
+
+        /// <summary>
+        /// Whether the proposed overlay toggle is enabled (haul 3D view only).
+        /// </summary>
+        public bool DesignOverlayToggleEnabled => IsHaulActive && IsThreeD;
+
+        /// <summary>
+        /// Whether the key to the proposed overlay is shown over the viewer.
+        /// </summary>
+        public bool ShowDesignOverlayKey => DesignOverlayToggleEnabled && DesignOverlayToggle;
+
+        /// <summary>
+        /// Whether the ground is faded out, so that the proposed overlay has nothing to be compared with.
+        /// </summary>
+        public bool IsGroundHidden => new DisplaySettings { TopoCutFillOpacityPercent = TopoCutFillOpacity }.IsSurfaceHidden;
 
         /// <summary>
         /// Whether the central viewer is performing background preparation work.
@@ -555,6 +570,8 @@ namespace AgGradeDesigner.ViewModels
             OnPropertyChanged(nameof(HillshadeToggleEnabled));
             OnPropertyChanged(nameof(SurveyPointsToggleEnabled));
             OnPropertyChanged(nameof(HaulFlowToggleEnabled));
+            OnPropertyChanged(nameof(DesignOverlayToggleEnabled));
+            OnPropertyChanged(nameof(ShowDesignOverlayKey));
         }
 
         /// <summary>
@@ -750,6 +767,12 @@ namespace AgGradeDesigner.ViewModels
         /// </summary>
         [ObservableProperty]
         private string _DesignBusyMessage = "";
+
+        /// <summary>
+        /// Second line under <see cref="DesignBusyMessage"/>: what is being worked on right now. Empty hides it.
+        /// </summary>
+        [ObservableProperty]
+        private string _DesignBusyDetail = "";
 
         /// <summary>Prevents view-mode toggle handlers from re-entering during programmatic sync.</summary>
         private bool _SuppressModeChange;
@@ -1052,6 +1075,8 @@ namespace AgGradeDesigner.ViewModels
             if (Kind == SurfaceEditLifecycleKind.Committed)
                 WaterLayerInvalidation.DiscardProposedSurfaceCache(_Project);
 
+            // The edit changes the design in place, so its totals have to be added up again.
+            _DesignStatisticsGrid = null;
             RefreshAll();
             if (Kind == SurfaceEditLifecycleKind.Committed)
                 RefreshWaterToggleAvailability();
@@ -2083,6 +2108,7 @@ namespace AgGradeDesigner.ViewModels
         {
             double Clamped = Math.Clamp(Value, DisplaySettings.OPACITY_PERCENT_MIN, DisplaySettings.OPACITY_PERCENT_MAX);
             TopoCutFillOpacityLabel = Clamped.ToString("F0", CultureInfo.InvariantCulture) + "%";
+            OnPropertyChanged(nameof(IsGroundHidden));
             if (_SuppressDisplaySync)
                 return;
 
@@ -2231,6 +2257,7 @@ namespace AgGradeDesigner.ViewModels
             bool Value
             )
         {
+            OnPropertyChanged(nameof(ShowDesignOverlayKey));
             DeactivateMapToolForDisplayChange();
             if (_SuppressDisplaySync)
                 return;
@@ -2476,7 +2503,7 @@ namespace AgGradeDesigner.ViewModels
         {
             string? Path = await DialogService.PickSaveFileAsync(
                 "Save Project As",
-                ProjectDocument.DEFAULT_FILE_NAME,
+                _Project.SuggestedFileName,
                 "*.agproject");
             if (Path == null)
                 return;
@@ -2878,6 +2905,7 @@ namespace AgGradeDesigner.ViewModels
                     {
                         _Project.DesignParameters = Params;
                         _Project.DesignGrid = Grid;
+                        _Project.CopyCutFillRatioToHaul();
                         WaterLayerInvalidation.DiscardProposedSurfaceCache(_Project);
                         _Project.TopoGeometryDirty.MarkProposedDirty();
                         _Project.ViewerState.FieldContentView = FieldContentView.Proposed;
@@ -2908,6 +2936,7 @@ namespace AgGradeDesigner.ViewModels
             IsDesignBusy = false;
             DesignBusyProgress = 0;
             DesignBusyMessage = "";
+            DesignBusyDetail = "";
         }
 
         /// <summary>
@@ -2942,6 +2971,7 @@ namespace AgGradeDesigner.ViewModels
                 return;
 
             UpdateLegend();
+            ShowDesignStatisticsRows();
             Slices.Reload();
             bool EquipmentChanged = !_Project.HaulSettings.HasSameEquipment(Before);
             bool DieselPriceChanged = _Project.HaulSettings.PricePerGallon != Before.PricePerGallon;
@@ -3252,6 +3282,7 @@ namespace AgGradeDesigner.ViewModels
                     "Loading survey",
                     () =>
                     {
+                        _Project.NameAfterImport(Path, IsAdded: HasSurvey && !ReplaceExisting);
                         if (HasSurvey)
                         {
                             if (ReplaceExisting)
@@ -3312,6 +3343,7 @@ namespace AgGradeDesigner.ViewModels
                     return;
             }
 
+            string? CutFillRatioNote = null;
             try
             {
                 string BusyMessage = ImportDiagnosticsLog.IsEnabled
@@ -3335,9 +3367,12 @@ namespace AgGradeDesigner.ViewModels
                 SuppressViewerFrameInvalidation = true;
                 try
                 {
+                    _Project.NameAfterImport(Path);
                     _Project.Survey = Result.Survey;
                     _Project.DesignParameters = Result.Parameters;
                     _Project.DesignGrid = Result.Grid;
+                    _Project.CopyCutFillRatioToHaul();
+                    CutFillRatioNote = Result.CutFillRatioNote;
                     WaterLayerInvalidation.DiscardExistingSurfaceCache(_Project);
                     WaterLayerInvalidation.DiscardProposedSurfaceCache(_Project);
                     _Project.SurveySourceFormat = SurveySourceFormat.Agd;
@@ -3419,6 +3454,9 @@ namespace AgGradeDesigner.ViewModels
                     ImportDiagnosticsLog.Write("Import", "Finally END", ImportDiagnosticsLog.LogFilePath);
                 }
             }
+
+            if (CutFillRatioNote != null)
+                await DialogService.ShowMessageAsync("Cut to fill ratio", CutFillRatioNote).ConfigureAwait(true);
         }
 
         /// <summary>
@@ -3441,6 +3479,7 @@ namespace AgGradeDesigner.ViewModels
                 IsSlicePanelVisible = false;
             CanProposedView = (HasSurvey) && (HasDesign);
             CanCutFillView = (HasSurvey) && (HasDesign);
+            _ = RefreshDesignStatisticsAsync();
             RefreshHaulState();
             NotifyProjectPanelAvailability();
             BenchmarksToggleEnabled = (_Project.Survey != null) && (_Project.Survey.Benchmarks.Count > 0);
@@ -3556,6 +3595,7 @@ namespace AgGradeDesigner.ViewModels
             IsProposedActive = (View == FieldContentView.Proposed);
             IsCutFillActive = (View == FieldContentView.CutFill);
             IsHaulActive = (View == FieldContentView.Haul);
+            OnPropertyChanged(nameof(ShowDesignStatistics));
             SyncHaulRouteSectionVisibility();
             OnPropertyChanged(nameof(CanSwitchViewerView));
             NotifyHaulThreeDViewAvailability();

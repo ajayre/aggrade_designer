@@ -100,6 +100,18 @@ namespace AgGradeDesigner.Core.Haul
 
         /// <summary>Cut left where the machine cannot drive, in bank cubic yards.</summary>
         public double OutOfReachBcy { get; set; }
+
+        /// <summary>Cut left that the machine can reach, in bank cubic yards. Null in plans saved before it was kept.</summary>
+        public double? LeftToCutBcy { get; set; }
+
+        /// <summary>Fill left, as the bank cubic yards of cut it would take. Null in plans saved before it was kept.</summary>
+        public double? LeftToFillBcy { get; set; }
+
+        /// <summary>Cut per acre the plan was allowed to stop at, in bank cubic yards. Null in plans saved before it was kept.</summary>
+        public double? StopBcyPerAcre { get; set; }
+
+        /// <summary>Why the haul engine stopped, in its own words. Empty in plans saved before it was kept.</summary>
+        public string StopReason { get; set; } = string.Empty;
     }
 
     /// <summary>

@@ -163,7 +163,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
                     Command.CommandText =
                         "SELECT SpotNumber, Latitude, Longitude, EastingM, NorthingM, RadiusM, FillBcy, DepthMm FROM FillSpots ORDER BY SpotNumber;";
                     using SqliteDataReader Reader = Command.ExecuteReader();
-                    double CutPerFill = (Project.DesignParameters ?? new DesignParameters()).CutFillRatio;
+                    double CutPerFill = Project.HaulSettings.CutFillRatio;
                     for (int Index = 0; Index < Expected.Count; Index++)
                     {
                         FillSpot Spot = Expected[Index];

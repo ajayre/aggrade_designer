@@ -167,6 +167,22 @@ namespace AgGradeDesigner.ViewModels
         [ObservableProperty]
         private string _HaulFinishOutOfReachLabel = string.Empty;
 
+        /// <summary>True when the plan says how much fill is left.</summary>
+        [ObservableProperty]
+        private bool _ShowHaulFinishFill;
+
+        /// <summary>Fill left on the finished field.</summary>
+        [ObservableProperty]
+        private string _HaulFinishFillLabel = string.Empty;
+
+        /// <summary>Why hauling stopped, when it met the stop point.</summary>
+        [ObservableProperty]
+        private string _HaulFinishStopLabel = string.Empty;
+
+        /// <summary>Why hauling stopped, when it ended with more left to cut than the stop point.</summary>
+        [ObservableProperty]
+        private string _HaulFinishStoppedEarlyLabel = string.Empty;
+
         /// <summary>Resolved haul plan summary used for route statistics.</summary>
         private HaulPlanSummary? _HaulPlanSummary;
 
@@ -238,8 +254,24 @@ namespace AgGradeDesigner.ViewModels
         /// <summary>Whether the route scrub slider is currently being dragged.</summary>
         private bool _HaulRouteScrubDragging;
 
+        /// <summary>Progress percent when the haul calculation starts, and when it ends. It takes nearly all of the time.</summary>
+        private const int HAUL_PLAN_FROM_PERCENT = 1;
+        private const int HAUL_PLAN_TO_PERCENT = 90;
+
+        /// <summary>Progress percent when the first haul frame starts to be drawn, and the most it reaches meanwhile.</summary>
+        private const int HAUL_FRAME_FROM_PERCENT = 95;
+        private const int HAUL_FRAME_TO_PERCENT = 99;
+
         /// <summary>Cancels the foreground haul frame progress pump.</summary>
         private CancellationTokenSource? _HaulFrameProgressCts;
+
+        /// <summary>Stops the haul calculation, or null when none is running.</summary>
+        private CancellationTokenSource? _HaulPlanCts;
+
+        /// <summary>Whether a haul calculation is running that can still be cancelled.</summary>
+        [ObservableProperty]
+        [NotifyCanExecuteChangedFor(nameof(CancelHaulGenerationCommand))]
+        private bool _CanCancelHaulGeneration;
 
         /// <summary>Whether generate-haul is available for the current project.</summary>
         public bool CanGenerateHaul => CanOpenHaulPanel;
@@ -406,6 +438,20 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
+        /// Stops the haul calculation. The haul that was there before stays.
+        /// </summary>
+        [RelayCommand(CanExecute = nameof(CanCancelHaulGeneration))]
+        private void CancelHaulGeneration
+            (
+            )
+        {
+            CanCancelHaulGeneration = false;
+            _HaulPlanCts?.Cancel();
+            DesignBusyMessage = "Cancelling…";
+            DesignBusyDetail = "";
+        }
+
+        /// <summary>
         /// Runs haul generation for the active project using persisted haul settings.
         /// </summary>
         private async Task RunHaulGenerationAsync
@@ -413,14 +459,21 @@ namespace AgGradeDesigner.ViewModels
             )
         {
             IsDesignBusy = true;
-            SetDesignBusyProgress(5, "Generating haul plan…");
+            SetDesignBusyProgress(HAUL_PLAN_FROM_PERCENT, "Generating haul plan…");
+            using CancellationTokenSource PlanCts = new CancellationTokenSource();
+            _HaulPlanCts = PlanCts;
+            CanCancelHaulGeneration = true;
             await YieldUiAsync().ConfigureAwait(true);
             try
             {
                 HaulSettings Settings = _Project.HaulSettings;
-                Progress<double> PlanProgress = new Progress<double>(ReportHaulEngineProgress);
+                Progress<HaulBuilder.HaulProgress> PlanProgress = new Progress<HaulBuilder.HaulProgress>(ReportHaulEngineProgress);
                 HaulData Data = await Task.Run(
-                    () => HaulEngineService.Generate(_Project, Settings, PlanProgress)).ConfigureAwait(true);
+                    () => HaulEngineService.Generate(_Project, Settings, PlanProgress, PlanCts.Token)).ConfigureAwait(true);
+
+                // Cancel can be clicked after the engine is done. Past this point the new haul replaces the old one.
+                PlanCts.Token.ThrowIfCancellationRequested();
+                EndHaulCancellation();
 
                 if (!Data.IsValid)
                 {
@@ -437,22 +490,20 @@ namespace AgGradeDesigner.ViewModels
                 WaterSessionCache.BindHaulData(Data);
                 _Project.MarkModified();
                 RefreshHaulState();
-                SetDesignBusyProgress(58, "Saving haul data…");
-                SetDesignBusyProgress(60, "Preparing haul view…");
                 using CancellationTokenSource PrepareProgressCts = new CancellationTokenSource();
                 Task PrepareProgressTask = RunDesignProgressPumpAsync(
-                    60,
-                    78,
+                    HAUL_PLAN_TO_PERCENT,
+                    HAUL_FRAME_FROM_PERCENT,
                     "Preparing haul view…",
                     PrepareProgressCts.Token);
                 await ActivateHaulViewAsync(Generated: true).ConfigureAwait(true);
                 PrepareProgressCts.Cancel();
                 await PrepareProgressTask.ConfigureAwait(true);
-                SetDesignBusyProgress(80, "Rendering haul frame…");
+                DesignBusyDetail = "Drawing the field before the first haul";
                 using CancellationTokenSource FrameProgressCts = new CancellationTokenSource();
                 Task FrameProgressTask = RunDesignProgressPumpAsync(
-                    80,
-                    95,
+                    HAUL_FRAME_FROM_PERCENT,
+                    HAUL_FRAME_TO_PERCENT,
                     "Rendering haul frame…",
                     FrameProgressCts.Token);
                 await WaitForFirstHaulFrameAsync().ConfigureAwait(true);
@@ -461,14 +512,31 @@ namespace AgGradeDesigner.ViewModels
                 ForceHaulTwoDView();
                 SetDesignBusyProgress(100, "Ready");
             }
+            catch (Exception) when (PlanCts.IsCancellationRequested)
+            {
+                // The user cancelled. Nothing in the project has changed.
+            }
             catch (Exception Ex)
             {
+                EndHaulCancellation();
                 await DialogService.ShowMessageAsync("Haul generation failed", Ex.Message).ConfigureAwait(true);
             }
             finally
             {
+                EndHaulCancellation();
                 ClearDesignBusyOverlay();
             }
+        }
+
+        /// <summary>
+        /// Hides the cancel button, and drops progress that the haul calculation reported late.
+        /// </summary>
+        private void EndHaulCancellation
+            (
+            )
+        {
+            _HaulPlanCts = null;
+            CanCancelHaulGeneration = false;
         }
 
         /// <summary>
@@ -513,6 +581,19 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
+        /// Shows what is being worked on under the design busy message, when that overlay is open.
+        /// </summary>
+        /// <param name="Detail">What is being worked on now.</param>
+        private void ShowDesignBusyDetail
+            (
+            string Detail
+            )
+        {
+            if (IsDesignBusy)
+                DesignBusyDetail = Detail;
+        }
+
+        /// <summary>
         /// Activates the haul view, forces 2D mode, and attaches scrub state.
         /// </summary>
         /// <param name="Generated">True when activation follows a fresh haul generation run.</param>
@@ -534,6 +615,7 @@ namespace AgGradeDesigner.ViewModels
                 "HaulView.Activate.Start",
                 FormatViewerLifecycleState($"generated={Generated}"));
 
+            ShowDesignBusyDetail("Simulating the landplane passes");
             bool Planed = await RefreshLandplaneAsync(_Project).ConfigureAwait(true);
             // intent: the project can be closed or planned again while the landplane is worked out
             if (_Project.HaulData == null)
@@ -564,10 +646,12 @@ namespace AgGradeDesigner.ViewModels
             }
             else
             {
+                ShowDesignBusyDetail("Drawing the field boundary");
                 await _HaulScrubController.AttachAsync(_Project, _Project.HaulData).ConfigureAwait(true);
                 ViewerLifecycleDiagnostics.Write("HaulView.ScrubAttach", FormatViewerLifecycleState());
             }
 
+            ShowDesignBusyDetail("Loading the haul statistics and the map view");
             SyncHaulFieldBoundary();
             SyncHaulScrubBindings();
             LoadHaulPlanStatistics();
@@ -969,16 +1053,22 @@ namespace AgGradeDesigner.ViewModels
         /// <summary>
         /// Maps haul engine progress snapshots onto the design busy overlay.
         /// </summary>
-        /// <param name="Snapshot">Latest engine progress snapshot.</param>
+        /// <param name="Snapshot">How much is done, and what is being worked on.</param>
         private void ReportHaulEngineProgress
             (
-            double PlannedShare
+            HaulBuilder.HaulProgress Snapshot
             )
         {
             Avalonia.Threading.Dispatcher.UIThread.Post(
                 () =>
                 {
-                    SetDesignBusyProgress(10 + (int)Math.Round(Math.Clamp(PlannedShare, 0.0, 1.0) * 45.0), "Generating haul plan…");
+                    if (_HaulPlanCts is not { IsCancellationRequested: false })
+                        return;
+
+                    double Percent = HAUL_PLAN_FROM_PERCENT +
+                        (Math.Clamp(Snapshot.Share, 0.0, 1.0) * (HAUL_PLAN_TO_PERCENT - HAUL_PLAN_FROM_PERCENT));
+                    SetDesignBusyProgress((int)Percent, "Generating haul plan…");
+                    DesignBusyDetail = Snapshot.Doing;
                 },
                 Avalonia.Threading.DispatcherPriority.Background);
         }
@@ -1007,7 +1097,7 @@ namespace AgGradeDesigner.ViewModels
                 while (Current < EndPercent &&
                        await Timer.WaitForNextTickAsync(CancellationToken).ConfigureAwait(true))
                 {
-                    Current = Math.Min(EndPercent, Current + 2);
+                    Current++;
                     SetDesignBusyProgress(Current, Message);
                 }
             }
@@ -1236,8 +1326,15 @@ namespace AgGradeDesigner.ViewModels
 
             HaulFinishToleranceCaption = HaulPlanStatistics.FormatToleranceCaption(Finish.ToleranceMm, Units);
             HaulFinishShareLabel = HaulPlanStatistics.FormatCutCompletePercent(Finish.FinishedShare);
-            HaulFinishLeftLabel = HaulPlanStatistics.FormatBankVolume(Finish.LeftPerAcreBcy, Units) + "/acre";
+            HaulFinishLeftLabel = HaulPlanStatistics.FormatLeftToCut(Finish, Units);
             HaulFinishOutOfReachLabel = HaulPlanStatistics.FormatBankVolume(Finish.OutOfReachBcy, Units);
+            ShowHaulFinishFill = Finish.LeftToFillBcy != null;
+            HaulFinishFillLabel = HaulPlanStatistics.FormatBankVolume(Finish.LeftToFillBcy ?? 0.0, Units);
+            bool Early = HaulPlanStatistics.StoppedEarly(Finish);
+            HaulFinishStopLabel = Early ? string.Empty : Finish.StopReason;
+            HaulFinishStoppedEarlyLabel = Early
+                ? $"Stopped before the {HaulPlanStatistics.FormatBankVolume(Finish.StopBcyPerAcre ?? 0.0, Units)}/acre stop point. {Finish.StopReason}"
+                : string.Empty;
         }
 
         /// <summary>
@@ -1322,7 +1419,7 @@ namespace AgGradeDesigner.ViewModels
 
             DisplayUnitSystem Units = UserSettingsService.Instance.ActiveDisplayUnitsSettings.System;
             // Dirt packs down, so a yard of fill takes more than a yard of cut. Loads are counted the same way.
-            double CutPerFill = (_Project.DesignParameters ?? new DesignParameters()).CutFillRatio;
+            double CutPerFill = _Project.HaulSettings.CutFillRatio;
             FillSpotRows = Spots
                 .Select((Spot, Index) => new FillSpotRow(
                     (Index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),

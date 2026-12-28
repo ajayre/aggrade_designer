@@ -32,6 +32,8 @@ namespace AgGradeDesigner.Core.Haul
         private const int LONGEST_PICTURE_EDGE_PX = 4096;
         private const int MOST_PIXELS_PER_BIN = 24;
 
+        private const int HAULS_PER_REPORT = 20;
+
         private const int ARROW_CELL_BINS = 4;
         private const double WEAKEST_ARROW_SHARE = 0.02;
 
@@ -40,11 +42,13 @@ namespace AgGradeDesigner.Core.Haul
         /// </summary>
         /// <param name="Result">Engine result.</param>
         /// <param name="Design">Design grid the engine's survey points came from.</param>
+        /// <param name="Progress">Receives how much is done, 0 to 1, and what is being worked on.</param>
         /// <returns>Haul data for the views and exports.</returns>
         public static HaulData Convert
             (
             HaulBuilderResult Result,
-            DesignGrid Design
+            DesignGrid Design,
+            IProgress<HaulProgress>? Progress = null
             )
         {
             HaulData Data = new HaulData();
@@ -53,6 +57,7 @@ namespace AgGradeDesigner.Core.Haul
             if (Result.HaulCount == 0)
                 return Data;
 
+            Progress?.Report(new HaulProgress(0.0, "Laying out the haul grid"));
             Field Field = LayOut(Result, Design);
             HaulGrid Grid = Field.Grid;
             Payload.Grid = Grid;
@@ -64,8 +69,10 @@ namespace AgGradeDesigner.Core.Haul
             for (int Haul = 0; Haul < Result.HaulCount; Haul++)
                 Payload.OrderedPasses.Add(new HaulPassDto { LoadBcy = Result.Loads[Haul] });
 
-            Dictionary<int, double[]> DepthByRun = MoveDirt(Result, Field, Payload.OrderedPasses);
+            Dictionary<int, double[]> DepthByRun = MoveDirt(Result, Field, Payload.OrderedPasses, Progress);
+            Progress?.Report(new HaulProgress(0.8, $"Placing the waypoints of {Result.HaulCount:N0} hauls"));
             AddRoute(Result, Grid, DepthByRun, Payload);
+            Progress?.Report(new HaulProgress(0.9, "Drawing the haul arrows"));
             HaulFlowField Flow = BuildFlow(Grid, Payload.OrderedPasses, out HaulGrid ArrowGrid);
             Payload.FlowField = HaulFlowFieldCodec.Encode(ArrowGrid, Flow);
             Payload.DieselCost = Result.DieselCost;
@@ -95,7 +102,11 @@ namespace AgGradeDesigner.Core.Haul
                 ToleranceMm = Result.Options.ToleranceMm,
                 FinishedShare = Result.FinishedShare,
                 LeftPerAcreBcy = Result.LeftPerAcre,
-                OutOfReachBcy = Result.CutOutOfReachBcy
+                OutOfReachBcy = Result.CutOutOfReachBcy,
+                LeftToCutBcy = Result.CutLeftBcy - Result.CutOutOfReachBcy,
+                LeftToFillBcy = Result.FillLeftBcy,
+                StopBcyPerAcre = Result.Options.StopBcyPerAcre,
+                StopReason = Result.StopReason
             };
             return Data;
         }
@@ -268,12 +279,14 @@ namespace AgGradeDesigner.Core.Haul
         /// <param name="Result">Engine result.</param>
         /// <param name="Field">Points and grid. Its heights end up as the finished ground.</param>
         /// <param name="Passes">Hauls that receive their changed cells and end points.</param>
+        /// <param name="Progress">Receives how much is done, 0 to 1, and what is being worked on.</param>
         /// <returns>Mean depth in metres of each stretch, for each run.</returns>
         private static Dictionary<int, double[]> MoveDirt
             (
             HaulBuilderResult Result,
             Field Field,
-            List<HaulPassDto> Passes
+            List<HaulPassDto> Passes,
+            IProgress<HaulProgress>? Progress
             )
         {
             IReadOnlyList<RoutePoint> Route = Result.Route;
@@ -318,6 +331,13 @@ namespace AgGradeDesigner.Core.Haul
                 {
                     Pass.Cells = Cells.ToArray();
                     Pass.ChangeM = Changes.ToArray();
+                    if (Run.Haul % HAULS_PER_REPORT == 0)
+                    {
+                        Progress?.Report(new HaulProgress(
+                            0.1 + (0.7 * Run.Haul / Passes.Count),
+                            $"Working out the ground after haul {Run.Haul:N0} of {Passes.Count:N0}"));
+                    }
+
                     Cells.Clear();
                     Changes.Clear();
                 }

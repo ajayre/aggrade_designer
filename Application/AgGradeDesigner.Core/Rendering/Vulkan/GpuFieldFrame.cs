@@ -112,6 +112,32 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
         /// <summary>Contour and overlay line segments.</summary>
         public GpuVertex[] LineVertices { get; init; } = Array.Empty<GpuVertex>();
 
+        /// <summary>Opacity of the proposed grid lines where they lie behind the terrain.</summary>
+        public const float HIDDEN_LINE_OPACITY = 0.35f;
+
+        /// <summary>
+        /// Share of their full opacity that the proposed sheet and the hidden grid lines keep as the terrain fades.
+        /// They compare the proposed surface with the terrain, so they go when the terrain does.
+        /// </summary>
+        /// <param name="TerrainOpacity">Terrain opacity from 0 to 1.</param>
+        /// <returns>Share from 0 to 1.</returns>
+        public static float ProposedComparisonOpacity
+            (
+            float TerrainOpacity
+            )
+        {
+            return Math.Clamp(TerrainOpacity * 2f, 0f, 1f);
+        }
+
+        /// <summary>The whole proposed surface. It fades in under the terrain as the terrain fades out.</summary>
+        public GpuVertex[] ProposedSolidVertices { get; init; } = Array.Empty<GpuVertex>();
+
+        /// <summary>See-through sheet of the proposed surface, hidden where it lies under the terrain mesh.</summary>
+        public GpuVertex[] ProposedMeshVertices { get; init; } = Array.Empty<GpuVertex>();
+
+        /// <summary>Grid lines on the proposed surface. Parts under the terrain mesh are drawn faintly.</summary>
+        public GpuVertex[] ProposedLineVertices { get; init; } = Array.Empty<GpuVertex>();
+
         /// <summary>Field boundary outline drawn at full opacity.</summary>
         public GpuVertex[] BorderLineVertices { get; init; } = Array.Empty<GpuVertex>();
 

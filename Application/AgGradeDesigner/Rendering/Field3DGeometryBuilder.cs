@@ -179,6 +179,10 @@ namespace AgGradeDesigner.Rendering
                     Progress,
                     haulRouteScrubIndex));
 
+            ProposedOverlay? Proposed = IncludeColoredMesh && ShowsProposedOverlay(Display, ContentView, Surface, haulRouteScrubIndex)
+                ? ResolveProposedOverlay(StaticGeometry, Surface, StorageCamera, Camera)
+                : null;
+
             // intent: exaggeration is applied after cache lookup so slider drags reuse mesh topology
             StaticGeometry = ResolveExaggeratedGeometry(StaticGeometry, Camera, FlatPlane);
 
@@ -202,7 +206,9 @@ namespace AgGradeDesigner.Rendering
             }
 
             Progress?.Report(PROGRESS_COMPLETE_PERCENT);
-            float SurfaceOverlayOpacity = (float)Math.Clamp(Display.TopoCutFillOpacityPercent / OPACITY_PERCENT_TO_UNIT, MIN_OPACITY_UNIT, MAX_OPACITY_UNIT);
+            float SurfaceOverlayOpacity = Display.IsSurfaceHidden
+                ? (float)MIN_OPACITY_UNIT
+                : (float)Math.Clamp(Display.TopoCutFillOpacityPercent / OPACITY_PERCENT_TO_UNIT, MIN_OPACITY_UNIT, MAX_OPACITY_UNIT);
             return AssembleFrame(
                 StaticGeometry,
                 Project,
@@ -216,7 +222,8 @@ namespace AgGradeDesigner.Rendering
                 ShowSatellite,
                 ShowSatellite ? Satellite!.CacheGeneration : 0,
                 SurfaceOverlayOpacity,
-                haulRouteScrubIndex);
+                haulRouteScrubIndex,
+                Proposed);
         }
 
         /// <summary>
@@ -257,6 +264,9 @@ namespace AgGradeDesigner.Rendering
                 TextureDraws = Array.Empty<GpuTextureDrawSpec>(),
                 MeshVertices = Frame.MeshVertices,
                 LineVertices = Frame.LineVertices,
+                ProposedSolidVertices = Frame.ProposedSolidVertices,
+                ProposedMeshVertices = Frame.ProposedMeshVertices,
+                ProposedLineVertices = Frame.ProposedLineVertices,
                 BorderLineVertices = Array.Empty<GpuVertex>(),
                 Camera = Frame.Camera,
                 SatelliteCacheGeneration = 0,
@@ -549,6 +559,7 @@ namespace AgGradeDesigner.Rendering
         /// <param name="Display">Active display toggles controlling contour visibility and clear colour.</param>
         /// <param name="ShowSatellite">True when satellite imagery is drawn behind the mesh.</param>
         /// <param name="haulRouteScrubIndex">Pinned haul route scrub index for haul 3D diagnostics, or -1 when not applicable.</param>
+        /// <param name="Proposed">Proposed surface to draw over the terrain, or null.</param>
         static private GpuFieldFrame AssembleFrame
             (
             GpuFieldStaticGeometry StaticGeometry,
@@ -563,10 +574,12 @@ namespace AgGradeDesigner.Rendering
             bool ShowSatellite,
             int SatelliteCacheGeneration,
             float SurfaceOverlayOpacity = 1f,
-            int haulRouteScrubIndex = -1
+            int haulRouteScrubIndex = -1,
+            ProposedOverlay? Proposed = null
             )
         {
-            (double DepthMin, double DepthMax) = ComputeDepthRange(Camera, FieldCentreUtm, StaticGeometry);
+            GpuVertex[] ProposedSolid = Proposed?.SolidVertices ?? Array.Empty<GpuVertex>();
+            (double DepthMin, double DepthMax) = ComputeDepthRange(Camera, FieldCentreUtm, StaticGeometry, ProposedSolid);
             bool DrawContours = IncludeLineDecorations &&
                                 ContourVisibility.ShouldDrawContours(Display, Project, ContentView);
 
@@ -602,6 +615,9 @@ namespace AgGradeDesigner.Rendering
                 TextureDraws = StaticGeometry.TextureDraws,
                 MeshVertices = IncludeColoredMesh ? StaticGeometry.MeshVertices : Array.Empty<GpuVertex>(),
                 LineVertices = FrameLineVertices,
+                ProposedSolidVertices = ProposedSolid,
+                ProposedMeshVertices = Proposed?.MeshVertices ?? Array.Empty<GpuVertex>(),
+                ProposedLineVertices = Proposed?.LineVertices ?? Array.Empty<GpuVertex>(),
                 BorderLineVertices = IncludeLineDecorations ? StaticGeometry.BorderLineVertices : Array.Empty<GpuVertex>(),
                 Camera = Camera.ToGpuUniforms(Viewport, DepthMin, DepthMax, FieldCentreUtm),
                 SatelliteCacheGeneration = SatelliteCacheGeneration,
@@ -618,12 +634,14 @@ namespace AgGradeDesigner.Rendering
         /// </summary>
         /// <param name="Camera">Active orbit camera for depth projection.</param>
         /// <param name="StaticGeometry">Model-space geometry to measure.</param>
+        /// <param name="ProposedSolid">Proposed surface, which can reach above and below the terrain.</param>
         /// <returns>Depth range with padding, or fallback when empty.</returns>
         static private (double DepthMin, double DepthMax) ComputeDepthRange
             (
             FieldCamera3D Camera,
             UTM.UTMCoordinate FieldCentreUtm,
-            GpuFieldStaticGeometry StaticGeometry
+            GpuFieldStaticGeometry StaticGeometry,
+            GpuVertex[] ProposedSolid
             )
         {
             double DepthMin = double.PositiveInfinity;
@@ -634,6 +652,8 @@ namespace AgGradeDesigner.Rendering
             foreach (GpuVertex Vertex in StaticGeometry.BackgroundMeshVertices)
                 TrackDepth(Camera, Vertex.EastM + PivotEastM, Vertex.NorthM + PivotNorthM, Vertex.ModelZ, ref DepthMin, ref DepthMax);
             foreach (GpuVertex Vertex in StaticGeometry.MeshVertices)
+                TrackDepth(Camera, Vertex.EastM + PivotEastM, Vertex.NorthM + PivotNorthM, Vertex.ModelZ, ref DepthMin, ref DepthMax);
+            foreach (GpuVertex Vertex in ProposedSolid)
                 TrackDepth(Camera, Vertex.EastM + PivotEastM, Vertex.NorthM + PivotNorthM, Vertex.ModelZ, ref DepthMin, ref DepthMax);
             foreach (GpuVertex Vertex in StaticGeometry.LineVertices)
                 TrackDepth(Camera, Vertex.EastM + PivotEastM, Vertex.NorthM + PivotNorthM, Vertex.ModelZ, ref DepthMin, ref DepthMax);

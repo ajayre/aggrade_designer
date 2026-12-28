@@ -25,6 +25,9 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>Loose yards that one bank yard of cut turns into.</summary>
         public double SwellFactor { get; set; } = EngineDefaults.SwellFactor;
 
+        /// <summary>Bank yards of cut needed for one yard of finished fill. A new design or an imported one sets it.</summary>
+        public double CutFillRatio { get; set; } = FieldConstants.CUT_FILL_RATIO;
+
         /// <summary>Bowl capacity in loose cubic yards.</summary>
         public double ScraperCapacityLcy { get; set; } = EngineDefaults.ScraperCapacityLcy;
 
@@ -123,6 +126,7 @@ namespace AgGradeDesigner.Core.Haul
             MaxStepMm = Source.MaxStepMm;
             LeaveFieldFt = Source.LeaveFieldFt;
             SwellFactor = Source.SwellFactor;
+            CutFillRatio = Source.CutFillRatio;
             FieldEfficiency = Source.FieldEfficiency;
             LoadingSpeedMph = Source.LoadingSpeedMph;
             HaulSpeedMph = Source.HaulSpeedMph;
@@ -193,6 +197,7 @@ namespace AgGradeDesigner.Core.Haul
             {
                 ("Grade tolerance", ToleranceMm),
                 ("Swell factor", SwellFactor),
+                ("Cut to fill ratio", CutFillRatio),
                 ("Field efficiency", FieldEfficiency),
                 ("Cutting speed", LoadingSpeedMph),
                 ("Hauling speed", HaulSpeedMph),

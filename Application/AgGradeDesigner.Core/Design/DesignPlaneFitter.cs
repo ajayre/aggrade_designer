@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Models;
 
@@ -26,6 +28,21 @@ namespace AgGradeDesigner.Core.Design
         /// <summary>Minimum valid bins required before attempting a full plane solve.</summary>
         private const int MIN_PLANE_FIT_BIN_COUNT = 3;
 
+        /// <summary>A design with less fill than this in cubic yards gives no cut-to-fill ratio.</summary>
+        private const double NEGLIGIBLE_FILL_CY = 1.0;
+
+        /// <summary>Smallest cut-to-fill ratio that can describe soil. Dirt does not grow when it is packed.</summary>
+        private const double MIN_SOIL_RATIO = 1.0;
+
+        /// <summary>Largest cut-to-fill ratio that can describe soil. Above it, the design has dirt left over.</summary>
+        private const double MAX_SOIL_RATIO = 2.0;
+
+        /// <summary>Largest distance from a plane that still counts as on it, in metres.</summary>
+        private const double ON_PLANE_M = 0.03;
+
+        /// <summary>Share of the design that must be on its plane for one slope to describe it.</summary>
+        private const double PLANE_SHARE = 0.9;
+
         /// <summary>
         /// Restores extents, composite slope, centroid means, and cut/fill volumes from an
         /// already-persisted plane and bins without re-fitting plane coefficients.
@@ -49,7 +66,7 @@ namespace AgGradeDesigner.Core.Design
                 Grid.MeanLon = MeanLon;
             }
 
-            (double TotalCutCy, double TotalFillCy) = ComputeCutFillVolumes(Grid, Grid.PlaneA, Grid.PlaneB, Grid.PlaneC);
+            (double TotalCutCy, double TotalFillCy) = ComputeCutFillVolumes(Grid);
             Grid.TotalCutCy = TotalCutCy;
             Grid.TotalFillCy = TotalFillCy;
         }
@@ -140,7 +157,7 @@ namespace AgGradeDesigner.Core.Design
             }
 
             CompositeSlopeAndHeading(PlaneA, PlaneB, out double CompositeSlopePercent, out double CompositeHeadingDeg);
-            (double TotalCutCy, double TotalFillCy) = ComputeCutFillVolumes(Grid, PlaneA, PlaneB, PlaneC);
+            (double TotalCutCy, double TotalFillCy) = ComputeCutFillVolumes(Grid);
 
             Grid.PlaneA = PlaneA;
             Grid.PlaneB = PlaneB;
@@ -154,9 +171,39 @@ namespace AgGradeDesigner.Core.Design
         }
 
         /// <summary>
+        /// Finds the cut-to-fill ratio that a design was balanced for.
+        /// </summary>
+        /// <param name="Grid">Design grid with its cut and fill totals.</param>
+        /// <returns>The ratio to use, and what to tell the user when it is not the one of the design.</returns>
+        public static (double Ratio, string? Note) InferCutFillRatio
+            (
+            DesignGrid Grid
+            )
+        {
+            string Standard = FieldConstants.CUT_FILL_RATIO.ToString("0.0#", CultureInfo.InvariantCulture);
+            if (Grid.TotalFillCy < NEGLIGIBLE_FILL_CY)
+                return (FieldConstants.CUT_FILL_RATIO, $"This design has no fill, so it gives no cut to fill ratio. The haul settings use {Standard}.");
+
+            double Ratio = Grid.TotalCutCy / Grid.TotalFillCy;
+            string Shown = Ratio.ToString("0.00", CultureInfo.InvariantCulture);
+            if (Ratio > MAX_SOIL_RATIO)
+                return (FieldConstants.CUT_FILL_RATIO, $"This design cuts {Shown} times as much as it fills. No soil packs down that much, so dirt is left over. The haul settings use {Standard}.");
+            if (Ratio < MIN_SOIL_RATIO)
+            {
+                // Rounding in the file can put a design that was balanced at 1 a little below it.
+                string? Note = Shown == "1.00"
+                    ? null
+                    : $"This design cuts only {Shown} times as much as it fills, so it is short of dirt. The haul settings use a cut to fill ratio of 1.0.";
+                return (MIN_SOIL_RATIO, Note);
+            }
+
+            return (Ratio, null);
+        }
+
+        /// <summary>
         /// Builds design parameters from a grid that already has fitted plane metadata.
         /// </summary>
-        /// <param name="Grid">Design grid with composite slope fields populated.</param>
+        /// <param name="Grid">Design grid with composite slope and cut and fill totals.</param>
         /// <returns>Parameters suitable for UI display and contour thresholds.</returns>
         public static DesignParameters InferParametersFromGrid
             (
@@ -168,7 +215,8 @@ namespace AgGradeDesigner.Core.Design
             {
                 MainSlopePercent = Grid.CompositeSlopePercent,
                 MainSlopeDirectionDeg = Grid.CompositeSlopeHeadingDeg,
-                CrossSlopePercent = 0.0
+                CrossSlopePercent = 0.0,
+                CutFillRatio = InferCutFillRatio(Grid).Ratio
             };
         }
 
@@ -274,19 +322,14 @@ namespace AgGradeDesigner.Core.Design
         }
 
         /// <summary>
-        /// Computes cut/fill cubic-yard totals from existing versus the fitted design plane.
+        /// Computes cut/fill cubic-yard totals from the existing and proposed elevations of the bins.
+        /// The proposed surface can have any shape, so the fitted plane must not stand in for it.
         /// </summary>
         /// <param name="Grid">Design grid with valid bins.</param>
-        /// <param name="PlaneA">Fitted dz/dE gradient.</param>
-        /// <param name="PlaneB">Fitted dz/dN gradient.</param>
-        /// <param name="PlaneC">Fitted intercept at the grid origin.</param>
         /// <returns>Total cut and fill in cubic yards.</returns>
-        static private (double TotalCutCy, double TotalFillCy) ComputeCutFillVolumes
+        public static (double TotalCutCy, double TotalFillCy) ComputeCutFillVolumes
             (
-            DesignGrid Grid,
-            double PlaneA,
-            double PlaneB,
-            double PlaneC
+            DesignGrid Grid
             )
         {
             double BinAreaM2 = Grid.BinSizeM * Grid.BinSizeM;
@@ -298,11 +341,7 @@ namespace AgGradeDesigner.Core.Design
                 if (!Bin.Valid || Bin.ExistingM == FieldConstants.BIN_NO_DATA_SENTINEL)
                     continue;
 
-                UTM.UTMCoordinate Utm = UTM.FromLatLon(Bin.CentroidLat, Bin.CentroidLon);
-                double PlaneM = (PlaneA * (Utm.Easting - Grid.OriginEastingM))
-                    + (PlaneB * (Utm.Northing - Grid.OriginNorthingM))
-                    + PlaneC;
-                double DeltaM = Bin.ExistingM - PlaneM;
+                double DeltaM = Bin.ExistingM - Bin.ProposedM;
                 if (DeltaM > 0.0)
                     CutM3 += DeltaM * BinAreaM2;
                 else if (DeltaM < 0.0)
@@ -312,6 +351,33 @@ namespace AgGradeDesigner.Core.Design
             return (
                 CutM3 * FieldConstants.CUBIC_YARDS_PER_CUBIC_METER,
                 FillM3 * FieldConstants.CUBIC_YARDS_PER_CUBIC_METER);
+        }
+
+        /// <summary>
+        /// Checks that the design is one plane. An imported design can have any shape, and then its slope is only an average.
+        /// </summary>
+        /// <param name="Grid">Design.</param>
+        /// <returns>True when one slope describes it.</returns>
+        public static bool FitsPlane
+            (
+            DesignGrid Grid
+            )
+        {
+            int Known = 0;
+            int OnPlane = 0;
+            foreach (GridBinData Bin in Grid.Bins)
+            {
+                if (!Bin.Valid || Bin.ExistingM == FieldConstants.BIN_NO_DATA_SENTINEL)
+                    continue;
+
+                double PlaneM = (Grid.PlaneA * (Bin.X + FieldConstants.BIN_CENTER_OFFSET) * Grid.BinSizeM) +
+                    (Grid.PlaneB * (Bin.Y + FieldConstants.BIN_CENTER_OFFSET) * Grid.BinSizeM) +
+                    Grid.PlaneC;
+                Known++;
+                OnPlane += Math.Abs(Bin.ProposedM - PlaneM) <= ON_PLANE_M ? 1 : 0;
+            }
+
+            return OnPlane >= Known * PLANE_SHARE;
         }
 
         /// <summary>

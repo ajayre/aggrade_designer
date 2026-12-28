@@ -111,6 +111,41 @@ namespace AgGradeDesigner.Rendering
         }
 
         /// <summary>
+        /// Builds a depth buffer from a projected grid. Every square with four samples becomes two triangles.
+        /// </summary>
+        /// <param name="Viewport">Target viewport rectangle.</param>
+        /// <param name="Points">Screen position and depth of each sample, row by row. The depth is NaN where there is no surface.</param>
+        /// <param name="Columns">Samples in one row.</param>
+        /// <returns>Depth buffer for overlay visibility testing.</returns>
+        public static MeshDepthBuffer BuildFromGrid
+            (
+            SKRect Viewport,
+            (float X, float Y, double Depth)[] Points,
+            int Columns
+            )
+        {
+            MeshDepthBuffer Buffer = new MeshDepthBuffer(Viewport);
+            float[] Depth = Buffer._Depth!;
+            for (int Row = 0; Row < (Points.Length / Columns) - 1; Row++)
+            {
+                for (int Column = 0; Column < Columns - 1; Column++)
+                {
+                    (float X, float Y, double Depth) P00 = Points[(Row * Columns) + Column];
+                    (float X, float Y, double Depth) P10 = Points[(Row * Columns) + Column + 1];
+                    (float X, float Y, double Depth) P11 = Points[((Row + 1) * Columns) + Column + 1];
+                    (float X, float Y, double Depth) P01 = Points[((Row + 1) * Columns) + Column];
+                    if (double.IsNaN(P00.Depth) || double.IsNaN(P10.Depth) || double.IsNaN(P11.Depth) || double.IsNaN(P01.Depth))
+                        continue;
+
+                    Buffer.RasterizeTriangleInto(Depth, P00.X, P00.Y, P00.Depth, P10.X, P10.Y, P10.Depth, P11.X, P11.Y, P11.Depth);
+                    Buffer.RasterizeTriangleInto(Depth, P00.X, P00.Y, P00.Depth, P11.X, P11.Y, P11.Depth, P01.X, P01.Y, P01.Depth);
+                }
+            }
+
+            return Buffer;
+        }
+
+        /// <summary>
         /// Allocates a reduced-resolution depth buffer for the given viewport.
         /// </summary>
         /// <param name="Viewport">Target viewport rectangle.</param>

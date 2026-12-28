@@ -35,8 +35,8 @@ namespace AgGradeDesigner.Core.Haul
             string AgdPath
             )
         {
-            DesignParameters Params = Project.DesignParameters
-                ?? throw new InvalidOperationException("Design parameters are required to generate haul data.");
+            if (Project.DesignParameters == null)
+                throw new InvalidOperationException("Design parameters are required to generate haul data.");
 
             HaulBuilder.HaulBuilderOptions Options = new HaulBuilder.HaulBuilderOptions
             {
@@ -49,7 +49,7 @@ namespace AgGradeDesigner.Core.Haul
                 LeaveFieldFt = Settings.LeaveFieldFt,
                 ScraperCapacityLcy = Settings.ScraperCapacityLcy,
                 SwellFactor = Settings.SwellFactor,
-                CutFillRatio = Params.CutFillRatio,
+                CutFillRatio = Settings.CutFillRatio,
                 MaxDepthMm = Settings.MaxDepthMm,
                 BladeWidthMm = Settings.BladeWidthMm,
                 EquipmentWidthFt = Settings.EquipmentWidthFt,

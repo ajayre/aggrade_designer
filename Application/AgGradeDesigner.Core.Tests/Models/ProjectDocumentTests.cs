@@ -38,6 +38,34 @@ namespace AgGradeDesigner.Core.Tests.Models
         }
 
         /// <summary>
+        /// Verifies an imported file names the project until the project is saved.
+        /// </summary>
+        [Fact]
+        public void NameAfterImport_NamesAnUnsavedProject
+            (
+            )
+        {
+            ProjectDocument Project = new ProjectDocument();
+            Assert.Equal(ProjectDocument.DEFAULT_FILE_NAME, Project.SuggestedFileName);
+
+            Project.NameAfterImport(Path.Combine("data", "Shop Test Area 1.5.ags"), IsAdded: true);
+            Assert.Equal("Shop Test Area 1.5", Project.DisplayName);
+            Assert.Equal("Shop Test Area 1.5.agproject", Project.SuggestedFileName);
+
+            // Points added to a survey do not rename it. A file that replaces it does.
+            Project.NameAfterImport(Path.Combine("data", "More points.ags"), IsAdded: true);
+            Assert.Equal("Shop Test Area 1.5", Project.DisplayName);
+            Project.NameAfterImport(Path.Combine("data", "ch38.agd"));
+            Assert.Equal("ch38", Project.DisplayName);
+
+            Project.FilePath = Path.Combine("data", "Saved.agproject");
+            Assert.Equal("Saved", Project.DisplayName);
+
+            Project.ResetToEmpty();
+            Assert.Equal("Untitled", Project.DisplayName);
+        }
+
+        /// <summary>
         /// Verifies modified projects append the dirty marker to the title bar name.
         /// </summary>
         [Fact]

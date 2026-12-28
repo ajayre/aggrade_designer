@@ -788,7 +788,8 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             DrawPageTitle(Canvas, IsProposed ? "Proposed ground" : "Existing ground");
             (double Low, double High) RangeM = IsProposed ? _Summary.ProposedRangeM : _Summary.ExistingRangeM;
             double ContourM = _Units.RoundStepM(RangeM.High - RangeM.Low, MOST_CONTOURS);
-            bool HasArrow = IsProposed && _Project.DesignGrid!.CompositeSlopePercent >= LEVEL_PERCENT;
+            // One arrow would be wrong for a design with more than one grade.
+            bool HasArrow = IsProposed && _Summary.IsPlane && _Project.DesignGrid!.CompositeSlopePercent >= LEVEL_PERCENT;
             CutSheetMap Map = CreateMap(WideMapRect);
             Map.DrawBackground(Canvas, null);
             Map.DrawBands(Canvas, _Summary.ElevationBands, (ExistingM, ProposedM) => IsProposed ? ProposedM : ExistingM);

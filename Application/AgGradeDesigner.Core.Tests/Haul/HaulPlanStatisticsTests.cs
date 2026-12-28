@@ -151,5 +151,24 @@ namespace AgGradeDesigner.Core.Tests.Haul
             Assert.Equal("$4.82", HaulPlanStatistics.FormatDieselCost(4.82));
             Assert.Equal("$1,234.50", HaulPlanStatistics.FormatDieselCost(1234.5));
         }
+
+        /// <summary>
+        /// Verifies the finished field says how much cut is left and whether hauling ended early.
+        /// </summary>
+        [Fact]
+        public void FinishedField_SaysWhatIsLeft_AndWhetherItStoppedEarly()
+        {
+            HaulFinishDto Early = new HaulFinishDto { LeftPerAcreBcy = 24.4, LeftToCutBcy = 495.9, StopBcyPerAcre = 20.0 };
+            Assert.Equal("495.9 CY (24.4 CY/acre)", HaulPlanStatistics.FormatLeftToCut(Early, DisplayUnitSystem.Imperial));
+            Assert.True(HaulPlanStatistics.StoppedEarly(Early));
+
+            HaulFinishDto Reached = new HaulFinishDto { LeftPerAcreBcy = 19.8, LeftToCutBcy = 402.0, StopBcyPerAcre = 20.0 };
+            Assert.False(HaulPlanStatistics.StoppedEarly(Reached));
+
+            // Plans saved before the total and the stop point were kept.
+            HaulFinishDto Old = new HaulFinishDto { LeftPerAcreBcy = 24.4 };
+            Assert.Equal("24.4 CY/acre", HaulPlanStatistics.FormatLeftToCut(Old, DisplayUnitSystem.Imperial));
+            Assert.False(HaulPlanStatistics.StoppedEarly(Old));
+        }
     }
 }

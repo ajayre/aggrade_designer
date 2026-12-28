@@ -110,6 +110,11 @@ namespace AgGradeDesigner.Core.Rendering
 
         public double[] HaulLeveled { get; private set; } = Array.Empty<double>();
 
+        /// <summary>
+        /// Finished heights the haul works towards, roads and pads included, parallel to <see cref="HaulLeveled"/>.
+        /// </summary>
+        public double[] HaulTarget { get; private set; } = Array.Empty<double>();
+
 
 
         /// <summary>True when <see cref="HaulLeveled"/> has been populated for the pinned haul 3D frame.</summary>
@@ -168,6 +173,9 @@ namespace AgGradeDesigner.Core.Rendering
 
         /// <summary>Off-plane bin count above which full warp resampling is used instead of plane-plus-stamp.</summary>
         private const int LOCALIZED_EDIT_BIN_THRESHOLD = 10000;
+
+        /// <summary>Largest share of the design that may be off the plane and still count as an edit to it.</summary>
+        private const double LOCALIZED_EDIT_MAX_SHARE = 0.5;
 
         /// <summary>Neighbour-expansion passes when blending localized bin edits into the plane overlay.</summary>
         private const int LOCALIZED_EDIT_EXPANSION_PASSES = 4;
@@ -824,7 +832,7 @@ namespace AgGradeDesigner.Core.Rendering
             if (BoundaryLatLon == null && Project.HasDesign)
                 BoundaryLatLon = FieldBoundaryResolver.Resolve(Project.Survey, Project.DesignGrid);
 
-            BuildFromSurvey(Project.Survey!, Resolution, Progress);
+            BuildFromSurvey(ResolveGround(Project), Resolution, Progress);
 
             // intent: existing view stays tied to survey data; proposed uses a continuous design surface overlay (§2.4.14)
             if (Project.HasDesign && Project.DesignGrid != null)
@@ -834,6 +842,44 @@ namespace AgGradeDesigner.Core.Rendering
         }
 
 
+
+        /// <summary>
+        /// Chooses the points that give the existing ground.
+        /// The points of an imported AGD file can be far apart. Then the import has filled the ground between them in the
+        /// design grid, and the view shows that ground, so that it agrees with the design.
+        /// </summary>
+        /// <param name="Project">Project with a survey.</param>
+        /// <returns>The survey, or one point for each bin of the design.</returns>
+        static private SurveyModel ResolveGround
+            (
+            ProjectDocument Project
+            )
+        {
+            SurveyModel Survey = Project.Survey!;
+            if (Project.SurveySourceFormat != SurveySourceFormat.Agd || !Project.HasDesign || Project.DesignGrid == null)
+                return Survey;
+
+            List<GridBinData> Bins = Project.DesignGrid.Bins
+                .Where(Bin => Bin.Valid && Bin.ExistingM != FieldConstants.BIN_NO_DATA_SENTINEL)
+                .ToList();
+            if (Bins.Count < Survey.InteriorPoints.Count * FILLED_GRID_FACTOR)
+                return Survey;
+
+            Project.DesignGrid.EnsureCentroidsFromUtm();
+            SurveyModel Ground = new SurveyModel();
+            Ground.InteriorPoints.Capacity = Bins.Count;
+            foreach (GridBinData Bin in Bins)
+            {
+                Ground.InteriorPoints.Add(new TopologyPoint
+                {
+                    Latitude = Bin.CentroidLat,
+                    Longitude = Bin.CentroidLon,
+                    ExistingElevation = Bin.ExistingM
+                });
+            }
+
+            return Ground;
+        }
 
         /// <summary>
 
@@ -895,6 +941,7 @@ namespace AgGradeDesigner.Core.Rendering
             )
         {
             HaulLeveled = Array.Empty<double>();
+            HaulTarget = Array.Empty<double>();
             HaulLeveledIsBuilt = false;
             HaulLeveledMinElevation = 0;
             HaulLeveledMaxElevation = 0;
@@ -905,12 +952,15 @@ namespace AgGradeDesigner.Core.Rendering
         /// Publishes a completed haul-leveled elevation channel for haul 3D rendering.
         /// </summary>
         /// <param name="HaulLeveledSamples">Flattened haul-leveled elevations indexed like <see cref="Existing"/>.</param>
+        /// <param name="HaulTargetSamples">Finished heights the haul works towards, indexed the same way.</param>
         public void SetHaulLeveledChannel
             (
-            double[] HaulLeveledSamples
+            double[] HaulLeveledSamples,
+            double[]? HaulTargetSamples = null
             )
         {
             HaulLeveled = HaulLeveledSamples;
+            HaulTarget = HaulTargetSamples ?? Array.Empty<double>();
             HaulLeveledIsBuilt = HaulLeveledSamples.Length > 0;
             if (HaulLeveledIsBuilt)
                 RecomputeHaulLeveledElevationExtentsFromValid();
@@ -1008,6 +1058,7 @@ namespace AgGradeDesigner.Core.Rendering
             HaulLeveled = Source.HaulLeveled.Length > 0
                 ? (double[])Source.HaulLeveled.Clone()
                 : Array.Empty<double>();
+            HaulTarget = (double[])Source.HaulTarget.Clone();
             HaulLeveledIsBuilt = Source.HaulLeveledIsBuilt;
             HaulLeveledMinElevation = Source.HaulLeveledMinElevation;
             HaulLeveledMaxElevation = Source.HaulLeveledMaxElevation;
@@ -1031,6 +1082,7 @@ namespace AgGradeDesigner.Core.Rendering
             {
                 _ViewDisplayCaches.Get(FieldContentView.Haul).InvalidateAll();
                 HaulLeveled = Source.HaulLeveled;
+                HaulTarget = Source.HaulTarget;
                 HaulLeveledIsBuilt = Source.HaulLeveledIsBuilt;
                 HaulLeveledMinElevation = Source.HaulLeveledMinElevation;
                 HaulLeveledMaxElevation = Source.HaulLeveledMaxElevation;
@@ -1954,13 +2006,16 @@ namespace AgGradeDesigner.Core.Rendering
             }
 
             int OffPlaneBinCount = DesignGridProposedSurfaceBuilder.CountOffPlaneBins(Grid);
-            if (OffPlaneBinCount > 0 && OffPlaneBinCount <= LOCALIZED_EDIT_BIN_THRESHOLD)
+            int ValidBinCount = Grid.Bins.Count(B => B.Valid);
+            // intent: a small design can be shaped all over and still have few bins, so most must be on the plane
+            if (OffPlaneBinCount > 0 &&
+                OffPlaneBinCount <= LOCALIZED_EDIT_BIN_THRESHOLD &&
+                OffPlaneBinCount < ValidBinCount * LOCALIZED_EDIT_MAX_SHARE)
             {
                 OverlayProposedPlaneWithLocalizedBinEdits(Grid, Progress);
                 return;
             }
 
-            int ValidBinCount = Grid.Bins.Count(B => B.Valid);
             double FillRatio = ValidBinCount / (double)Math.Max(1, Grid.Width * Grid.Height);
 
             // intent: sparse AGD grids rasterize directly; dense design grids use warp-smoothed bin space (§2.4.14)
@@ -2142,7 +2197,7 @@ namespace AgGradeDesigner.Core.Rendering
             }
 
             ExpandProposedWithinSurveyValid(SPARSE_EXPANSION_PASSES, ProposedSeeded);
-            FillUnseededProposedFromDesignPlane(Grid, ProposedSeeded);
+            // intent: where the design has no bins, proposed stays at existing. The fitted plane is not the design.
 
             for (int Pass = 0; Pass < SMOOTH_PASSES; Pass++)
             {
@@ -2229,40 +2284,6 @@ namespace AgGradeDesigner.Core.Rendering
                 }
 
                 Array.Copy(Expanded, Seeded, Seeded.Length);
-            }
-        }
-
-        /// <summary>
-        /// Sets proposed elevations from the design plane on valid viewer cells that were not seeded.
-        /// </summary>
-        /// <param name="Grid">Design grid with plane coefficients.</param>
-        /// <param name="Seeded">Mask of cells that already hold proposed samples.</param>
-        private void FillUnseededProposedFromDesignPlane
-            (
-            DesignGrid Grid,
-            bool[] Seeded
-            )
-        {
-            for (int Sy = 0; Sy < SampleHeight; Sy++)
-            {
-                double Lat = MaxLat - (MaxLat - MinLat) * Sy / Math.Max(1, SampleHeight - 1);
-                for (int Sx = 0; Sx < SampleWidth; Sx++)
-                {
-                    int Idx = Sy * SampleWidth + Sx;
-                    if (!Valid[Idx] || Seeded[Idx])
-                        continue;
-
-                    double Lon = MinLon + (MaxLon - MinLon) * Sx / Math.Max(1, SampleWidth - 1);
-                    if (BoundaryLatLon != null &&
-                        !IsInsideRing(Lat, Lon, BoundaryLatLon))
-                        continue;
-
-                    UTM.UTMCoordinate Utm = UTM.FromLatLon(Lat, Lon);
-                    Proposed[Idx] = DesignGridProposedSurfaceBuilder.EvaluateProposedPlaneAtUtm(
-                        Grid,
-                        Utm.Easting,
-                        Utm.Northing);
-                }
             }
         }
 
@@ -2359,14 +2380,8 @@ namespace AgGradeDesigner.Core.Rendering
                     {
                         Proposed[Idx] = ProposedM;
                     }
-                    else
-                    {
-                        // intent: outside the warp patch, fall back to the solved design plane for a clean field edge
-                        Proposed[Idx] = DesignGridProposedSurfaceBuilder.EvaluateProposedPlaneAtUtm(
-                            Grid,
-                            Utm.Easting,
-                            Utm.Northing);
-                    }
+
+                    // intent: far outside the bins there is no design, so proposed stays at existing
                 }
 
                 int Done = Interlocked.Increment(ref CompletedRows);
@@ -3423,6 +3438,14 @@ namespace AgGradeDesigner.Core.Rendering
         /// </summary>
         private const int SURVEY_RASTERIZE_THRESHOLD = 500;
 
+        /// <summary>A design grid with this many times more bins than the survey has points was filled between them.</summary>
+        private const double FILLED_GRID_FACTOR = 1.5;
+
+        /// <summary>
+        /// Survey points further apart than this many samples leave gaps when each fills only its own sample.
+        /// </summary>
+        private const double SPARSE_SURVEY_SPACING_SAMPLES = 2.0;
+
         /// <summary>
         /// Inpaint passes applied after rasterizing large survey point clouds.
         /// </summary>
@@ -3824,6 +3847,7 @@ namespace AgGradeDesigner.Core.Rendering
 
             ProgressMapper.ReportSegment(Progress, PROGRESS_SURVEY_RASTERIZE_END_PERCENT, PROGRESS_SURVEY_SAMPLE_END_PERCENT, PROGRESS_COMPLETE_PERCENT);
 
+            FillBetweenSparseSurveyPoints(Survey, BoundaryLatLonRing);
             ExpandValidSurface(Passes: SURVEY_RASTERIZE_EXPAND_PASSES);
 
             ClipValidToBoundaryLatLon();
@@ -3833,6 +3857,51 @@ namespace AgGradeDesigner.Core.Rendering
         }
 
 
+
+        /// <summary>
+        /// Fills the samples between survey points that are far apart, such as a survey of a small field
+        /// or one driven in spaced passes. The elevations come from the triangles between the points.
+        /// </summary>
+        /// <param name="Survey">Survey that has been placed on the raster.</param>
+        /// <param name="BoundaryLatLonRing">Field boundary.</param>
+        private void FillBetweenSparseSurveyPoints
+            (
+            SurveyModel Survey,
+            IReadOnlyList<(double Lat, double Lon)>? BoundaryLatLonRing
+            )
+        {
+            // Without a boundary, nothing would cut off triangles that lie outside the field.
+            if (BoundaryLatLonRing == null || BoundaryLatLonRing.Count < GeoConstants.MIN_POLYGON_VERTICES)
+                return;
+
+            List<TopologyPoint> Points = Survey.InteriorPoints.Concat(Survey.BoundaryPoints).ToList();
+            double SampleHeightM = (MaxLat - MinLat) / (SampleHeight - 1) * FieldConstants.METRES_PER_DEGREE_LAT;
+            double SampleWidthM = (MaxLon - MinLon) / (SampleWidth - 1) * FieldConstants.METRES_PER_DEGREE_LAT *
+                Math.Cos((MinLat + MaxLat) * 0.5 * Math.PI / 180.0);
+            double AreaM2 = PolygonArea.ComputeAreaSquareMetres(BoundaryMask.BuildUtmRing(BoundaryLatLonRing));
+            if (Math.Sqrt(AreaM2 / Points.Count) <= Math.Min(SampleWidthM, SampleHeightM) * SPARSE_SURVEY_SPACING_SAMPLES)
+                return;
+
+            // Samples lie on the edges of the extent, so the first one is half a cell in from the grid origin.
+            List<(double X, double Y)> Positions = Points
+                .Select(Point => (
+                    ((Point.Longitude - MinLon) / (MaxLon - MinLon) * (SampleWidth - 1)) + FieldConstants.BIN_CENTER_OFFSET,
+                    ((MaxLat - Point.Latitude) / (MaxLat - MinLat) * (SampleHeight - 1)) + FieldConstants.BIN_CENTER_OFFSET))
+                .ToList();
+            PointTriangles.VisitCells(Positions, SampleHeightM / SampleWidthM, SampleWidth, SampleHeight, Hit =>
+            {
+                int Idx = (Hit.Row * SampleWidth) + Hit.Column;
+                if (Valid[Idx])
+                    return;
+
+                double Elev = (Hit.WeightA * Points[Hit.A].ExistingElevation) +
+                    (Hit.WeightB * Points[Hit.B].ExistingElevation) +
+                    (Hit.WeightC * Points[Hit.C].ExistingElevation);
+                Existing[Idx] = Elev;
+                Proposed[Idx] = Elev;
+                Valid[Idx] = true;
+            });
+        }
 
         /// <summary>
 

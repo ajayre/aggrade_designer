@@ -1,0 +1,31 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AgGradeDesigner.ViewModels"
+             xmlns:design="using:AgGradeDesigner.Core.Design"
+             x:Class="AgGradeDesigner.Controls.DesignStatisticsOverlay"
+             x:DataType="vm:MainWindowViewModel"
+             IsVisible="{Binding ShowDesignStatistics}"
+             HorizontalAlignment="Left"
+             VerticalAlignment="Top"
+             Margin="12,12,0,0"
+             Background="Transparent"
+             IsHitTestVisible="False">
+    <Border Classes="haul-plan-statistics-panel"
+            Background="White">
+        <StackPanel Spacing="6">
+            <TextBlock Text="Design"
+                       FontWeight="SemiBold"
+                       FontSize="15"/>
+            <ItemsControl ItemsSource="{Binding DesignStatisticsRows}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="design:DesignStatisticsRow">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,2">
+                            <TextBlock Grid.Column="0" Text="{Binding Name}" Opacity="0.75"/>
+                            <TextBlock Grid.Column="1" Text="{Binding Value}" HorizontalAlignment="Right"/>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </Border>
+</UserControl>

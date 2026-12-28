@@ -45,6 +45,9 @@ namespace AgGradeDesigner.Core.Haul
                 + "Zero keeps the middle inside, but part of the machine can still hang over the edge. Leave it at zero where there are trees or ditches."),
             new HaulSettingEntry("SwellFactor", PLAN, "Swell factor", string.Empty,
                 "Loose yards that one bank yard of cut turns into."),
+            new HaulSettingEntry("CutFillRatio", PLAN, "Cut to fill ratio", string.Empty,
+                "Yards of cut needed for one yard of finished fill, because dirt packs down. "
+                + "It is set from the design when you create one or import one. Change it here if your soil packs differently. It does not change the design."),
             new HaulSettingEntry("CutSpeedMph", SPEEDS, "Cutting", "mph", "Speed while cutting."),
             new HaulSettingEntry("LoadedTravelSpeedMph", SPEEDS, "Hauling loaded", "mph", "Speed on a straight with a load."),
             new HaulSettingEntry("FillSpeedMph", SPEEDS, "Filling", "mph", "Speed while spreading the load."),

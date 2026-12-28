@@ -993,7 +993,15 @@ namespace AgGradeDesigner.Rendering
                 Progress?.Report(PROGRESS_SURFACE_START_PERCENT);
             }
 
-            double OverlayOpacity = Math.Clamp(Display.TopoCutFillOpacityPercent, MIN_OPACITY_UNIT, OPACITY_PERCENT_TO_UNIT) / OPACITY_PERCENT_TO_UNIT;
+            double OverlayOpacity = Display.IsSurfaceHidden
+                ? MIN_OPACITY_UNIT
+                : Math.Clamp(Display.TopoCutFillOpacityPercent, MIN_OPACITY_UNIT, OPACITY_PERCENT_TO_UNIT) / OPACITY_PERCENT_TO_UNIT;
+            Field3DGeometryBuilder.ProposedOverlay? Proposed = Field3DGeometryBuilder.ShowsProposedOverlay(Display, ContentView, Surface, HaulRouteScrubIndex)
+                ? Field3DGeometryBuilder.PrepareProposedOverlay(Surface, ContentView, Camera)
+                : null;
+            MeshDepthBuffer ProposedDepth = Proposed != null && OverlayOpacity < 1.0
+                ? Field3DGeometryBuilder.DrawProposedSolid(Canvas, Viewport, Proposed, Surface, Camera, 1.0 - OverlayOpacity)
+                : MeshDepthBuffer.AlwaysVisible;
             if (OverlayOpacity > MIN_OPACITY_UNIT)
             {
                 using SKPaint LayerPaint = new SKPaint
@@ -1016,6 +1024,14 @@ namespace AgGradeDesigner.Rendering
                     IncludeFieldBorder: false,
                     ProgressMapper.Subrange(Progress, PROGRESS_SURFACE_START_PERCENT, PROGRESS_3D_MONOLITHIC_END_PERCENT));
                 Canvas.Restore();
+            }
+
+            if (Proposed != null)
+            {
+                MeshDepthBuffer Depth = OverlayOpacity > MIN_OPACITY_UNIT
+                    ? BuildTopoDepthBufferForOcclusion(Viewport, Surface, ContentView, Camera)
+                    : ProposedDepth;
+                Field3DGeometryBuilder.DrawProposedOverlay(Canvas, Viewport, Proposed, Surface, Camera, Depth, (float)OverlayOpacity);
             }
 
             if (Project.Survey != null)
@@ -2422,7 +2438,6 @@ namespace AgGradeDesigner.Rendering
             bool ApplyHillshade,
             bool FlatPlane,
             bool BuildDepthBuffer,
-            bool DrawMeshColors = true,
             IProgress<int>? Progress = null
             )
         {
@@ -2529,7 +2544,7 @@ namespace AgGradeDesigner.Rendering
                 Color = SKColors.White,
                 BlendMode = SKBlendMode.SrcOver
             };
-            if (DrawMeshColors && Positions.Length > 0)
+            if (Positions.Length > 0)
                 Canvas.DrawVertices(SKVertexMode.Triangles, Positions, null, Colors, Paint);
             Progress?.Report(PROGRESS_COMPLETE_PERCENT);
             return DepthBuffer;
@@ -2879,7 +2894,8 @@ namespace AgGradeDesigner.Rendering
             FieldBounds? ClipBounds = FieldBounds.TryFromProject(Project, out FieldBounds Bounds) ? Bounds : null;
             // intent: 2D plan view is nadir; topo depth testing falsely clips flat-elevated arrows on slopes
             bool FlatPlane = ContentView == FieldContentView.CutFill;
-            MeshDepthBuffer TopoDepth = FlatPlane || Camera.IsPlanView
+            // intent: a surface that is faded out must not hide arrows either
+            MeshDepthBuffer TopoDepth = FlatPlane || Camera.IsPlanView || Display.IsSurfaceHidden
                 ? MeshDepthBuffer.AlwaysVisible
                 : TopoDepthBufferCache.ResolveOrBuild(
                     Viewport,
@@ -2926,21 +2942,35 @@ namespace AgGradeDesigner.Rendering
             FieldCamera3D Camera
             )
         {
-            Surface.ComputeScalarRange(ContentView, out double VMin, out double VMax);
-            using SKBitmap ScratchBitmap = new SKBitmap(1, 1, SKColorType.Rgba8888, SKAlphaType.Premul);
-            using SKCanvas ScratchCanvas = new SKCanvas(ScratchBitmap);
-            return DrawMesh3D(
-                ScratchCanvas,
-                Viewport,
-                Surface,
-                ContentView,
-                VMin,
-                VMax,
-                Camera,
-                ApplyHillshade: false,
-                FlatPlane: false,
-                BuildDepthBuffer: true,
-                DrawMeshColors: false);
+            // Same grid squares as DrawMesh3D, but each sample is projected once and nothing is coloured or sorted.
+            int Width = Surface.SampleWidth;
+            int Height = Surface.SampleHeight;
+            int Step = (Math.Max(Width, Height) > RenderingConstants.MESH_STEP_THRESHOLD) ? MESH_SAMPLING_COARSE_STEP : 1;
+            int Columns = ((Width - 1) / Step) + 1;
+            int Rows = ((Height - 1) / Step) + 1;
+            (float X, float Y, double Depth)[] Points = new (float X, float Y, double Depth)[Columns * Rows];
+            Parallel.For(0, Rows, Row =>
+            {
+                int Sy = Row * Step;
+                double Lat = Surface.MaxLat - (Surface.MaxLat - Surface.MinLat) * Sy / (Height - 1);
+                for (int Column = 0; Column < Columns; Column++)
+                {
+                    int Sx = Column * Step;
+                    int Index = (Sy * Width) + Sx;
+                    double Elevation = Surface.Valid[Index] ? Surface.GetScalarAtIndex(ContentView, Index) : double.NaN;
+                    if (double.IsNaN(Elevation))
+                    {
+                        Points[(Row * Columns) + Column] = (0f, 0f, double.NaN);
+                        continue;
+                    }
+
+                    double Lon = Surface.MinLon + (Surface.MaxLon - Surface.MinLon) * Sx / (Width - 1);
+                    Camera.Project(Lat, Lon, Elevation, Viewport, FlatPlane: false, out float X, out float Y, out double Depth);
+                    Points[(Row * Columns) + Column] = (X, Y, Depth);
+                }
+            });
+
+            return MeshDepthBuffer.BuildFromGrid(Viewport, Points, Columns);
         }
 
         /// <summary>

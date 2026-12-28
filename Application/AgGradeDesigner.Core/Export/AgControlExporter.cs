@@ -2,6 +2,7 @@ using System.Globalization;
 
 using Microsoft.Data.Sqlite;
 
+using AgGradeDesigner.Core.Design;
 using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
@@ -272,8 +273,11 @@ namespace AgGradeDesigner.Core.Export
             InsertData(Connection, Transaction, AgControlConstants.DATA_NAME_MAX_LAT, MaxLat);
             InsertData(Connection, Transaction, AgControlConstants.DATA_NAME_MAX_LON, MaxLon);
             // intent: always design totals — haul BCY lives on HaulRoutes, not Data
-            InsertData(Connection, Transaction, AgControlConstants.DATA_NAME_TOTAL_CUT_CY, Grid.TotalCutCy);
-            InsertData(Connection, Transaction, AgControlConstants.DATA_NAME_TOTAL_FILL_CY, Grid.TotalFillCy);
+            // They come from the bins because the stored totals of older projects were measured to the fitted plane,
+            // and roads and surface edits do not update them.
+            (double TotalCutCy, double TotalFillCy) = DesignPlaneFitter.ComputeCutFillVolumes(Grid);
+            InsertData(Connection, Transaction, AgControlConstants.DATA_NAME_TOTAL_CUT_CY, TotalCutCy);
+            InsertData(Connection, Transaction, AgControlConstants.DATA_NAME_TOTAL_FILL_CY, TotalFillCy);
             InsertData(Connection, Transaction, AgControlConstants.DATA_NAME_COMPLETED_CUT_CY, AgControlConstants.DATA_COMPLETED_CUT_CY);
             InsertData(Connection, Transaction, AgControlConstants.DATA_NAME_COMPLETED_FILL_CY, AgControlConstants.DATA_COMPLETED_FILL_CY);
             InsertData(Connection, Transaction, AgControlConstants.DATA_NAME_CALIBRATED, AgControlConstants.DATA_CALIBRATED_FALSE);
@@ -768,7 +772,7 @@ namespace AgGradeDesigner.Core.Export
 
             HaulGrid Grid = Project.HaulData!.Grid;
             // Dirt packs down, so a yard of fill takes more than a yard of cut. Designer lists the spots the same way.
-            double CutPerFill = (Project.DesignParameters ?? new DesignParameters()).CutFillRatio;
+            double CutPerFill = Project.HaulSettings.CutFillRatio;
             for (int Index = 0; Index < Spots.Count; Index++)
             {
                 FillSpot Spot = Spots[Index];

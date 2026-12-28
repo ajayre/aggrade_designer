@@ -801,8 +801,18 @@ namespace AgGradeDesigner.Core.Design
             bool[] Closed = BinaryErode(BinaryDilate(Envelope, GridW, GridH, OBSERVED_MASK_MORPHOLOGY_PASSES), GridW, GridH, OBSERVED_MASK_MORPHOLOGY_PASSES);
             bool[] Filled = FillHoles(Closed, GridW, GridH);
             bool[] Main = LargestComponent(Filled, GridW, GridH);
+
+            // The row and column spans fill notches in the edge of the field, so the outline cuts them out again.
+            List<(double Lat, double Lon)>? Outline = ObservedFieldBoundaryInferrer.TryInferFromPoints(
+                UtmPoints.Select(P => (P.Lat, P.Lon)).ToList());
+            BoundaryRingLookup? Edge = Outline == null ? null : BoundaryRingLookup.FromMetres(BoundaryMask.BuildUtmRing(Outline));
             for (int i = 0; i < NCells; i++)
-                Main[i] = Main[i] || Observed[i];
+            {
+                bool Inside = Main[i] && (Edge == null || Edge.IsInside(
+                    MinX + (((i % GridW) + FieldConstants.BIN_CENTER_OFFSET) * FieldConstants.BIN_SIZE_M),
+                    MinY + (((i / GridW) + FieldConstants.BIN_CENTER_OFFSET) * FieldConstants.BIN_SIZE_M)));
+                Main[i] = Inside || Observed[i];
+            }
             return Main;
         }
 
