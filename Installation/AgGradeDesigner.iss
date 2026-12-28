@@ -84,7 +84,4 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: deskto
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent unchecked
 Filename: "{app}\ReleaseNotes.txt"; Description: "View the Release Notes"; Flags: nowait postinstall shellexec skipifsilent unchecked
 
-[Messages]
-BeveledLabel=(C) andy@britishideas.com
-
 ; User settings in %APPDATA%\AgGrade Designer are deliberately kept on uninstall.
