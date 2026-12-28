@@ -60,6 +60,7 @@ namespace AgGradeDesigner
                 _FullViewer.FeatureEditSession = Vm.FeatureEdits;
                 _FullViewer.SliceSession = Vm.SliceEdits;
                 _FullViewer.RidgeSession = Vm.RidgeEdits;
+                _FullViewer.DirectionArrow = Vm.Design.DirectionArrow;
                 _FullViewer.RequestCommitFieldFeatures = () => Vm.Features.SaveCommand.Execute(null);
                 WireViewerEvents(Vm, _FullViewer);
                 WireMapToolEvents(Vm, _FullViewer);
@@ -353,6 +354,13 @@ namespace AgGradeDesigner
             if ((Args.Key == Key.Escape) && Vm.SliceEdits.IsDrawing)
             {
                 Vm.SliceEdits.CancelDrawing();
+                Args.Handled = true;
+                return;
+            }
+
+            if ((Args.Key == Key.Escape) && Vm.Design.DirectionArrow.IsDrawing)
+            {
+                Vm.Design.DirectionArrow.Cancel();
                 Args.Handled = true;
                 return;
             }

@@ -5,6 +5,7 @@ using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
+using AgGradeDesigner.Core.Slices;
 using AgGradeDesigner.Core.Survey;
 using AgGradeDesigner.Core.Tests.TestFixtures;
 using AgGradeDesigner.Core.Units;
@@ -170,7 +171,7 @@ namespace AgGradeDesigner.Core.Tests.Export
             Assert.True(Surface.IsObstructed(20.0, 60.0));
             Assert.Equal(Surface.Existing[60, 20], Surface.Proposed[60, 20]);
             Assert.False(Surface.ContourCells(Project.Features, true)[60, 20]);
-            Assert.Equal((5, 0), await ExportAsync(Project, DisplayUnitSystem.Imperial));
+            Assert.Equal((8, 0), await ExportAsync(Project, DisplayUnitSystem.Imperial));
         }
 
         /// <summary>
@@ -260,7 +261,8 @@ namespace AgGradeDesigner.Core.Tests.Export
         }
 
         /// <summary>
-        /// Verifies the file is a PDF with every page, in both unit systems, and warns about roads that are not in the volumes.
+        /// Verifies the file is a PDF with every page, in both unit systems. A field with a road gets three more, to show it with
+        /// and without the road, whether there is a haul plan or not.
         /// </summary>
         /// <param name="System">Units.</param>
         [Theory]
@@ -275,12 +277,136 @@ namespace AgGradeDesigner.Core.Tests.Export
             Assert.Equal((5, 0), await ExportAsync(Project, System));
 
             AddRoad(Project, 0.3);
-            Assert.Equal((5, 1), await ExportAsync(Project, System));
+            Assert.Equal((8, 0), await ExportAsync(Project, System));
+            Project.HaulData = CreateHaul(Project);
+            Assert.Equal((8, 0), await ExportAsync(Project, System));
 
             // Too many benchmarks for the site plan go on a page of their own.
             for (int Number = 1; Number <= 60; Number++)
                 Project.Survey!.Benchmarks.Add(new Benchmark(Project.Survey.Benchmarks[0].Location, "BM" + Number, BASE_M));
-            Assert.Equal((6, 1), await ExportAsync(Project, System));
+            Assert.Equal((9, 0), await ExportAsync(Project, System));
+        }
+
+        /// <summary>
+        /// Verifies a road that the haul engine refuses is left out with a warning, and the rest is still written.
+        /// </summary>
+        [Fact]
+        public async Task Export_WarnsAboutARoadThatCannotBeBuilt
+            (
+            )
+        {
+            ProjectDocument Project = CreateProject();
+            AddRoad(Project, 0.3);
+            Project.HaulSettings.CutFillRatio = -1.0;
+            Assert.Equal((5, 1), await ExportAsync(Project, DisplayUnitSystem.Imperial));
+        }
+
+        /// <summary>
+        /// Verifies the ground built without planning hauls is the ground of a haul plan.
+        /// </summary>
+        [Fact]
+        public void BuildGround_MatchesAHaulPlan
+            (
+            )
+        {
+            ProjectDocument Project = CreateProject();
+            AddRoad(Project, 0.3);
+            HaulGrid Ground = HaulEngineService.BuildGround(Project);
+            HaulGrid Planned = HaulEngineService.Generate(Project, Project.HaulSettings).Payload.Grid!;
+            Assert.Equal((Planned.Width, Planned.Height), (Ground.Width, Ground.Height));
+            for (int Row = 0; Row < Ground.Height; Row++)
+            {
+                for (int Col = 0; Col < Ground.Width; Col++)
+                    Assert.Equal(Planned.Target[Row, Col], Ground.Target[Row, Col], 9);
+            }
+
+            // The comparison has the road only on one side, and the same depths have the same colours.
+            CutSheetSurface With = CutSheetSurface.WithFeatures(Ground, new ObstructionRings(Array.Empty<List<(double X, double Y)>>()));
+            CutSheetSurface Without = CutSheetSurface.WithoutFeatures(Project);
+            CutSheetUnits Units = new CutSheetUnits(DisplayUnitSystem.Imperial);
+            CutSheetSummary Built = CutSheetSummary.Build(Project, Units, With, Without);
+            CutSheetSummary Bare = CutSheetSummary.Build(Project, Units, Without, With);
+            Assert.True(Built.MaxFillM > Bare.MaxFillM + 0.2);
+            Assert.Equal(DEPTH_M, Bare.MaxFillM, 9);
+            Assert.Equal(Built.DepthBands.Select(Band => (Band.Label, Band.Color)), Bare.DepthBands.Select(Band => (Band.Label, Band.Color)));
+        }
+
+        /// <summary>
+        /// Verifies each slice gets a page, and one that misses the ground does not.
+        /// </summary>
+        [Fact]
+        public async Task Slices_GetAPageEach
+            (
+            )
+        {
+            ProjectDocument Project = CreateProject();
+            SliceGeometry Field = new SliceGeometry(SliceGeometry.BoundaryOf(Project)!);
+            Project.Slices.Add(SliceKind.NorthSouth, Field.ThroughMiddle(SliceKind.NorthSouth));
+            Project.Slices.Add(SliceKind.EastWest, Field.ThroughMiddle(SliceKind.EastWest));
+            Project.Slices.Add(SliceKind.Custom, new SliceEnds(10.0, 10.0, 10.001, 10.0));
+            Assert.Equal((7, 0), await ExportAsync(Project, DisplayUnitSystem.Imperial));
+
+            SliceProfile Across = SliceGround.FromCutSheet(CutSheetSurface.FromProject(Project)).Cut(Field.ThroughMiddle(SliceKind.EastWest))!;
+            int Quarter = Across.OriginalM.Length / 4;
+            Assert.Equal(DEPTH_M, Across.OriginalM[Quarter] - Across.ProposedM![Quarter], 6);
+            Assert.Equal(-DEPTH_M, Across.OriginalM[Quarter * 3] - Across.ProposedM[Quarter * 3], 6);
+        }
+
+        /// <summary>
+        /// Verifies the pipeline check measures the ground itself: it passes when the strip is filled, finds the nearest cut on
+        /// each side, and fails for one cut place in the strip, whatever the design settings say.
+        /// </summary>
+        [Fact]
+        public async Task Pipeline_IsCheckedAgainstTheGround
+            (
+            )
+        {
+            const double WIDTH_M = 12.0;
+            const double CUT_FROM_M = 10.0;
+            ProjectDocument Project = CreateProject();
+            (double SouthLatitude, double SouthLongitude) = PlaceAt(0.5, 0.0);
+            (double NorthLatitude, double NorthLongitude) = PlaceAt(0.5, 1.0);
+            Project.DesignParameters = new DesignParameters
+            {
+                Ridge = new DesignRidge(new SliceEnds(SouthLatitude, SouthLongitude, NorthLatitude, NorthLongitude), WIDTH_M, IsPipeline: true),
+                AreaB = new DesignParameters().ToAreaA()
+            };
+            double MiddleM = SIZE * FieldConstants.BIN_SIZE_M * 0.5;
+            foreach (GridBinData Bin in Project.DesignGrid!.Bins)
+            {
+                double AwayM = Math.Abs(((Bin.X + 0.5) * FieldConstants.BIN_SIZE_M) - MiddleM);
+                Bin.ProposedM = Bin.ExistingM + (AwayM < CUT_FROM_M ? 0.05 : -0.2);
+            }
+
+            CutSheetUnits Units = new CutSheetUnits(DisplayUnitSystem.Imperial);
+            CutSheetPipeline Clear = CutSheetPipeline.Measure(Project, CutSheetSurface.FromProject(Project), Units)!;
+            Assert.True(Clear.IsClear);
+            Assert.Equal(WIDTH_M * 0.5, Clear.HalfM, 9);
+            Assert.Equal(0.05, Clear.LeastFillM, 6);
+            Assert.InRange(Clear.NearestCutLeftM!.Value, CUT_FROM_M - 0.4, CUT_FROM_M + 0.7);
+            Assert.InRange(Clear.NearestCutRightM!.Value, CUT_FROM_M - 0.4, CUT_FROM_M + 0.7);
+            Assert.Equal(("W", "E", "S", "N"), (Clear.LeftLabel, Clear.RightLabel, Clear.StartLabel, Clear.EndLabel));
+            Assert.InRange(Clear.LengthM, (SIZE - 1.5) * FieldConstants.BIN_SIZE_M, SIZE * FieldConstants.BIN_SIZE_M);
+            Assert.All(Clear.Sections, Section =>
+            {
+                Assert.True(Section.LeastFillM > 0.0);
+                Assert.True(Section.NearestCutLeftM >= Clear.NearestCutLeftM && Section.NearestCutRightM >= Clear.NearestCutRightM);
+            });
+            Assert.InRange(Clear.Sections.Count, 7, 12);
+            Assert.Equal((9, 0), await ExportAsync(Project, DisplayUnitSystem.Imperial));
+
+            GridBinData Dug = Project.DesignGrid.Bins.First(Bin => Bin.X == (SIZE / 2) + 3 && Bin.Y == 37);
+            Dug.ProposedM = Dug.ExistingM - 0.02;
+            CutSheetPipeline Cut = CutSheetPipeline.Measure(Project, CutSheetSurface.FromProject(Project), Units)!;
+            Assert.False(Cut.IsClear);
+            Assert.Equal(0.02, Cut.DeepestCutM, 6);
+            CutSheetPipelineSection Closest = Assert.Single(Cut.Sections, Section => Section.IsClosest);
+            Assert.Equal(-0.02, Closest.LeastFillM!.Value, 6);
+            Assert.Equal((9, 1), await ExportAsync(Project, DisplayUnitSystem.Imperial));
+
+            // An ordinary ridge has nothing to protect.
+            Project.DesignParameters.Ridge = Project.DesignParameters.Ridge with { IsPipeline = false };
+            Assert.Null(CutSheetPipeline.Measure(Project, CutSheetSurface.FromProject(Project), Units));
         }
 
         /// <summary>

@@ -46,6 +46,13 @@
                             <TextBlock Classes="design-label" Text="Main slope direction (°)"/>
                             <StackPanel Orientation="Horizontal" Spacing="4">
                                 <NumericUpDown Classes="design-input" Value="{Binding MainSlopeDirectionDeg}" Minimum="0" Maximum="360" Increment="1" FormatString="F2"/>
+                                <Button Classes="design-button" Command="{Binding ChooseDirectionCommand}"
+                                        ToolTip.Tip="Draw an arrow on the map that points down the main slope.">
+                                    <Panel>
+                                        <TextBlock Classes="design-label" Text="Choose" IsVisible="{Binding !IsChoosingDirection}"/>
+                                        <TextBlock Classes="design-label" Text="Cancel" IsVisible="{Binding IsChoosingDirection}"/>
+                                    </Panel>
+                                </Button>
                                 <Button Classes="design-button" Command="{Binding PerpendicularCommand}" IsVisible="{Binding IsBesideRidge}"
                                         ToolTip.Tip="Point the main slope straight away from the ridge.">
                                     <TextBlock Classes="design-label" Text="Perp"/>

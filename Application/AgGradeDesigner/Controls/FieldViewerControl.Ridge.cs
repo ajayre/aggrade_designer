@@ -80,6 +80,7 @@ namespace AgGradeDesigner.Controls
 
             if (RidgeSession is { IsOpen: true } Session)
                 DrawLineTool(Context, Session, RidgeBrush, DraftRidgePen, Width, Height);
+            DrawDirectionArrow(Context);
         }
 
         /// <summary>
@@ -119,10 +120,36 @@ namespace AgGradeDesigner.Controls
             SlopeArrow Arrow
             )
         {
+            string Text = (Arrow.IsMain ? "Main " : "Cross ") +
+                Arrow.Percent.ToString("0.00#", System.Globalization.CultureInfo.CurrentCulture) + "%";
+            DrawArrow(Context, Arrow.Line, Arrow.IsMain ? MainArrowBrush : CrossArrowBrush, Arrow.IsMain ? MainArrowPen : CrossArrowPen, Text, StopsAtEdge: true);
+        }
+
+        /// <summary>
+        /// Draws an arrow with a dark edge. In 3D it lies on the ground.
+        /// </summary>
+        /// <param name="Context">Drawing context.</param>
+        /// <param name="Line">From the tail of the arrow to its tip.</param>
+        /// <param name="Brush">Colour of the head and the text.</param>
+        /// <param name="ShaftPen">Line of the shaft.</param>
+        /// <param name="Text">Text past the tip, or null for none.</param>
+        /// <param name="StopsAtEdge">True to draw only the part that is on the field.</param>
+        private void DrawArrow
+            (
+            DrawingContext Context,
+            SliceEnds Line,
+            IBrush Brush,
+            IPen ShaftPen,
+            string? Text,
+            bool StopsAtEdge
+            )
+        {
             List<Point> Path = new List<Point>(ARROW_SEGMENTS + 1);
             for (int Index = 0; Index <= ARROW_SEGMENTS; Index++)
             {
-                if (TryProjectSlicePoint(Arrow.Line, Index / (double)ARROW_SEGMENTS, out Point At))
+                double Along = Index / (double)ARROW_SEGMENTS;
+                (double Latitude, double Longitude) = SlicePoint(Line, Along);
+                if (StopsAtEdge ? TryProjectSlicePoint(Line, Along, out Point At) : TryProjectSlicePlace(Latitude, Longitude, out At))
                     Path.Add(At);
             }
 
@@ -145,9 +172,8 @@ namespace AgGradeDesigner.Controls
                 Figure.EndFigure(true);
             }
 
-            IBrush Brush = Arrow.IsMain ? MainArrowBrush : CrossArrowBrush;
             Context.DrawGeometry(AreaLabelHaloBrush, ArrowHeadCasingPen, Head);
-            foreach (IPen Pen in new[] { ArrowCasingPen, Arrow.IsMain ? MainArrowPen : CrossArrowPen })
+            foreach (IPen Pen in new[] { ArrowCasingPen, ShaftPen })
             {
                 for (int Index = 1; Index < Shaft.Count; Index++)
                     Context.DrawLine(Pen, Shaft[Index - 1], Shaft[Index]);
@@ -155,9 +181,10 @@ namespace AgGradeDesigner.Controls
 
             Context.DrawGeometry(Brush, null, Head);
 
-            // The grade goes past the tip, clear of the head whichever way the arrow points.
-            string Text = (Arrow.IsMain ? "Main " : "Cross ") +
-                Arrow.Percent.ToString("0.00#", System.Globalization.CultureInfo.CurrentCulture) + "%";
+            if (Text == null)
+                return;
+
+            // The text goes past the tip, clear of the head whichever way the arrow points.
             FormattedText Halo = CreateAreaLabel(Text, AreaLabelHaloBrush, ARROW_LABEL_FONT_SIZE);
             double Reach = (Math.Abs(Way.X) * Halo.Width * 0.5) + (Math.Abs(Way.Y) * Halo.Height * 0.5) + ARROW_LABEL_GAP_PX;
             DrawHaloText(Context, Text, Brush, Tip + (Way * Reach), ARROW_LABEL_FONT_SIZE, ARROW_LABEL_HALO_PX);

@@ -14,7 +14,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
     /// <summary>
     /// Writes a cut sheet: a PDF that explains a leveling project to a contractor or the USDA.
     /// </summary>
-    public sealed class CutSheetPdfExporter
+    public sealed partial class CutSheetPdfExporter
     {
         /// <summary>Extension of the file.</summary>
         public const string FILE_EXTENSION = ".pdf";
@@ -61,16 +61,26 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         private readonly ProjectDocument _Project;
         private readonly CutSheetUnits _Units;
         private readonly CutSheetSummary _Summary;
+
+        /// <summary>Same field without its roads and well pads, or null when the summary does not have them either.</summary>
+        private readonly CutSheetSummary? _Without;
+
+        /// <summary>Pipeline that a ridge protects, or null without one.</summary>
+        private readonly CutSheetPipeline? _Pipeline;
         private readonly CutSheetInk _Ink;
         private readonly byte[]? _LogoPng;
         private readonly DateTime _Date;
         private CutSheetAerial? _Aerial;
         private int _Sheet;
+
+        /// <summary>Height of the rows beside the map on the first page, as a share of the usual height.</summary>
+        private float _RowScale = 1.0f;
         private int _SheetCount;
 
         private CutSheetPdfExporter
             (
             ProjectDocument Project,
+            CutSheetSurface Surface,
             CutSheetUnits Units,
             CutSheetInk Ink,
             byte[]? LogoPng,
@@ -79,7 +89,10 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         {
             _Project = Project;
             _Units = Units;
-            _Summary = CutSheetSummary.Build(Project, Units);
+            CutSheetSurface? Without = Surface.IncludesFeatures ? CutSheetSurface.WithoutFeatures(Project) : null;
+            _Summary = CutSheetSummary.Build(Project, Units, Surface, Without);
+            _Without = Without == null ? null : CutSheetSummary.Build(Project, Units, Without, Surface);
+            _Pipeline = CutSheetPipeline.Measure(Project, Surface, Units);
             _Ink = Ink;
             _LogoPng = LogoPng;
             _Date = Date;
@@ -107,7 +120,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             )
         {
             using CutSheetInk Ink = new CutSheetInk(Assets);
-            CutSheetPdfExporter Exporter = new CutSheetPdfExporter(Project, new CutSheetUnits(System), Ink, Assets.LogoPng, Date);
+            CutSheetPdfExporter Exporter = new CutSheetPdfExporter(Project, FindGround(Project), new CutSheetUnits(System), Ink, Assets.LogoPng, Date);
             if (Tiles != null)
             {
                 // The first page's map is taller for its width than the site plan, so the photo covers what both show.
@@ -121,7 +134,9 @@ namespace AgGradeDesigner.Core.Export.CutSheet
 
             List<string> Notes = new List<string>();
             if (Exporter.LeavesOutFeatures)
-                Notes.Add(FEATURES_LEFT_OUT + " Generate a haul plan, then export again to include it.");
+                Notes.Add(FEATURES_LEFT_OUT + " They could not be built into the design. Generate a haul plan to see why.");
+            if (Exporter._Pipeline is { IsClear: false } Cut)
+                Notes.Add("Warning: " + Exporter.DescribePipelineCut(Cut) + " The pipeline sheets say so too.");
             if (Tiles != null && Exporter._Aerial == null)
                 Notes.Add("The aerial photo could not be downloaded, so the maps have a plain background.");
             return Notes;
@@ -165,8 +180,23 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             SKRect Rect
             )
         {
+            return CreateMap(Rect, _Summary);
+        }
+
+        /// <summary>
+        /// Fits the field into a part of a page.
+        /// </summary>
+        /// <param name="Rect">Part of the page.</param>
+        /// <param name="Summary">Ground to show.</param>
+        /// <returns>Map.</returns>
+        private CutSheetMap CreateMap
+            (
+            SKRect Rect,
+            CutSheetSummary Summary
+            )
+        {
             const float ROOM = 24.0f;
-            return new CutSheetMap(_Summary, _Units, _Ink, Rect, ROOM);
+            return new CutSheetMap(Summary, _Units, _Ink, Rect, ROOM);
         }
 
         /// <summary>
@@ -181,11 +211,17 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             List<Action<SKCanvas>> Pages = new List<Action<SKCanvas>>
             {
                 DrawSummary,
-                Canvas => DrawSitePlan(Canvas, Tables[0]),
-                Canvas => DrawGround(Canvas, false),
-                Canvas => DrawGround(Canvas, true),
-                DrawStakes
+                Canvas => DrawSitePlan(Canvas, Tables[0])
             };
+            if (_Without != null)
+                Pages.Add(DrawComparison);
+            Pages.Add(Canvas => DrawGround(Canvas, _Summary, false));
+            foreach (CutSheetSummary Ground in Grounds)
+                Pages.Add(Canvas => DrawGround(Canvas, Ground, true));
+            foreach (CutSheetSummary Ground in Grounds)
+                Pages.Add(Canvas => DrawStakes(Canvas, Ground));
+            AddPipelinePages(Pages);
+            AddSlicePages(Pages);
 
             // What does not fit beside the site plan goes on pages of its own, two columns to a page.
             for (int Column = 1; Column < Tables.Count; Column += 2)
@@ -239,6 +275,9 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             const float TILES_TOP = 86.0f;
             const float PROPERTY_BASE = 84.5f;
             const float SECTION_GAP = 12.0f;
+            const float TIGHTEST_ROWS = 0.72f;
+            const float ROW_SCALE_STEP = 0.02f;
+            const float LAST_LINE_SLACK = 8.0f;
             const float LOGO_HEIGHT = 46.0f;
             const float LOGO_TOP = 24.0f;
             DrawAccent(Canvas);
@@ -276,9 +315,22 @@ namespace AgGradeDesigner.Core.Export.CutSheet
 
             float Left = FirstMapRect.Right + GUTTER;
             float Width = PAGE_WIDTH - MARGIN - Left;
-            float Top = DrawGrade(Canvas, Left, FirstMapRect.Top, Width) + SECTION_GAP;
-            Top = DrawDepthTable(Canvas, Left, Top, Width) + SECTION_GAP;
-            DrawNotes(Canvas, Left, Top, Width);
+            float DrawColumn(SKCanvas Target)
+            {
+                float Top = DrawGrade(Target, Left, FirstMapRect.Top, Width) + (SECTION_GAP * _RowScale);
+                Top = DrawDepthTable(Target, Left, Top, Width) + (SECTION_GAP * _RowScale);
+                return DrawNotes(Target, Left, Top, Width);
+            }
+
+            // A ridge has many settings. The rows move closer together until the notes fit above the bottom of the page.
+            using (SKNoDrawCanvas Trial = new SKNoDrawCanvas((int)PAGE_WIDTH, (int)PAGE_HEIGHT))
+            {
+                while (_RowScale > TIGHTEST_ROWS && DrawColumn(Trial) > BODY_BOTTOM + LAST_LINE_SLACK)
+                    _RowScale -= ROW_SCALE_STEP;
+            }
+
+            DrawColumn(Canvas);
+            _RowScale = 1.0f;
         }
 
         /// <summary>
@@ -527,15 +579,18 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             float Width
             )
         {
-            const float ROW = 14.5f;
+            const float FULL_ROW = 14.5f;
+            const float FULL_BASE = 10.0f;
             const float TEXT_SIZE = 8.2f;
+            float Row = FULL_ROW * _RowScale;
+            float Base = FULL_BASE - ((FULL_ROW - Row) * 0.6f);
             float Y = DrawHeading(Canvas, Title, Left, Top, Width);
             using SKPaint Rule = CutSheetInk.Stroke(CutSheetInk.Rule, 0.6f);
             foreach ((string Name, string Value) in Lines)
             {
-                _Ink.Draw(Canvas, Name, Left, Y + 10.0f, CutSheetWeight.Regular, TEXT_SIZE, CutSheetInk.Muted);
-                _Ink.Draw(Canvas, Value, Left + Width, Y + 10.0f, CutSheetWeight.SemiBold, TEXT_SIZE, CutSheetInk.Text, SKTextAlign.Right);
-                Y += ROW;
+                _Ink.Draw(Canvas, Name, Left, Y + Base, CutSheetWeight.Regular, TEXT_SIZE, CutSheetInk.Muted);
+                _Ink.Draw(Canvas, Value, Left + Width, Y + Base, CutSheetWeight.SemiBold, TEXT_SIZE, CutSheetInk.Text, SKTextAlign.Right);
+                Y += Row;
                 Canvas.DrawLine(Left, Y, Left + Width, Y, Rule);
             }
 
@@ -584,20 +639,22 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             float Width
             )
         {
-            const float ROW = 14.0f;
+            const float FULL_ROW = 14.0f;
+            const float FULL_BASE = 10.0f;
             const float TEXT_SIZE = 8.0f;
             const float HEAD_SIZE = 7.0f;
             const float SWATCH = 16.0f;
             const float BAR_LEFT = 112.0f;
             const float BAR_WIDTH = 78.0f;
             const float AREA_RIGHT = 222.0f;
-            const float BASE = 10.0f;
+            float RowHeight = FULL_ROW * _RowScale;
+            float Base = FULL_BASE - ((FULL_ROW - RowHeight) * 0.6f);
             float VolumeRight = Left + Width;
             float Y = DrawHeading(Canvas, "Cut and fill by depth", Left, Top, Width);
-            _Ink.Draw(Canvas, $"Depth ({_Units.Length})", Left + SWATCH + 6.0f, Y + BASE, CutSheetWeight.Regular, HEAD_SIZE, CutSheetInk.Muted);
-            _Ink.Draw(Canvas, $"Area ({_Units.Area})", Left + AREA_RIGHT, Y + BASE, CutSheetWeight.Regular, HEAD_SIZE, CutSheetInk.Muted, SKTextAlign.Right);
-            _Ink.Draw(Canvas, $"Volume ({_Units.Volume})", VolumeRight, Y + BASE, CutSheetWeight.Regular, HEAD_SIZE, CutSheetInk.Muted, SKTextAlign.Right);
-            Y += ROW;
+            _Ink.Draw(Canvas, $"Depth ({_Units.Length})", Left + SWATCH + 6.0f, Y + Base, CutSheetWeight.Regular, HEAD_SIZE, CutSheetInk.Muted);
+            _Ink.Draw(Canvas, $"Area ({_Units.Area})", Left + AREA_RIGHT, Y + Base, CutSheetWeight.Regular, HEAD_SIZE, CutSheetInk.Muted, SKTextAlign.Right);
+            _Ink.Draw(Canvas, $"Volume ({_Units.Volume})", VolumeRight, Y + Base, CutSheetWeight.Regular, HEAD_SIZE, CutSheetInk.Muted, SKTextAlign.Right);
+            Y += RowHeight;
             double Largest = _Summary.DepthBands.Max(Band => Band.AreaM2);
             using SKPaint Rule = CutSheetInk.Stroke(CutSheetInk.Rule, 0.6f);
             foreach (CutSheetBand Band in _Summary.DepthBands)
@@ -605,18 +662,18 @@ namespace AgGradeDesigner.Core.Export.CutSheet
                 bool IsCut = Band.HighM <= 0.0;
                 bool IsFill = Band.LowM >= 0.0;
                 using SKPaint Color = CutSheetInk.Solid(Band.Color);
-                Canvas.DrawRect(SKRect.Create(Left, Y + 1.5f, SWATCH, ROW - 3.0f), Color);
-                Canvas.DrawRect(SKRect.Create(Left + BAR_LEFT, Y + 4.0f, (float)(BAR_WIDTH * Band.AreaM2 / Largest), ROW - 8.0f), Color);
+                Canvas.DrawRect(SKRect.Create(Left, Y + 1.5f, SWATCH, RowHeight - 3.0f), Color);
+                Canvas.DrawRect(SKRect.Create(Left + BAR_LEFT, Y + 4.0f, (float)(BAR_WIDTH * Band.AreaM2 / Largest), RowHeight - 8.0f), Color);
                 string Side = IsCut ? "Cut " : IsFill ? "Fill " : "On grade ";
-                _Ink.Draw(Canvas, Side + Band.Label, Left + SWATCH + 6.0f, Y + BASE, CutSheetWeight.SemiBold, TEXT_SIZE, CutSheetInk.Text);
-                _Ink.Draw(Canvas, CutSheetUnits.Format(_Units.ToArea(Band.AreaM2), _Units.ToArea(_Summary.AreaM2) < 10.0 ? "N2" : "N1"), Left + AREA_RIGHT, Y + BASE, CutSheetWeight.Regular, TEXT_SIZE, CutSheetInk.Text, SKTextAlign.Right);
+                _Ink.Draw(Canvas, Side + Band.Label, Left + SWATCH + 6.0f, Y + Base, CutSheetWeight.SemiBold, TEXT_SIZE, CutSheetInk.Text);
+                _Ink.Draw(Canvas, CutSheetUnits.Format(_Units.ToArea(Band.AreaM2), _Units.ToArea(_Summary.AreaM2) < 10.0 ? "N2" : "N1"), Left + AREA_RIGHT, Y + Base, CutSheetWeight.Regular, TEXT_SIZE, CutSheetInk.Text, SKTextAlign.Right);
                 string Volume = IsCut
                     ? _Units.FormatVolume(Band.CutM3)
                     : IsFill
                         ? _Units.FormatVolume(Band.FillM3)
                         : $"{_Units.FormatVolume(Band.CutM3)} C / {_Units.FormatVolume(Band.FillM3)} F";
-                _Ink.Draw(Canvas, Volume, VolumeRight, Y + BASE, CutSheetWeight.Regular, TEXT_SIZE, IsCut ? CutSheetInk.Cut : IsFill ? CutSheetInk.Fill : CutSheetInk.Text, SKTextAlign.Right);
-                Y += ROW;
+                _Ink.Draw(Canvas, Volume, VolumeRight, Y + Base, CutSheetWeight.Regular, TEXT_SIZE, IsCut ? CutSheetInk.Cut : IsFill ? CutSheetInk.Fill : CutSheetInk.Text, SKTextAlign.Right);
+                Y += RowHeight;
                 Canvas.DrawLine(Left, Y, Left + Width, Y, Rule);
             }
 
@@ -630,7 +687,8 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         /// <param name="Left">Left edge.</param>
         /// <param name="Top">Top edge.</param>
         /// <param name="Width">Width.</param>
-        private void DrawNotes
+        /// <returns>Baseline that the next line would have.</returns>
+        private float DrawNotes
             (
             SKCanvas Canvas,
             float Left,
@@ -653,6 +711,8 @@ namespace AgGradeDesigner.Core.Export.CutSheet
 
                 Y += GAP;
             }
+
+            return Y - GAP;
         }
 
         /// <summary>
@@ -669,7 +729,9 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             if (LeavesOutFeatures)
                 Notes.Add((FEATURES_LEFT_OUT, true));
             else if (_Summary.Surface.IncludesFeatures)
-                Notes.Add(("Volumes and proposed elevations include building the roads and well pads.", false));
+                Notes.Add(($"The numbers on this sheet include building the {FeatureNames}. Later sheets show the job with and without them.", false));
+            if (_Pipeline != null)
+                Notes.Add((_Pipeline.IsClear ? DescribePipelineClear(_Pipeline) + " See the pipeline sheets." : DescribePipelineCut(_Pipeline), true));
             if (!_Summary.IsPlane)
                 Notes.Add(("This design has more than one grade. Build to the proposed elevations, not the average slope.", true));
             if (_Summary.Benchmarks.Count > 0)
@@ -849,27 +911,32 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         /// Draws the existing or the proposed ground.
         /// </summary>
         /// <param name="Canvas">Page.</param>
+        /// <param name="Summary">Ground to draw.</param>
         /// <param name="IsProposed">Whether to draw the proposed ground.</param>
         private void DrawGround
             (
             SKCanvas Canvas,
+            CutSheetSummary Summary,
             bool IsProposed
             )
         {
-            DrawPageTitle(Canvas, IsProposed ? "Proposed ground" : "Existing ground");
-            (double Low, double High) RangeM = IsProposed ? _Summary.ProposedRangeM : _Summary.ExistingRangeM;
+            // The existing ground has no new roads on it, but they show where they will be.
+            bool HasFeatures = !IsProposed || !ReferenceEquals(Summary, _Without);
+            DrawPageTitle(Canvas, IsProposed ? "Proposed ground" + FeatureSuffix(Summary) : "Existing ground");
+            (double Low, double High) RangeM = IsProposed ? Summary.ProposedRangeM : Summary.ExistingRangeM;
             double ContourM = _Units.RoundStepM(RangeM.High - RangeM.Low, MOST_CONTOURS);
             // One arrow would be wrong for a design with more than one grade.
-            bool HasArrow = IsProposed && _Summary.IsPlane && _Project.DesignGrid!.CompositeSlopePercent >= LEVEL_PERCENT;
-            CutSheetMap Map = CreateMap(WideMapRect);
+            bool HasArrow = IsProposed && Summary.IsPlane && _Project.DesignGrid!.CompositeSlopePercent >= LEVEL_PERCENT;
+            CutSheetMap Map = CreateMap(WideMapRect, Summary);
             Map.DrawBackground(Canvas, null);
-            Map.DrawBands(Canvas, _Summary.ElevationBands, (ExistingM, ProposedM) => IsProposed ? ProposedM : ExistingM);
+            Map.DrawBands(Canvas, Summary.ElevationBands, (ExistingM, ProposedM) => IsProposed ? ProposedM : ExistingM);
             Map.DrawGrid(Canvas, Map.StakeStepM());
-            Map.DrawContours(Canvas, IsProposed ? _Summary.Surface.Proposed : _Summary.Surface.Existing, _Summary.Surface.ContourCells(_Project.Features, IsProposed), ContourM, Map.CoveredPlaces(_Project, HasArrow));
+            Map.DrawContours(Canvas, IsProposed ? Summary.Surface.Proposed : Summary.Surface.Existing, Summary.Surface.ContourCells(_Project.Features, IsProposed), ContourM, Map.CoveredPlaces(_Project, HasArrow));
             Map.DrawObstructions(Canvas, _Project);
-            Map.DrawRoads(Canvas, _Project);
+            if (HasFeatures)
+                Map.DrawRoads(Canvas, _Project);
             Map.DrawBoundary(Canvas, false);
-            Map.DrawFeatures(Canvas, _Project, false);
+            Map.DrawFeatures(Canvas, _Project, false, HasFeatures);
             if (HasArrow)
             {
                 Map.DrawSlopeArrow(
@@ -880,7 +947,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
 
             Map.DrawFrame(Canvas, false);
             float Left = WideMapRect.Right + GUTTER;
-            float Top = DrawLegend(Canvas, $"Elevation ({_Units.Length})", _Summary.ElevationBands.Reverse().Select(Band => (Band.Color, Band.Label)), Left);
+            float Top = DrawLegend(Canvas, $"Elevation ({_Units.Length})", Summary.ElevationBands.Reverse().Select(Band => (Band.Color, Band.Label)), Left);
             DrawFacts(
                 Canvas,
                 IsProposed ? "Proposed" : "Existing",
@@ -901,16 +968,18 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         /// Draws the cut or fill at each stake.
         /// </summary>
         /// <param name="Canvas">Page.</param>
+        /// <param name="Summary">Ground to draw.</param>
         private void DrawStakes
             (
-            SKCanvas Canvas
+            SKCanvas Canvas,
+            CutSheetSummary Summary
             )
         {
-            DrawPageTitle(Canvas, "Cut and fill");
-            CutSheetMap Map = CreateMap(WideMapRect);
+            DrawPageTitle(Canvas, "Cut and fill" + FeatureSuffix(Summary));
+            CutSheetMap Map = CreateMap(WideMapRect, Summary);
             double StepM = Map.StakeStepM();
             Map.DrawBackground(Canvas, null);
-            Map.DrawBands(Canvas, _Summary.DepthBands, (ExistingM, ProposedM) => ProposedM - ExistingM, STAKE_LIGHTEN);
+            Map.DrawBands(Canvas, Summary.DepthBands, (ExistingM, ProposedM) => ProposedM - ExistingM, STAKE_LIGHTEN);
             Map.DrawGrid(Canvas, StepM);
             Map.DrawObstructions(Canvas, _Project);
             Map.DrawBoundary(Canvas, false);
@@ -921,7 +990,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             float Top = DrawLegend(
                 Canvas,
                 $"Cut and fill ({_Units.Length})",
-                _Summary.DepthBands.Select(Band => (
+                Summary.DepthBands.Select(Band => (
                     CutSheetSummary.Mix(Band.Color, SKColors.White, STAKE_LIGHTEN),
                     (Band.HighM <= 0.0 ? "Cut " : Band.LowM >= 0.0 ? "Fill " : "On grade ") + Band.Label)),
                 Left);
@@ -931,8 +1000,10 @@ namespace AgGradeDesigner.Core.Export.CutSheet
                 new[]
                 {
                     ("Spacing", $"{_Units.FormatDistance(StepM)} {_Units.Length}"),
-                    ("Deepest cut", $"{_Units.FormatHeight(_Summary.MaxCutM)} {_Units.Length}"),
-                    ("Highest fill", $"{_Units.FormatHeight(_Summary.MaxFillM)} {_Units.Length}"),
+                    ("Cut", $"{_Units.FormatVolume(Summary.CutM3)} {_Units.Volume}"),
+                    ("Fill", $"{_Units.FormatVolume(Summary.FillM3)} {_Units.Volume}"),
+                    ("Deepest cut", $"{_Units.FormatHeight(Summary.MaxCutM)} {_Units.Length}"),
+                    ("Highest fill", $"{_Units.FormatHeight(Summary.MaxFillM)} {_Units.Length}"),
                     ("Scale", ScaleText(Map))
                 },
                 Left,

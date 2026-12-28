@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Models;
+using AgGradeDesigner.Core.Slices;
 
 using SkiaSharp;
 
@@ -843,16 +844,18 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         /// <param name="Canvas">Page.</param>
         /// <param name="Project">Project.</param>
         /// <param name="ShowNames">Whether to label the roads and wells.</param>
+        /// <param name="HasWells">Whether to mark the wells.</param>
         public void DrawFeatures
             (
             SKCanvas Canvas,
             ProjectDocument Project,
-            bool ShowNames
+            bool ShowNames,
+            bool HasWells = true
             )
         {
             Canvas.Save();
             Canvas.ClipRect(Rect);
-            foreach (WellFeature Well in Project.Features.Wells)
+            foreach (WellFeature Well in HasWells ? Project.Features.Wells : Array.Empty<WellFeature>())
             {
                 SKPoint At = PlaceToPage(Well.Latitude, Well.Longitude);
                 using SKPaint Mark = CutSheetInk.Solid(CutSheetInk.Green);
@@ -926,6 +929,124 @@ namespace AgGradeDesigner.Core.Export.CutSheet
                 SKPoint After = Roads[Road][Math.Min(Roads[Road].Count - 1, Position + 1)];
                 Label(Canvas, _Summary.Roads[Road].Road.Name, Roads[Road][Position], Math.Abs(After.X - Before.X) >= Math.Abs(After.Y - Before.Y));
             }
+        }
+
+        /// <summary>
+        /// Draws the slice lines, with one of them standing out.
+        /// </summary>
+        /// <param name="Canvas">Page.</param>
+        /// <param name="Lines">Every slice line.</param>
+        /// <param name="Shown">The one the page is about.</param>
+        /// <param name="Profile">Cross section of that one.</param>
+        public void DrawSlices
+            (
+            SKCanvas Canvas,
+            IReadOnlyList<SliceLine> Lines,
+            SliceLine Shown,
+            SliceProfile Profile
+            )
+        {
+            const float PAST_END = 9.0f;
+            Canvas.Save();
+            Canvas.ClipRect(Rect);
+            using SKPaint Other = CutSheetInk.Stroke(CutSheetInk.Muted, 0.8f);
+            foreach (SliceLine Line in Lines.Where(Line => !ReferenceEquals(Line, Shown)))
+                Canvas.DrawLine(PlaceToPage(Line.Ends.StartLatitude, Line.Ends.StartLongitude), PlaceToPage(Line.Ends.EndLatitude, Line.Ends.EndLongitude), Other);
+            Canvas.Restore();
+
+            // Only the part with ground is on the cross section, so the map shows the same part.
+            SKPoint From = PlaceOn(Shown.Ends, Profile.StartM / Profile.LineM);
+            SKPoint To = PlaceOn(Shown.Ends, (Profile.StartM + Profile.LengthM) / Profile.LineM);
+            using SKPaint Casing = CutSheetInk.Stroke(SKColors.White, 4.6f);
+            using SKPaint Body = CutSheetInk.Stroke(CutSheetInk.Text, 2.2f);
+            Canvas.DrawLine(From, To, Casing);
+            Canvas.DrawLine(From, To, Body);
+
+            float Length = Math.Max(1.0f, SKPoint.Distance(From, To));
+            SKPoint Way = new SKPoint((To.X - From.X) / Length, (To.Y - From.Y) / Length);
+            foreach ((SKPoint End, float Side, string Text) in new[] { (From, -1.0f, Profile.StartLabel), (To, 1.0f, Profile.EndLabel) })
+            {
+                SKPoint At = new SKPoint(End.X + (Way.X * Side * PAST_END), End.Y + (Way.Y * Side * PAST_END));
+                _Ink.Draw(Canvas, Text, At.X, At.Y + (LABEL_SIZE * 0.4f), CutSheetWeight.Bold, LABEL_SIZE + 1.5f, CutSheetInk.Text, SKTextAlign.Center, true);
+                Take(At, LABEL_SIZE * 0.7f);
+            }
+
+            Label(Canvas, Shown.Name, new SKPoint((From.X * 0.7f) + (To.X * 0.3f), (From.Y * 0.7f) + (To.Y * 0.3f)), Math.Abs(Way.X) > Math.Abs(Way.Y));
+        }
+
+        /// <summary>
+        /// Finds a place on a slice line on the page.
+        /// </summary>
+        /// <param name="Ends">Ends of the line.</param>
+        /// <param name="Along">Share of the length, 0 to 1.</param>
+        /// <returns>Point on the page.</returns>
+        private SKPoint PlaceOn
+            (
+            SliceEnds Ends,
+            double Along
+            )
+        {
+            return PlaceToPage(
+                Ends.StartLatitude + ((Ends.EndLatitude - Ends.StartLatitude) * Along),
+                Ends.StartLongitude + ((Ends.EndLongitude - Ends.StartLongitude) * Along));
+        }
+
+        /// <summary>
+        /// Draws the pipeline, the strip where nothing may be cut, and the numbered cross sections.
+        /// </summary>
+        /// <param name="Canvas">Page.</param>
+        /// <param name="Pipeline">Pipeline.</param>
+        public void DrawPipeline
+            (
+            SKCanvas Canvas,
+            CutSheetPipeline Pipeline
+            )
+        {
+            const float NUMBER_RADIUS = 6.5f;
+            SKPoint At(double AlongM, double RightM)
+            {
+                (double Latitude, double Longitude) = Pipeline.PlaceAt(AlongM, RightM);
+                return PlaceToPage(Latitude, Longitude);
+            }
+
+            double FromM = Pipeline.StartAlongM;
+            double ToM = Pipeline.StartAlongM + Pipeline.LengthM;
+            Canvas.Save();
+            Canvas.ClipRect(Rect);
+            using SKPath Strip = new SKPath();
+            Strip.AddPoly(new[] { At(FromM, -Pipeline.HalfM), At(ToM, -Pipeline.HalfM), At(ToM, Pipeline.HalfM), At(FromM, Pipeline.HalfM) }, true);
+            using SKPaint Inside = CutSheetInk.Solid(CutSheetSection.ProtectedColor.WithAlpha(0xA0));
+            using SKPaint Edge = CutSheetInk.Stroke(CutSheetInk.Text, 0.7f);
+            using SKPaint Pipe = CutSheetInk.Stroke(CutSheetInk.Text, 1.4f);
+            using SKPathEffect Dashes = SKPathEffect.CreateDash(new[] { 7.0f, 2.0f, 1.5f, 2.0f }, 0.0f);
+            Pipe.PathEffect = Dashes;
+            Pipe.StrokeCap = SKStrokeCap.Butt;
+            Canvas.DrawPath(Strip, Inside);
+            Canvas.DrawPath(Strip, Edge);
+            Canvas.DrawLine(At(FromM, 0.0), At(ToM, 0.0), Pipe);
+
+            using SKPaint Cut = CutSheetInk.Stroke(CutSheetInk.Text, 0.9f);
+            using SKPaint Paper = CutSheetInk.Solid(SKColors.White);
+            foreach (CutSheetPipelineSection Section in Pipeline.Sections)
+            {
+                SKPoint Left = At(Section.AlongM, -Pipeline.ReachM);
+                SKPoint Right = At(Section.AlongM, Pipeline.ReachM);
+                Canvas.DrawLine(Left, Right, Cut);
+
+                // Two sections close together have their numbers at opposite ends.
+                bool IsCrowded = Section.Number % 2 == 0 && Pipeline.Sections.Any(Other =>
+                    Other.Number != Section.Number && SKPoint.Distance(At(Other.AlongM, 0.0), At(Section.AlongM, 0.0)) < NUMBER_RADIUS * 2.2f);
+                float Length = Math.Max(1.0f, SKPoint.Distance(Left, Right));
+                SKPoint End = IsCrowded ? Right : Left;
+                SKPoint Start = IsCrowded ? Left : Right;
+                SKPoint Number = new SKPoint(End.X + ((End.X - Start.X) / Length * NUMBER_RADIUS), End.Y + ((End.Y - Start.Y) / Length * NUMBER_RADIUS));
+                Canvas.DrawCircle(Number, NUMBER_RADIUS, Paper);
+                Canvas.DrawCircle(Number, NUMBER_RADIUS, Cut);
+                _Ink.Draw(Canvas, Section.Number.ToString(System.Globalization.CultureInfo.InvariantCulture), Number.X, Number.Y + 2.6f, CutSheetWeight.Bold, LABEL_SIZE, CutSheetInk.Text, SKTextAlign.Center);
+                Take(Number, NUMBER_RADIUS);
+            }
+
+            Canvas.Restore();
         }
 
         /// <summary>

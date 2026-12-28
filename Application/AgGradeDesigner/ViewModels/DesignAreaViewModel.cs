@@ -25,6 +25,18 @@ namespace AgGradeDesigner.ViewModels
         /// <summary>Points the main slope straight away from the ridge. Set by the Design panel, which has the ridge.</summary>
         public Action? SnapToPerpendicular { get; set; }
 
+        /// <summary>Starts or stops drawing an arrow on the map for the main slope direction. Set by the Design panel.</summary>
+        public Action? ChooseDirectionOnMap { get; set; }
+
+        /// <summary>True while the main slope direction is being drawn on the map.</summary>
+        [ObservableProperty]
+        private bool _IsChoosingDirection;
+
+        /// <summary>True when the main slope direction can be drawn on the map.</summary>
+        [ObservableProperty]
+        [NotifyCanExecuteChangedFor(nameof(ChooseDirectionCommand))]
+        private bool _CanChooseDirection;
+
         /// <summary>Main slope direction in degrees, 0 is north and 90 is east.</summary>
         [ObservableProperty]
         private double _MainSlopeDirectionDeg = DesignParameters.DEFAULT_MAIN_SLOPE_DIRECTION_DEG;
@@ -64,6 +76,17 @@ namespace AgGradeDesigner.ViewModels
             )
         {
             SnapToPerpendicular?.Invoke();
+        }
+
+        /// <summary>
+        /// Lets the user draw an arrow on the map for the main slope direction, or cancels it.
+        /// </summary>
+        [RelayCommand(CanExecute = nameof(CanChooseDirection))]
+        private void ChooseDirection
+            (
+            )
+        {
+            ChooseDirectionOnMap?.Invoke();
         }
 
         /// <summary>

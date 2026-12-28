@@ -113,6 +113,21 @@ namespace AgGradeDesigner.Core.Design
         }
 
         /// <summary>
+        /// Finds a place measured from the ridge line.
+        /// </summary>
+        /// <param name="AlongM">Metres along the ridge.</param>
+        /// <param name="AwayM">Metres away from it. Area A is positive.</param>
+        /// <returns>Easting and northing in metres.</returns>
+        public (double EastingM, double NorthingM) PlaceAt
+            (
+            double AlongM,
+            double AwayM
+            )
+        {
+            return (_EastingM + (_AlongE * AlongM) - (_AlongN * AwayM), _NorthingM + (_AlongN * AlongM) + (_AlongE * AwayM));
+        }
+
+        /// <summary>
         /// Finds how far a grid cell reaches from its middle towards the ridge.
         /// </summary>
         /// <param name="CellM">Width of the cell in metres.</param>

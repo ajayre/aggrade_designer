@@ -111,6 +111,19 @@
                                 </Grid>
                             </Button>
                             <Button Classes="sidebar-button sidebar-dialog-button"
+                                    Classes.active="{Binding IsFeaturesPanelVisible}"
+                                    IsEnabled="{Binding CanOpenFeaturesPanel}"
+                                    Command="{Binding ToggleFeaturesPanelCommand}">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                    <Image Grid.Column="0" Classes="sidebar-button-icon"
+                                           Source="avares://AgGradeDesigner/Assets/Icons/road_32px.png"/>
+                                    <TextBlock Grid.Column="1" Text="Features" HorizontalAlignment="Center"/>
+                                    <Path Grid.Column="2" Data="M 0,0 L 0,8 L 6,4 Z" Fill="White"
+                                          Width="6" Height="8"
+                                          Margin="0,0,6,0"/>
+                                </Grid>
+                            </Button>
+                            <Button Classes="sidebar-button sidebar-dialog-button"
                                     Classes.active="{Binding IsDesignPanelVisible}"
                                     IsEnabled="{Binding CanOpenDesignPanel}"
                                     Command="{Binding ToggleDesignPanelCommand}">
@@ -130,19 +143,6 @@
                                     <Image Grid.Column="0" Classes="sidebar-button-icon"
                                            Source="avares://AgGradeDesigner/Assets/Icons/water_48px.png"/>
                                     <TextBlock Grid.Column="1" Text="Water" HorizontalAlignment="Center"/>
-                                    <Path Grid.Column="2" Data="M 0,0 L 0,8 L 6,4 Z" Fill="White"
-                                          Width="6" Height="8"
-                                          Margin="0,0,6,0"/>
-                                </Grid>
-                            </Button>
-                            <Button Classes="sidebar-button sidebar-dialog-button"
-                                    Classes.active="{Binding IsFeaturesPanelVisible}"
-                                    IsEnabled="{Binding CanOpenFeaturesPanel}"
-                                    Command="{Binding ToggleFeaturesPanelCommand}">
-                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                                    <Image Grid.Column="0" Classes="sidebar-button-icon"
-                                           Source="avares://AgGradeDesigner/Assets/Icons/road_32px.png"/>
-                                    <TextBlock Grid.Column="1" Text="Features" HorizontalAlignment="Center"/>
                                     <Path Grid.Column="2" Data="M 0,0 L 0,8 L 6,4 Z" Fill="White"
                                           Width="6" Height="8"
                                           Margin="0,0,6,0"/>

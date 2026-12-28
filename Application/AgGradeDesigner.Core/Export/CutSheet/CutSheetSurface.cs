@@ -123,25 +123,54 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             ProjectDocument Project
             )
         {
-            DesignGrid Grid = Project.DesignGrid
-                ?? throw new InvalidOperationException("Create a design before exporting a cut sheet.");
-            CutSheetSurface Design = FromDesign(Grid, FieldBoundaryResolver.Resolve(Project.Survey, Grid));
-            ObstructionRings Rings = ObstructionRings.FromFeatures(Project.Features);
+            CutSheetSurface Design = WithoutFeatures(Project);
+            ObstructionRings Rings = Design.Obstructions;
             if (!HasFeatures(Project) || !Project.HasHaulData || Project.HaulData!.Payload.Grid is not HaulGrid Haul ||
                 !Project.HaulData.Payload.PlannedObstructions().Equals(Rings))
-                return Design.LeaveAlone(Rings);
+                return Design;
 
-            CutSheetSurface Built = new CutSheetSurface(
-                Haul.GridSizeM,
-                Haul.MinX,
-                Haul.MinY,
-                Haul.Zone,
-                Haul.IsNorthern,
-                (double[,])Haul.Existing.Clone(),
-                (double[,])Haul.Target.Clone(),
-                Haul.Valid,
-                true);
-            return (IsCurrent(Built, Design, Project.Features, Rings) ? Built : Design).LeaveAlone(Rings);
+            CutSheetSurface Built = WithFeatures(Haul, Rings);
+            return IsCurrent(Built, Design, Project.Features, Rings) ? Built : Design;
+        }
+
+        /// <summary>
+        /// Reports the design as drawn, without roads and pads.
+        /// </summary>
+        /// <param name="Project">Project with a design.</param>
+        /// <returns>Ground before and after.</returns>
+        /// <exception cref="InvalidOperationException">There is no proposed surface.</exception>
+        static public CutSheetSurface WithoutFeatures
+            (
+            ProjectDocument Project
+            )
+        {
+            DesignGrid Grid = Project.DesignGrid
+                ?? throw new InvalidOperationException("Create a design before exporting a cut sheet.");
+            return FromDesign(Grid, FieldBoundaryResolver.Resolve(Project.Survey, Grid)).LeaveAlone(ObstructionRings.FromFeatures(Project.Features));
+        }
+
+        /// <summary>
+        /// Reports ground that the haul engine has built the roads and pads into.
+        /// </summary>
+        /// <param name="Ground">Ground from the haul engine.</param>
+        /// <param name="Rings">Areas to leave alone.</param>
+        /// <returns>Ground before and after.</returns>
+        static public CutSheetSurface WithFeatures
+            (
+            HaulGrid Ground,
+            ObstructionRings Rings
+            )
+        {
+            return new CutSheetSurface(
+                Ground.GridSizeM,
+                Ground.MinX,
+                Ground.MinY,
+                Ground.Zone,
+                Ground.IsNorthern,
+                (double[,])Ground.Existing.Clone(),
+                (double[,])Ground.Target.Clone(),
+                Ground.Valid,
+                true).LeaveAlone(Rings);
         }
 
         /// <summary>
@@ -597,6 +626,27 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             ExistingM = Blend(Existing, Row0, Col0, Right, Up);
             ProposedM = Blend(Proposed, Row0, Col0, Right, Up);
             return true;
+        }
+
+        /// <summary>
+        /// Reads the cut or fill of the cell that a UTM place is in, without blending it with its neighbours.
+        /// </summary>
+        /// <param name="X">Easting in metres.</param>
+        /// <param name="Y">Northing in metres.</param>
+        /// <param name="DepthM">Proposed minus existing in metres.</param>
+        /// <returns>False outside the field.</returns>
+        public bool TryReadDepth
+            (
+            double X,
+            double Y,
+            out double DepthM
+            )
+        {
+            int Col = (int)Math.Floor((X - MinX) / CellM);
+            int Row = (int)Math.Floor((Y - MinY) / CellM);
+            bool IsField = IsDrawn(Row, Col);
+            DepthM = IsField ? Proposed[Row, Col] - Existing[Row, Col] : double.NaN;
+            return IsField;
         }
 
         /// <summary>

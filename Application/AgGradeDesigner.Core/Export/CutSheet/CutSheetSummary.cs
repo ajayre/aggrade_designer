@@ -133,7 +133,25 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             CutSheetUnits Units
             )
         {
-            CutSheetSurface Surface = CutSheetSurface.FromProject(Project);
+            return Build(Project, Units, CutSheetSurface.FromProject(Project), null);
+        }
+
+        /// <summary>
+        /// Adds up some ground of a project.
+        /// </summary>
+        /// <param name="Project">Project with a design.</param>
+        /// <param name="Units">Units for the bands.</param>
+        /// <param name="Surface">Ground to add up.</param>
+        /// <param name="Beside">Other ground it is compared with, or null. Both get the same bands, so the same colour means the same depth.</param>
+        /// <returns>Numbers for the cut sheet.</returns>
+        static public CutSheetSummary Build
+            (
+            ProjectDocument Project,
+            CutSheetUnits Units,
+            CutSheetSurface Surface,
+            CutSheetSurface? Beside
+            )
+        {
             IReadOnlyList<Benchmark> Marks = Project.Survey?.Benchmarks ?? new List<Benchmark>();
             Benchmark? Master = CutSheetFrame.FindMaster(Marks);
             CutSheetFrame Frame;
@@ -148,6 +166,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             }
 
             Extremes Found = Measure(Surface);
+            Extremes Other = Beside == null ? Found : Measure(Beside);
             IReadOnlyList<(double Lat, double Lon)>? Boundary = FieldBoundaryResolver.Resolve(Project.Survey, Project.DesignGrid);
             CutSheetSummary Summary = new CutSheetSummary
             {
@@ -155,11 +174,11 @@ namespace AgGradeDesigner.Core.Export.CutSheet
                 Frame = Frame,
                 Boundary = Boundary,
                 Roads = ClipRoads(Project.Features.Roads, Boundary, Frame),
-                DepthBands = BuildDepthBands(Units, Found.LowDepthM, Found.HighDepthM),
+                DepthBands = BuildDepthBands(Units, Math.Min(Found.LowDepthM, Other.LowDepthM), Math.Max(Found.HighDepthM, Other.HighDepthM)),
                 ElevationBands = BuildElevationBands(
                     Units,
-                    Math.Min(Found.Existing.Low, Found.Proposed.Low),
-                    Math.Max(Found.Existing.High, Found.Proposed.High)),
+                    Math.Min(Math.Min(Found.Existing.Low, Found.Proposed.Low), Other.Proposed.Low),
+                    Math.Max(Math.Max(Found.Existing.High, Found.Proposed.High), Other.Proposed.High)),
                 Benchmarks = Marks
                     .OrderBy(Mark => ReferenceEquals(Mark, Master) ? 0 : 1)
                     .Select(Mark => ListBenchmark(Mark, Surface, Frame))
@@ -453,9 +472,20 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             UTM.UTMCoordinate At = UTM.FromLatLon(Mark.Location.Latitude, Mark.Location.Longitude);
             bool OnField = Surface.TrySampleUtm(At.Easting, At.Northing, out _, out double ProposedM);
 
-            // Survey files put a point number in front of the code, as in 0MB.
-            string Name = Regex.Replace((Mark.Name ?? string.Empty).Trim(), @"^\d+(?=(MB|BM))", string.Empty, RegexOptions.IgnoreCase);
-            return new CutSheetBenchmark(Name, East, North, Mark.Elevation, OnField ? ProposedM : null);
+            return new CutSheetBenchmark(BenchmarkName(Mark.Name), East, North, Mark.Elevation, OnField ? ProposedM : null);
+        }
+
+        /// <summary>
+        /// Cleans the name of a benchmark. Survey files put a point number in front of the code, as in 0MB.
+        /// </summary>
+        /// <param name="Name">Name in the survey.</param>
+        /// <returns>Name to print.</returns>
+        static internal string BenchmarkName
+            (
+            string? Name
+            )
+        {
+            return Regex.Replace((Name ?? string.Empty).Trim(), @"^\d+(?=(MB|BM))", string.Empty, RegexOptions.IgnoreCase);
         }
 
         /// <summary>

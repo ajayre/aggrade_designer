@@ -176,6 +176,24 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         }
 
         /// <summary>
+        /// Finds a round distance that divides a range into no more than a number of parts.
+        /// </summary>
+        /// <param name="RangeM">Range in metres.</param>
+        /// <param name="MostParts">Most parts allowed.</param>
+        /// <returns>1, 2 or 5 times a power of ten, in feet or metres, given in metres.</returns>
+        public double RoundDistanceM
+            (
+            double RangeM,
+            double MostParts
+            )
+        {
+            double Rough = RangeM / MetresPerLength / Math.Max(1.0, MostParts);
+            double Power = Math.Pow(10.0, Math.Floor(Math.Log10(Rough)));
+            double Share = Rough / Power;
+            return Power * (Share <= 1.0 ? 1.0 : Share <= 2.0 ? 2.0 : Share <= 5.0 ? 5.0 : 10.0) * MetresPerLength;
+        }
+
+        /// <summary>
         /// Finds the closest stakes that still leave room to print a number at each.
         /// </summary>
         /// <param name="SmallestM">Smallest distance that leaves room, in metres.</param>

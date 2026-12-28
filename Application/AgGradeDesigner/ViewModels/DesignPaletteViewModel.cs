@@ -80,7 +80,13 @@ namespace AgGradeDesigner.ViewModels
             AreaB.PropertyChanged += OnAreaChanged;
             AreaA.SnapToPerpendicular = () => SnapPerpendicular(AreaA);
             AreaB.SnapToPerpendicular = () => SnapPerpendicular(AreaB);
+            AreaA.ChooseDirectionOnMap = () => ChooseDirection(AreaA);
+            AreaB.ChooseDirectionOnMap = () => ChooseDirection(AreaB);
+            DirectionArrow.Changed += OnDirectionArrowChanged;
         }
+
+        /// <summary>Arrow drawn on the map to choose a main slope direction. It is gone as soon as it is drawn.</summary>
+        public SlopeDirectionSession DirectionArrow { get; } = new SlopeDirectionSession();
 
         /// <summary>Settings of area A, or of the whole field without a ridge.</summary>
         public DesignAreaViewModel AreaA { get; } = new DesignAreaViewModel { Title = FIELD_TITLE };
@@ -154,6 +160,7 @@ namespace AgGradeDesigner.ViewModels
             (
             )
         {
+            DirectionArrow.Cancel();
             ProjectDocument Project = _Project();
             DesignParameters Shown = Project.DesignInputs ?? Project.DesignParameters ?? new DesignParameters();
             _Loading = true;
@@ -198,7 +205,7 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
-        /// Ends drawing and editing when the panel closes. The ridge stays on the map.
+        /// Ends drawing and editing when the panel closes. The ridge stays on the map, and an unfinished arrow is dropped.
         /// </summary>
         /// <param name="Open">True when the panel opens.</param>
         public void SetOpen
@@ -206,8 +213,11 @@ namespace AgGradeDesigner.ViewModels
             bool Open
             )
         {
-            if (!Open)
-                StopRidgeTool();
+            if (Open)
+                return;
+
+            StopRidgeTool();
+            DirectionArrow.Cancel();
         }
 
         /// <summary>
@@ -231,6 +241,9 @@ namespace AgGradeDesigner.ViewModels
             EditRidgeCommand.NotifyCanExecuteChanged();
             DeleteRidgeCommand.NotifyCanExecuteChanged();
             CalculateCommand.NotifyCanExecuteChanged();
+            bool CanChoose = _Session.Geometry != null && !_IsBusy();
+            AreaA.CanChooseDirection = CanChoose;
+            AreaB.CanChooseDirection = CanChoose;
         }
 
         /// <summary>
@@ -270,6 +283,7 @@ namespace AgGradeDesigner.ViewModels
                 return;
             }
 
+            DirectionArrow.Cancel();
             _Session.SetOpen(true);
             _Session.BeginDrawing();
         }
@@ -282,6 +296,7 @@ namespace AgGradeDesigner.ViewModels
             (
             )
         {
+            DirectionArrow.Cancel();
             _Session.SetOpen(!_Session.IsOpen);
         }
 
@@ -293,6 +308,7 @@ namespace AgGradeDesigner.ViewModels
             (
             )
         {
+            DirectionArrow.Cancel();
             if (_Session.Selected is SliceLine Line)
                 _Session.Remove(Line.Id);
             StopRidgeTool();
@@ -319,6 +335,7 @@ namespace AgGradeDesigner.ViewModels
             )
         {
             StopRidgeTool();
+            DirectionArrow.Cancel();
             await _Calculate(ToParameters()).ConfigureAwait(true);
         }
 
@@ -375,6 +392,9 @@ namespace AgGradeDesigner.ViewModels
             bool value
             )
         {
+            // The slope directions cannot be changed while the ground is copied.
+            if (value)
+                DirectionArrow.Cancel();
             OnInputChanged();
         }
 
@@ -425,7 +445,9 @@ namespace AgGradeDesigner.ViewModels
             PropertyChangedEventArgs Args
             )
         {
-            if (Args.PropertyName is nameof(DesignAreaViewModel.Title) or nameof(DesignAreaViewModel.IsBesideRidge) or nameof(DesignAreaViewModel.ImportVolumeLabel) or nameof(DesignAreaViewModel.ExportVolumeLabel))
+            if (Args.PropertyName is nameof(DesignAreaViewModel.Title) or nameof(DesignAreaViewModel.IsBesideRidge) or
+                nameof(DesignAreaViewModel.IsChoosingDirection) or nameof(DesignAreaViewModel.CanChooseDirection) or
+                nameof(DesignAreaViewModel.ImportVolumeLabel) or nameof(DesignAreaViewModel.ExportVolumeLabel))
                 return;
 
             if (Args.PropertyName == nameof(DesignAreaViewModel.MainSlopeDirectionDeg) && !_Loading)
@@ -552,6 +574,41 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
+        /// Starts drawing the main slope direction of an area on the map, or cancels it when it is being drawn.
+        /// </summary>
+        /// <param name="Area">Area to change.</param>
+        private void ChooseDirection
+            (
+            DesignAreaViewModel Area
+            )
+        {
+            bool WasChoosing = Area.IsChoosingDirection;
+            DirectionArrow.Cancel();
+            if (WasChoosing || _Session.Geometry == null)
+                return;
+
+            StopRidgeTool();
+            Area.IsChoosingDirection = true;
+            DirectionArrow.Begin(_Session.Geometry, Degrees => Area.MainSlopeDirectionDeg = RoundDirection(Degrees));
+        }
+
+        /// <summary>
+        /// Updates the Choose buttons and the hint while an arrow is drawn, and after it is finished or cancelled.
+        /// </summary>
+        private void OnDirectionArrowChanged
+            (
+            )
+        {
+            if (!DirectionArrow.IsDrawing)
+            {
+                AreaA.IsChoosingDirection = false;
+                AreaB.IsChoosingDirection = false;
+            }
+
+            Hint = DescribeNextStep();
+        }
+
+        /// <summary>
         /// Measures how far each main slope is turned from straight away from the ridge.
         /// </summary>
         private void MeasureTurns
@@ -632,6 +689,13 @@ namespace AgGradeDesigner.ViewModels
             (
             )
         {
+            if (DirectionArrow.IsDrawing)
+            {
+                return DirectionArrow.Tail == null
+                    ? "Draw an arrow on the map that points down the main slope: press and drag, or click its tail and then its tip. Esc cancels."
+                    : "Click the tip of the arrow, or let go there. The arrow points downhill. Esc cancels.";
+            }
+
             if (_Session.IsDrawing)
             {
                 return _Session.FirstPoint == null

@@ -1,3 +1,4 @@
+using AgGradeDesigner.Core.Export.CutSheet;
 using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Haul;
@@ -113,6 +114,27 @@ namespace AgGradeDesigner.Core.Slices
                 null,
                 Proposed,
                 Boundary);
+        }
+
+        /// <summary>
+        /// Uses the ground a cut sheet reports, so its cross sections and its volumes say the same thing.
+        /// </summary>
+        /// <param name="Surface">Ground before and after.</param>
+        /// <returns>Ground to slice.</returns>
+        public static SliceGround FromCutSheet
+            (
+            CutSheetSurface Surface
+            )
+        {
+            return new SliceGround(
+                Surface.CellM,
+                Surface.MinX,
+                Surface.MinY,
+                Surface.Drawn,
+                Surface.Existing,
+                null,
+                Surface.Proposed,
+                null);
         }
 
         /// <summary>

@@ -1114,6 +1114,7 @@ namespace AgGradeDesigner.ViewModels
                     InvalidateViewerVisual?.Invoke();
                 },
                 CalculateDesignAsync);
+            Design.DirectionArrow.Changed += () => InvalidateViewerVisual?.Invoke();
             RidgeEdits.Changed += _ =>
             {
                 // Otherwise a new ridge would vanish from the map as soon as it was drawn.

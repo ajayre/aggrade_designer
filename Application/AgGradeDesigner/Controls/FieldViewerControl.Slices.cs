@@ -66,6 +66,9 @@ namespace AgGradeDesigner.Controls
             )
         {
             _SliceGrab = SliceGrab.None;
+            if (TryBeginDirectionPress(Position))
+                return true;
+
             if (!CanUseSlices())
                 return false;
 
@@ -103,6 +106,9 @@ namespace AgGradeDesigner.Controls
             bool LeftDown
             )
         {
+            if (TryMoveDirectionArrow(Position, out bool IsMine))
+                return IsMine;
+
             if (!CanUseSlices())
             {
                 _SliceGrab = SliceGrab.None;
@@ -160,6 +166,9 @@ namespace AgGradeDesigner.Controls
             Point Position
             )
         {
+            if (TryCompleteDirectionPress(Position))
+                return true;
+
             SliceGrab Grab = _SliceGrab;
             _SliceGrab = SliceGrab.None;
             if (Grab == SliceGrab.None || PointerLines == null)
@@ -558,7 +567,7 @@ namespace AgGradeDesigner.Controls
                     out Longitude);
             }
 
-            SliceGeometry Field = PointerLines!.Geometry!;
+            SliceGeometry Field = DirectionArrow?.Field ?? PointerLines!.Geometry!;
             (double Latitude, double Longitude)? Found = WithSliceCamera<(double, double)?>(() =>
             {
                 double HeightM = _Surface.ResolveMinElevation(ResolveContentView());

@@ -119,6 +119,21 @@ namespace AgGradeDesigner.Core.Haul
             return Data;
         }
 
+        /// <summary>
+        /// Lays out the ground before the first haul, without the hauls.
+        /// </summary>
+        /// <param name="Result">Engine result.</param>
+        /// <param name="Design">Design grid the engine's survey points came from.</param>
+        /// <returns>Existing ground, and the finished ground with the roads and pads built.</returns>
+        public static HaulGrid ToGround
+            (
+            HaulBuilderResult Result,
+            DesignGrid Design
+            )
+        {
+            return LayOut(Result, Design).Grid;
+        }
+
         /// <summary>The survey points, and the grid cell each one is drawn in.</summary>
         private sealed class Field
         {
