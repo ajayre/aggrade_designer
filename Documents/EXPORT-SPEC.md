@@ -145,7 +145,7 @@
 
 **[5.1.2]** The file extension **shall** be **`.agcontrol`**.
 
-**[5.1.3]** Export **shall** set **`PRAGMA user_version = 3`** (**2** before obstructions were added). Control’s current field-database schema uses **`user_version = 1`** (**`Database.FieldCreatorSchemaStatements`**); **`.agcontrol`** **shall** use the next integer so Control can distinguish Designer export databases from legacy Field Creator / AGD-import databases.
+**[5.1.3]** Export **shall** set **`PRAGMA user_version = 3`** (**2** before exclusions were added). Control’s current field-database schema uses **`user_version = 1`** (**`Database.FieldCreatorSchemaStatements`**); **`.agcontrol`** **shall** use the next integer so Control can distinguish Designer export databases from legacy Field Creator / AGD-import databases.
 
 **[5.1.4]** Export **should** write a **`Data`** provenance marker identifying Designer as the producer (exact key **TBD** in **Appendix A**).
 
@@ -215,9 +215,9 @@ HaulPaths (
 
 **[5.6.1]** New columns or tables in later **`.agcontrol`** revisions **shall** bump **`PRAGMA user_version`** (and this specification). Control import **shall** target the versions it supports explicitly.
 
-### 5.7 Obstructions
+### 5.7 Exclusions
 
-**[5.7.1]** Areas the machine has to stay out of **shall** live in **`Obstructions`** (one row each) and **`ObstructionVertices`** (corners in order). Column lists **shall** follow **Appendix A §A.6**.
+**[5.7.1]** Areas the machine has to stay out of **shall** live in **`Obstructions`** (one row each) and **`ObstructionVertices`** (corners in order). Column lists **shall** follow **Appendix A §A.6**. Designer calls these areas **exclusions**; the tables keep the earlier name.
 
 ---
 
@@ -289,15 +289,15 @@ HaulPaths (
 
 **[6.7.1]** Survey benchmarks **shall** be inserted as **`(Latitude, Longitude, Name, ElevationM)`**.
 
-### 6.8 Obstructions → `Obstructions` + `ObstructionVertices`
+### 6.8 Exclusions → `Obstructions` + `ObstructionVertices`
 
-**[6.8.1]** Every obstruction in the project **shall** be written, with or without a haul plan. **`ObstructionID`** is **1…n** in list order.
+**[6.8.1]** Every exclusion in the project **shall** be written, with or without a haul plan. **`ObstructionID`** is **1…n** in list order.
 
 **[6.8.2]** Corners **shall** be written with increasing **`PointNumber`** from **1**. The last corner joins the first, which **shall not** be repeated.
 
-**[6.8.3]** The outline is the obstruction itself. The machine's own width **shall** be added by whoever checks against it. The haul planner keeps the centerline half the machine width outside.
+**[6.8.3]** The outline is the exclusion itself. The machine's own width **shall** be added by whoever checks against it. The haul planner keeps the centerline half the machine width outside.
 
-**[6.8.4]** **`FieldState.TargetHeightM`** inside an obstruction is still the design height. Control **should** hold the blade up there.
+**[6.8.4]** **`FieldState.TargetHeightM`** inside an exclusion is still the design height. Control **should** hold the blade up there.
 
 ---
 
@@ -321,7 +321,7 @@ HaulPaths (
 
 **[7.1.6]** **UI placement (Decided — Designer Phase 2):** The **AgGrade Control (.agcontrol)** option lives in the existing toolbar **Export** choice dialog, enabled only when a **proposed surface** is present. When disabled, the dialog **shall** show a short hint that a design is required.
 
-**[7.1.7]** When the obstructions differ from those the haul was planned around, export **shall** fail if the route enters one, and **shall** warn otherwise.
+**[7.1.7]** When the exclusions differ from those the haul was planned around, export **shall** fail if the route enters one, and **shall** warn otherwise.
 
 ---
 
@@ -549,7 +549,7 @@ CREATE TABLE PivotPassBearings (
 | **`Obstructions`**, **`ObstructionVertices`** | Yes | Written without haul too (zero rows when there are none) |
 | **`Events`**, leveling tables | Yes | Always empty at export |
 
-### A.6 Obstruction tables
+### A.6 Exclusion tables
 
 **[A.6.1]**
 

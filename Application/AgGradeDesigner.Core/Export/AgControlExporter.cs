@@ -134,7 +134,7 @@ namespace AgGradeDesigner.Core.Export
 
                     WriteData(Connection, Transaction, Grid, CutFillRatio);
                     WriteBenchmarks(Connection, Transaction, Project.Survey);
-                    WriteObstructions(Connection, Transaction, Project.Features);
+                    WriteExclusions(Connection, Transaction, Project.Features);
                     ReportProgress(Progress, AgControlConstants.PROGRESS_DATA_PERCENT);
 
                     if (Project.HasHaulData && (Project.HaulData != null))
@@ -820,23 +820,24 @@ namespace AgGradeDesigner.Core.Export
         /// <param name="Connection">Open SQLite connection.</param>
         /// <param name="Transaction">Active write transaction.</param>
         /// <param name="Features">Features of the project.</param>
-        static private void WriteObstructions
+        static private void WriteExclusions
             (
             SqliteConnection Connection,
             SqliteTransaction Transaction,
             FieldFeatureSet Features
             )
         {
-            for (int Index = 0; Index < Features.Obstructions.Count; Index++)
+            // The tables keep the first name of the feature, because the file format is shared with AgGrade Control.
+            for (int Index = 0; Index < Features.Exclusions.Count; Index++)
             {
-                ObstructionFeature Obstruction = Features.Obstructions[Index];
+                ExclusionFeature Exclusion = Features.Exclusions[Index];
                 Insert(
                     "INSERT INTO Obstructions (ObstructionID, Name) VALUES ($A, $B);",
                     Index + 1,
-                    Obstruction.Name);
-                for (int Corner = 0; Corner < Obstruction.Vertices.Count; Corner++)
+                    Exclusion.Name);
+                for (int Corner = 0; Corner < Exclusion.Vertices.Count; Corner++)
                 {
-                    FeatureVertex Vertex = Obstruction.Vertices[Corner];
+                    FeatureVertex Vertex = Exclusion.Vertices[Corner];
                     UTM.UTMCoordinate Place = UTM.FromLatLon(Vertex.Latitude, Vertex.Longitude);
                     Insert(
                         "INSERT INTO ObstructionVertices (ObstructionID, PointNumber, Latitude, Longitude, EastingM, NorthingM) " +

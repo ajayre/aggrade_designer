@@ -361,7 +361,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         }
 
         /// <summary>
-        /// Lists the places on the page that roads, wells, obstructions, benchmarks and the slope arrow cover.
+        /// Lists the places on the page that roads, wells, exclusions, benchmarks and the slope arrow cover.
         /// </summary>
         /// <param name="Project">Project.</param>
         /// <param name="HasArrow">Whether the map gets a slope arrow.</param>
@@ -389,9 +389,9 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             foreach (List<FeatureVertex> Piece in _Summary.Roads.SelectMany(Road => Road.Pieces))
                 AddPiece(Places, Piece, SPACING);
 
-            foreach (ObstructionFeature Obstruction in Project.Features.Obstructions)
+            foreach (ExclusionFeature Exclusion in Project.Features.Exclusions)
             {
-                using SKPath Outline = OutlineOf(Obstruction);
+                using SKPath Outline = OutlineOf(Exclusion);
                 for (float Y = Outline.Bounds.Top; Y <= Outline.Bounds.Bottom; Y += SPACING)
                 {
                     for (float X = Outline.Bounds.Left; X <= Outline.Bounds.Right; X += SPACING)
@@ -401,7 +401,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
                     }
                 }
 
-                AddPiece(Places, Obstruction.Vertices.Append(Obstruction.Vertices[0]).ToList(), SPACING);
+                AddPiece(Places, Exclusion.Vertices.Append(Exclusion.Vertices[0]).ToList(), SPACING);
             }
 
             if (HasArrow)
@@ -726,7 +726,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         /// </summary>
         /// <param name="Canvas">Page.</param>
         /// <param name="Project">Project.</param>
-        public void DrawObstructions
+        public void DrawExclusions
             (
             SKCanvas Canvas,
             ProjectDocument Project
@@ -735,9 +735,9 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             const float HATCH_GAP = 5.0f;
             const float HATCH_WIDTH = 0.9f;
             const float EDGE_WIDTH = 1.4f;
-            foreach (ObstructionFeature Obstruction in Project.Features.Obstructions)
+            foreach (ExclusionFeature Exclusion in Project.Features.Exclusions)
             {
-                using SKPath Outline = OutlineOf(Obstruction);
+                using SKPath Outline = OutlineOf(Exclusion);
                 // Black on white stands out from the red and blue of the cut and fill, and survives a black and white printer.
                 using SKPaint Paper = CutSheetInk.Solid(SKColors.White.WithAlpha(0xC8));
                 using SKPaint Hatch = CutSheetInk.Stroke(CutSheetInk.Text, HATCH_WIDTH);
@@ -757,36 +757,36 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         }
 
         /// <summary>
-        /// Names the obstructions. The operator has to know these on every page.
+        /// Names the exclusions. The operator has to know these on every page.
         /// </summary>
         /// <param name="Canvas">Page.</param>
         /// <param name="Project">Project.</param>
-        public void NameObstructions
+        public void NameExclusions
             (
             SKCanvas Canvas,
             ProjectDocument Project
             )
         {
-            foreach (ObstructionFeature Obstruction in Project.Features.Obstructions)
+            foreach (ExclusionFeature Exclusion in Project.Features.Exclusions)
             {
-                using SKPath Outline = OutlineOf(Obstruction);
+                using SKPath Outline = OutlineOf(Exclusion);
                 if (Rect.Contains(Outline.Bounds.MidX, Outline.Bounds.MidY))
-                    Label(Canvas, Obstruction.Name, new SKPoint(Outline.Bounds.MidX, Outline.Bounds.Top), true);
+                    Label(Canvas, Exclusion.Name, new SKPoint(Outline.Bounds.MidX, Outline.Bounds.Top), true);
             }
         }
 
         /// <summary>
-        /// Traces an obstruction on the page.
+        /// Traces an exclusion on the page.
         /// </summary>
-        /// <param name="Obstruction">Obstruction.</param>
+        /// <param name="Exclusion">Exclusion.</param>
         /// <returns>Closed outline.</returns>
         private SKPath OutlineOf
             (
-            ObstructionFeature Obstruction
+            ExclusionFeature Exclusion
             )
         {
             SKPath Outline = new SKPath { FillType = SKPathFillType.EvenOdd };
-            Outline.AddPoly(Obstruction.Vertices.Select(Vertex => PlaceToPage(Vertex.Latitude, Vertex.Longitude)).ToArray(), true);
+            Outline.AddPoly(Exclusion.Vertices.Select(Vertex => PlaceToPage(Vertex.Latitude, Vertex.Longitude)).ToArray(), true);
             return Outline;
         }
 
@@ -839,7 +839,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         }
 
         /// <summary>
-        /// Marks the wells and benchmarks, and names the obstructions and roads.
+        /// Marks the wells and benchmarks, and names the exclusions and roads.
         /// </summary>
         /// <param name="Canvas">Page.</param>
         /// <param name="Project">Project.</param>
@@ -890,7 +890,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             foreach ((string Name, SKPoint At) in Marks)
                 Label(Canvas, Name, At);
 
-            NameObstructions(Canvas, Project);
+            NameExclusions(Canvas, Project);
             if (!ShowNames)
                 return;
 

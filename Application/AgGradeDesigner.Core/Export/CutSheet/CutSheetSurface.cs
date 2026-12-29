@@ -103,7 +103,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         public bool IncludesFeatures { get; }
 
         /// <summary>Areas the machine stays out of. The ground in them is proposed as it is.</summary>
-        public ObstructionRings Obstructions { get; private set; } = new ObstructionRings(Array.Empty<List<(double X, double Y)>>());
+        public ExclusionRings Exclusions { get; private set; } = new ExclusionRings(Array.Empty<List<(double X, double Y)>>());
 
         /// <summary>Rows in the grid.</summary>
         public int Rows => Valid.GetLength(0);
@@ -124,9 +124,9 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             )
         {
             CutSheetSurface Design = WithoutFeatures(Project);
-            ObstructionRings Rings = Design.Obstructions;
+            ExclusionRings Rings = Design.Exclusions;
             if (!HasFeatures(Project) || !Project.HasHaulData || Project.HaulData!.Payload.Grid is not HaulGrid Haul ||
-                !Project.HaulData.Payload.PlannedObstructions().Equals(Rings))
+                !Project.HaulData.Payload.PlannedExclusions().Equals(Rings))
                 return Design;
 
             CutSheetSurface Built = WithFeatures(Haul, Rings);
@@ -146,7 +146,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         {
             DesignGrid Grid = Project.DesignGrid
                 ?? throw new InvalidOperationException("Create a design before exporting a cut sheet.");
-            return FromDesign(Grid, FieldBoundaryResolver.Resolve(Project.Survey, Grid)).LeaveAlone(ObstructionRings.FromFeatures(Project.Features));
+            return FromDesign(Grid, FieldBoundaryResolver.Resolve(Project.Survey, Grid)).LeaveAlone(ExclusionRings.FromFeatures(Project.Features));
         }
 
         /// <summary>
@@ -158,7 +158,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         static public CutSheetSurface WithFeatures
             (
             HaulGrid Ground,
-            ObstructionRings Rings
+            ExclusionRings Rings
             )
         {
             return new CutSheetSurface(
@@ -174,16 +174,16 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         }
 
         /// <summary>
-        /// Proposes the ground inside obstructions as it is, because nothing is cut or filled there.
+        /// Proposes the ground inside exclusions as it is, because nothing is cut or filled there.
         /// </summary>
         /// <param name="Rings">Areas to leave alone.</param>
         /// <returns>This surface.</returns>
         private CutSheetSurface LeaveAlone
             (
-            ObstructionRings Rings
+            ExclusionRings Rings
             )
         {
-            Obstructions = Rings;
+            Exclusions = Rings;
             for (int Row = 0; (Rings.Rings.Count > 0) && (Row < Rows); Row++)
             {
                 for (int Col = 0; Col < Cols; Col++)
@@ -197,18 +197,18 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         }
 
         /// <summary>
-        /// Tells whether a place is inside an obstruction.
+        /// Tells whether a place is inside an exclusion.
         /// </summary>
         /// <param name="ColAt">Column, where a whole number is the middle of a cell.</param>
         /// <param name="RowAt">Row, where a whole number is the middle of a cell.</param>
-        /// <returns>True inside an obstruction.</returns>
+        /// <returns>True inside an exclusion.</returns>
         public bool IsObstructed
             (
             double ColAt,
             double RowAt
             )
         {
-            return Obstructions.Contains(MinX + ((ColAt + CELL_MIDDLE) * CellM), MinY + ((RowAt + CELL_MIDDLE) * CellM));
+            return Exclusions.Contains(MinX + ((ColAt + CELL_MIDDLE) * CellM), MinY + ((RowAt + CELL_MIDDLE) * CellM));
         }
 
         /// <summary>
@@ -269,7 +269,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         }
 
         /// <summary>
-        /// Gets the cells to draw contours over. They stop at built roads and pads, and at obstructions, whose steep sides would only be a black smear.
+        /// Gets the cells to draw contours over. They stop at built roads and pads, and at exclusions, whose steep sides would only be a black smear.
         /// </summary>
         /// <param name="Features">Roads and wells.</param>
         /// <param name="IsProposed">Whether the contours are of the proposed ground.</param>
@@ -280,11 +280,11 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             bool IsProposed
             )
         {
-            if (!IsProposed || (!IncludesFeatures && Obstructions.Rings.Count == 0))
+            if (!IsProposed || (!IncludesFeatures && Exclusions.Rings.Count == 0))
                 return Drawn;
 
             bool[,] Cells = IncludesFeatures ? MarkFeatures(this, Features, CONTOUR_MARGIN_M, out _) : new bool[Rows, Cols];
-            for (int Row = 0; (Obstructions.Rings.Count > 0) && (Row < Rows); Row++)
+            for (int Row = 0; (Exclusions.Rings.Count > 0) && (Row < Rows); Row++)
             {
                 for (int Col = 0; Col < Cols; Col++)
                 {
@@ -440,14 +440,14 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         /// <param name="Built">Ground from the haul plan.</param>
         /// <param name="Design">Ground from the design.</param>
         /// <param name="Features">Roads and wells.</param>
-        /// <param name="Obstructions">Areas the plan left as they were, whatever the design says.</param>
+        /// <param name="Exclusions">Areas the plan left as they were, whatever the design says.</param>
         /// <returns>True when the plan can be reported.</returns>
         static private bool IsCurrent
             (
             CutSheetSurface Built,
             CutSheetSurface Design,
             FieldFeatureSet Features,
-            ObstructionRings Obstructions
+            ExclusionRings Exclusions
             )
         {
             bool[,] NearFeature = MarkFeatures(Built, Features, BUILD_MARGIN_M, out List<(double X, double Y, double HeightM)> Tops);
@@ -461,7 +461,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
 
                     double X = Built.MinX + ((Col + CELL_MIDDLE) * Built.CellM);
                     double Y = Built.MinY + ((Row + CELL_MIDDLE) * Built.CellM);
-                    if (!Obstructions.Contains(X, Y) && Design.TrySampleUtm(X, Y, out _, out double ProposedM))
+                    if (!Exclusions.Contains(X, Y) && Design.TrySampleUtm(X, Y, out _, out double ProposedM))
                         Change.Add(Built.Proposed[Row, Col] - ProposedM);
                 }
             }
@@ -480,8 +480,8 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             int Checked = 0;
             foreach ((double X, double Y, double HeightM) in Tops)
             {
-                // No road is built inside an obstruction.
-                if (Obstructions.Contains(X, Y) || !Built.TrySampleUtm(X, Y, out _, out double BuiltM) || !Design.TrySampleUtm(X, Y, out _, out double DesignM))
+                // No road is built inside an exclusion.
+                if (Exclusions.Contains(X, Y) || !Built.TrySampleUtm(X, Y, out _, out double BuiltM) || !Design.TrySampleUtm(X, Y, out _, out double DesignM))
                     continue;
 
                 Checked++;

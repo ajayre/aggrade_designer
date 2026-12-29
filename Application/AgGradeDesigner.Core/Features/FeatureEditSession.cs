@@ -1,7 +1,7 @@
 namespace AgGradeDesigner.Core.Features
 {
     /// <summary>
-    /// Places and edits wells, roads, reference points, and obstructions. Clicks add points the way the point and polyline
+    /// Places and edits wells, roads, reference points, and exclusions. Clicks add points the way the point and polyline
     /// tools do, but this session does not call those tools. Save writes the draft into the project.
     /// </summary>
     public sealed class FeatureEditSession
@@ -27,8 +27,8 @@ namespace AgGradeDesigner.Core.Features
         /// <summary>Name for the road currently being drawn or edited.</summary>
         private string _RoadName = "";
 
-        /// <summary>Name for the obstruction currently being drawn or edited.</summary>
-        private string _ObstructionName = "";
+        /// <summary>Name for the exclusion currently being drawn or edited.</summary>
+        private string _ExclusionName = "";
 
         /// <summary>True when the map shades where the machine cannot build a road.</summary>
         private bool _ShowRoadReach = true;
@@ -69,8 +69,8 @@ namespace AgGradeDesigner.Core.Features
         /// <summary>True while a new road is being placed, point by point or along the field edge.</summary>
         public bool IsAddingRoad => (Mode == FeatureEditMode.AddRoad) || (Mode == FeatureEditMode.AddEdgeRoad);
 
-        /// <summary>True while the corners of a new or existing obstruction are being placed.</summary>
-        public bool IsDrawingObstruction => (Mode == FeatureEditMode.AddObstruction) || (Mode == FeatureEditMode.EditObstruction);
+        /// <summary>True while the corners of a new or existing exclusion are being placed.</summary>
+        public bool IsDrawingExclusion => (Mode == FeatureEditMode.AddExclusion) || (Mode == FeatureEditMode.EditExclusion);
 
         /// <summary>Places clicked along the field edge for the road being laid.</summary>
         public IReadOnlyList<FeatureVertex> EdgeRoadClicks => _EdgeRoadClicks;
@@ -98,14 +98,14 @@ namespace AgGradeDesigner.Core.Features
         /// <summary>Reference points placed in the current add operation, not yet saved.</summary>
         public IReadOnlyList<ReferencePointDraft> DraftReferencePoints => _DraftReferencePoints;
 
-        /// <summary>Vertices of the road, well, or obstruction currently being drawn or dragged.</summary>
+        /// <summary>Vertices of the road, well, or exclusion currently being drawn or dragged.</summary>
         public IReadOnlyList<DraftVertex> EditableVertices => _EditableVertices;
 
         /// <summary>Name of the road being drawn or edited.</summary>
         public string RoadName => _RoadName;
 
-        /// <summary>Name of the obstruction being drawn or edited.</summary>
-        public string ObstructionName => _ObstructionName;
+        /// <summary>Name of the exclusion being drawn or edited.</summary>
+        public string ExclusionName => _ExclusionName;
 
         /// <summary>Road bed width of the road being drawn or edited, in metres.</summary>
         public double RoadBedWidthM => _RoadBedWidthM;
@@ -326,49 +326,49 @@ namespace AgGradeDesigner.Core.Features
         }
 
         /// <summary>
-        /// Starts drawing one obstruction. Each map click appends a corner.
+        /// Starts drawing one exclusion. Each map click appends a corner.
         /// </summary>
-        /// <param name="Name">Name the obstruction starts with. Blank leaves it to be numbered when it is saved.</param>
-        public void BeginAddObstruction
+        /// <param name="Name">Name the exclusion starts with. Blank leaves it to be numbered when it is saved.</param>
+        public void BeginAddExclusion
             (
             string Name = ""
             )
         {
-            ResetDraft(FeatureEditMode.AddObstruction);
-            _ObstructionName = Name.Trim();
+            ResetDraft(FeatureEditMode.AddExclusion);
+            _ExclusionName = Name.Trim();
             Changed?.Invoke(FeatureEditChangeKind.Structure);
         }
 
         /// <summary>
-        /// Copies one obstruction into the editor so its corners can be dragged and its name changed.
+        /// Copies one exclusion into the editor so its corners can be dragged and its name changed.
         /// </summary>
-        /// <param name="Obstruction">Committed obstruction to edit.</param>
-        public void BeginEditObstruction
+        /// <param name="Exclusion">Committed exclusion to edit.</param>
+        public void BeginEditExclusion
             (
-            ObstructionFeature Obstruction
+            ExclusionFeature Exclusion
             )
         {
-            ResetDraft(FeatureEditMode.EditObstruction);
-            EditingFeatureId = Obstruction.Id;
-            _ObstructionName = Obstruction.Name;
-            foreach (FeatureVertex Vertex in Obstruction.Vertices)
+            ResetDraft(FeatureEditMode.EditExclusion);
+            EditingFeatureId = Exclusion.Id;
+            _ExclusionName = Exclusion.Name;
+            foreach (FeatureVertex Vertex in Exclusion.Vertices)
                 _EditableVertices.Add(new DraftVertex(Vertex.Latitude, Vertex.Longitude));
 
             Changed?.Invoke(FeatureEditChangeKind.Structure);
         }
 
         /// <summary>
-        /// Appends one corner to the obstruction being drawn.
+        /// Appends one corner to the exclusion being drawn.
         /// </summary>
         /// <param name="Latitude">Click latitude in decimal degrees.</param>
         /// <param name="Longitude">Click longitude in decimal degrees.</param>
-        public void AppendObstructionVertex
+        public void AppendExclusionVertex
             (
             double Latitude,
             double Longitude
             )
         {
-            if (Mode != FeatureEditMode.AddObstruction)
+            if (Mode != FeatureEditMode.AddExclusion)
                 return;
 
             _EditableVertices.Add(new DraftVertex(Latitude, Longitude));
@@ -377,23 +377,23 @@ namespace AgGradeDesigner.Core.Features
         }
 
         /// <summary>
-        /// Sets the name that will be saved for the obstruction being drawn or edited.
+        /// Sets the name that will be saved for the exclusion being drawn or edited.
         /// The map label and the list row update without rebuilding the list.
         /// </summary>
         /// <param name="Name">Name typed by the user. A blank name is ignored, so the last good one is kept.</param>
-        public void SetObstructionName
+        public void SetExclusionName
             (
             string Name
             )
         {
-            if (!IsDrawingObstruction)
+            if (!IsDrawingExclusion)
                 return;
 
             string Trimmed = Name.Trim();
-            if ((Trimmed.Length == 0) || (Trimmed == _ObstructionName))
+            if ((Trimmed.Length == 0) || (Trimmed == _ExclusionName))
                 return;
 
-            _ObstructionName = Trimmed;
+            _ExclusionName = Trimmed;
             Changed?.Invoke(FeatureEditChangeKind.Geometry);
         }
 
@@ -550,7 +550,7 @@ namespace AgGradeDesigner.Core.Features
         }
 
         /// <summary>
-        /// Moves one vertex of the road, well, or obstruction currently being edited, or one still being drawn.
+        /// Moves one vertex of the road, well, or exclusion currently being edited, or one still being drawn.
         /// </summary>
         /// <param name="Index">Vertex index. A well has only index 0.</param>
         /// <param name="Latitude">New latitude in decimal degrees.</param>
@@ -568,7 +568,7 @@ namespace AgGradeDesigner.Core.Features
                 (Mode != FeatureEditMode.EditRoad) &&
                 (Mode != FeatureEditMode.EditReferencePoint) &&
                 (Mode != FeatureEditMode.AddRoad) &&
-                !IsDrawingObstruction)
+                !IsDrawingExclusion)
                 return false;
 
             if ((Index < 0) || (Index >= _EditableVertices.Count))
@@ -759,7 +759,7 @@ namespace AgGradeDesigner.Core.Features
 
         /// <summary>
         /// Writes the draft into the project and leaves edit mode.
-        /// A road with one vertex is not a road, and an obstruction with two corners has no inside.
+        /// A road with one vertex is not a road, and an exclusion with two corners has no inside.
         /// Either is dropped and edit mode still ends.
         /// </summary>
         /// <param name="Features">Project feature set that receives committed wells and roads.</param>
@@ -802,20 +802,20 @@ namespace AgGradeDesigner.Core.Features
                 return Wrote;
             }
 
-            if (IsDrawingObstruction)
+            if (IsDrawingExclusion)
             {
                 bool Wrote = false;
-                if (_EditableVertices.Count >= FieldFeatureSet.MIN_OBSTRUCTION_VERTICES)
+                if (_EditableVertices.Count >= FieldFeatureSet.MIN_EXCLUSION_VERTICES)
                 {
-                    if (Mode == FeatureEditMode.AddObstruction)
+                    if (Mode == FeatureEditMode.AddExclusion)
                     {
-                        Features.AddObstruction(CopyVertices(), _ObstructionName);
+                        Features.AddExclusion(CopyVertices(), _ExclusionName);
                         Wrote = true;
                     }
-                    else if ((EditingFeatureId != null) && (Features.FindObstruction(EditingFeatureId) is ObstructionFeature Obstruction))
+                    else if ((EditingFeatureId != null) && (Features.FindExclusion(EditingFeatureId) is ExclusionFeature Exclusion))
                     {
-                        Obstruction.ReplaceVertices(CopyVertices());
-                        Obstruction.Name = _ObstructionName;
+                        Exclusion.ReplaceVertices(CopyVertices());
+                        Exclusion.Name = _ExclusionName;
                         Wrote = true;
                     }
                 }
@@ -918,7 +918,7 @@ namespace AgGradeDesigner.Core.Features
             _EdgeRoadClicks.Clear();
             EditingFeatureId = null;
             _RoadName = "";
-            _ObstructionName = "";
+            _ExclusionName = "";
             _NewReferenceName = "";
             _EditingReferenceName = "";
             _ReferenceNameFollowsDefault = false;

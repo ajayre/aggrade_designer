@@ -37,7 +37,7 @@ namespace AgGradeDesigner.Core.Export
 
         /// <summary>
         /// SQLite <c>PRAGMA user_version</c> for Designer→Control export databases
-        /// (Control legacy field DBs use 1). Version 3 added the obstruction tables.
+        /// (Control legacy field DBs use 1). Version 3 added the exclusion tables.
         /// </summary>
         public const int USER_VERSION = 3;
 

@@ -28,7 +28,7 @@ namespace AgGradeDesigner.Core.Models
 
         /// <summary>
         /// True when the design was balanced without this bin, because the scraper cannot work it: it is inside an
-        /// obstruction, or there is no room to drive over it. Its cut and fill stay undone.
+        /// exclusion, or there is no room to drive over it. Its cut and fill stay undone.
         /// </summary>
         public bool IsUnworked { get; set; }
     }

@@ -65,7 +65,7 @@ namespace AgGradeDesigner.Core.Features
         double EquipmentLengthFt,
         double TurningCircleFt,
         double LeaveFieldFt,
-        ObstructionRings Obstructions
+        ExclusionRings Exclusions
         );
 
     /// <summary>
@@ -114,7 +114,7 @@ namespace AgGradeDesigner.Core.Features
                 MinimumTurningDiameterFt = Key.TurningCircleFt,
                 LeaveFieldFt = Key.LeaveFieldFt
             };
-            Options.KeepOut.AddRange(Key.Obstructions.Rings);
+            Options.KeepOut.AddRange(Key.Exclusions.Rings);
             _Checker = new HaulBuilder.RoadChecker(
                 Options,
                 new HaulBuilder.AgdField(Points, new List<HaulBuilder.AgdPoint>(), _Zone, _IsNorthern, 0.0, 0.0, 0));
@@ -158,7 +158,7 @@ namespace AgGradeDesigner.Core.Features
                 Settings.EquipmentLengthFt,
                 Settings.TurningCircleFt,
                 Settings.LeaveFieldFt,
-                ObstructionRings.FromFeatures(Project.Features));
+                ExclusionRings.FromFeatures(Project.Features));
         }
 
         /// <summary>

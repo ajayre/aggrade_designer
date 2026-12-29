@@ -51,7 +51,7 @@ namespace AgGradeDesigner.Core.Haul
 
             return LandplaneSimulator.Run(
                 HaulGridLeveling.BuildAfterPasses(Data.Grid, Data.Payload.OrderedPasses),
-                FindKeepOff(Data.Grid, Project.DesignGrid, Data.Payload.Pivot, Data.Payload.PlannedObstructions()),
+                FindKeepOff(Data.Grid, Project.DesignGrid, Data.Payload.Pivot, Data.Payload.PlannedExclusions()),
                 Settings.LandplaneLengthFt,
                 Settings.LandplaneWidthFt,
                 (Project.DesignParameters ?? new DesignParameters()).MainSlopeDirectionDeg);
@@ -71,19 +71,19 @@ namespace AgGradeDesigner.Core.Haul
         }
 
         /// <summary>
-        /// Finds the roads and well pads, which the haul grades higher than the design surface, the pivot point, and the obstructions.
+        /// Finds the roads and well pads, which the haul grades higher than the design surface, the pivot point, and the exclusions.
         /// </summary>
         /// <param name="Grid">Haul grid.</param>
         /// <param name="Design">Design without roads and pads, or null.</param>
         /// <param name="Pivot">Center pivot, or null.</param>
-        /// <param name="Obstructions">Areas the haul was planned around.</param>
+        /// <param name="Exclusions">Areas the haul was planned around.</param>
         /// <returns>True for each cell the landplane lifts over, by row and column.</returns>
         private static bool[,] FindKeepOff
             (
             HaulGrid Grid,
             DesignGrid? Design,
             HaulPivotDto? Pivot,
-            ObstructionRings Obstructions
+            ExclusionRings Exclusions
             )
         {
             bool[,] KeepOff = new bool[Grid.Height, Grid.Width];
@@ -103,7 +103,7 @@ namespace AgGradeDesigner.Core.Haul
                         KeepOff[Row, Col] = (Dx * Dx) + (Dy * Dy) < Pivot.KeepAwayM * Pivot.KeepAwayM;
                     }
 
-                    KeepOff[Row, Col] |= Obstructions.Contains(X, Y);
+                    KeepOff[Row, Col] |= Exclusions.Contains(X, Y);
                     if (Design == null)
                         continue;
 

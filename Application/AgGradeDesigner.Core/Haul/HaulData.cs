@@ -179,18 +179,18 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>Center pivot and where to park its arm, or null when the plan has none.</summary>
         public HaulPivotDto? Pivot { get; set; }
 
-        /// <summary>Outlines of the obstructions the plan was made around. Empty when there were none.</summary>
+        /// <summary>Outlines of the exclusions the plan was made around. Empty when there were none.</summary>
         public List<HaulKeepOutDto> KeepOut { get; set; } = new List<HaulKeepOutDto>();
 
         /// <summary>
-        /// Gives the obstructions the plan was made around in the form the project's own are compared in.
+        /// Gives the exclusions the plan was made around in the form the project's own are compared in.
         /// </summary>
         /// <returns>The outlines.</returns>
-        public ObstructionRings PlannedObstructions
+        public ExclusionRings PlannedExclusions
             (
             )
         {
-            return new ObstructionRings(KeepOut.Select(Area => Area.X.Zip(Area.Y)));
+            return new ExclusionRings(KeepOut.Select(Area => Area.X.Zip(Area.Y)));
         }
     }
 

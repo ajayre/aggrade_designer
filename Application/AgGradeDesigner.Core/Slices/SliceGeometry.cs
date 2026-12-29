@@ -40,6 +40,11 @@ namespace AgGradeDesigner.Core.Slices
         /// <summary>Longitude of the middle of the field.</summary>
         public double MiddleLongitude => _OriginLongitude;
 
+        /// <summary>Shorter of the width and the height of the field, in metres.</summary>
+        public double ShortSideM => Math.Min(
+            _Ring.Max(Point => Point.X) - _Ring.Min(Point => Point.X),
+            _Ring.Max(Point => Point.Y) - _Ring.Min(Point => Point.Y));
+
         /// <summary>
         /// Finds the boundary the viewer clips the field to.
         /// </summary>
@@ -223,6 +228,30 @@ namespace AgGradeDesigner.Core.Slices
         {
             (double X, double Y) A = ToMetres(Ends.StartLatitude, Ends.StartLongitude);
             (double X, double Y) B = ToMetres(Ends.EndLatitude, Ends.EndLongitude);
+            return MiddleWhere(Place => ((B.X - A.X) * (Place.Y - A.Y)) - ((B.Y - A.Y) * (Place.X - A.X)) > 0.0 == Left);
+        }
+
+        /// <summary>
+        /// Finds a place in the field near its middle.
+        /// </summary>
+        /// <returns>Latitude and longitude, or null when the field is too thin to have one.</returns>
+        public (double Latitude, double Longitude)? MiddleOfField
+            (
+            )
+        {
+            return MiddleWhere(_ => true);
+        }
+
+        /// <summary>
+        /// Finds a place in the field near the middle of a part of it.
+        /// </summary>
+        /// <param name="IsInPart">Tells whether a place in metres is in the part.</param>
+        /// <returns>Latitude and longitude, or null when there is no field in that part.</returns>
+        private (double Latitude, double Longitude)? MiddleWhere
+            (
+            Func<(double X, double Y), bool> IsInPart
+            )
+        {
             double West = _Ring.Min(Point => Point.X);
             double South = _Ring.Min(Point => Point.Y);
             double StepX = (_Ring.Max(Point => Point.X) - West) / SIDE_SEARCH_STEPS;
@@ -233,8 +262,7 @@ namespace AgGradeDesigner.Core.Slices
                 for (int Col = 0; Col < SIDE_SEARCH_STEPS; Col++)
                 {
                     (double X, double Y) Place = (West + ((Col + 0.5) * StepX), South + ((Row + 0.5) * StepY));
-                    double Side = ((B.X - A.X) * (Place.Y - A.Y)) - ((B.Y - A.Y) * (Place.X - A.X));
-                    if (Side > 0.0 == Left && IsInside(Place))
+                    if (IsInPart(Place) && IsInside(Place))
                         Inside.Add(Place);
                 }
             }

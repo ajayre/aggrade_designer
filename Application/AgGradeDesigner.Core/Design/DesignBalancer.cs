@@ -4,7 +4,7 @@ using AgGradeDesigner.Core.Models;
 namespace AgGradeDesigner.Core.Design
 {
     /// <summary>
-    /// Balances a calculated design over the ground the scraper can work. Dirt inside an obstruction, or where there is
+    /// Balances a calculated design over the ground the scraper can work. Dirt inside an exclusion, or where there is
     /// no room to drive, never moves, so a design that counts on it comes out short.
     /// </summary>
     public static class DesignBalancer
@@ -76,7 +76,7 @@ namespace AgGradeDesigner.Core.Design
             double[] ExpectedM = Design.HasRidge
                 ? Solve(Grid, Design, Ground, Bins.Select(Bin => !Bin.IsUnworked).ToArray())
                 : Ground.Select(Place => PlaneShapeM(Grid, Design, Place.EastingM, Place.NorthingM)).ToArray();
-            // A plane may have been calculated at another height, before obstructions counted. Only its shape has to match.
+            // A plane may have been calculated at another height, before exclusions counted. Only its shape has to match.
             double ShiftM = Design.HasRidge ? 0.0 : Bins[0].ProposedM - ExpectedM[0];
             return Enumerable.Range(0, Bins.Count).All(Index => Math.Abs(Bins[Index].ProposedM - ExpectedM[Index] - ShiftM) <= SAME_DESIGN_M);
         }

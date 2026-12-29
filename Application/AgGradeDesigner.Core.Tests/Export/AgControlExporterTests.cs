@@ -165,11 +165,11 @@ namespace AgGradeDesigner.Core.Tests.Export
         }
 
         /// <summary>
-        /// Verifies obstructions are written with their names and corners in order, and that a haul plan that drives
+        /// Verifies exclusions are written with their names and corners in order, and that a haul plan that drives
         /// through one cannot be exported.
         /// </summary>
         [Fact]
-        public void Export_WritesObstructions_AndRefusesARouteThroughOne
+        public void Export_WritesExclusions_AndRefusesARouteThroughOne
             (
             )
         {
@@ -196,8 +196,8 @@ namespace AgGradeDesigner.Core.Tests.Export
             string Path = TempFile.Write(AgControlConstants.FILE_EXTENSION, string.Empty);
             try
             {
-                Project.Features.AddObstruction(Around(5000.0), "Pump house");
-                Assert.Contains(AgControlExportValidator.WARNING_OBSTRUCTIONS_CHANGED, AgControlExporter.Export(Path, Project).Warnings);
+                Project.Features.AddExclusion(Around(5000.0), "Pump house");
+                Assert.Contains(AgControlExportValidator.WARNING_EXCLUSIONS_CHANGED, AgControlExporter.Export(Path, Project).Warnings);
                 using (SqliteConnection Connection = OpenReadOnly(Path))
                 {
                     using SqliteCommand Command = Connection.CreateCommand();
@@ -205,7 +205,7 @@ namespace AgGradeDesigner.Core.Tests.Export
                         "SELECT o.Name, v.PointNumber, v.Latitude, v.Longitude, v.EastingM FROM Obstructions o " +
                         "JOIN ObstructionVertices v USING (ObstructionID) ORDER BY o.ObstructionID, v.PointNumber;";
                     using SqliteDataReader Reader = Command.ExecuteReader();
-                    foreach (FeatureVertex Corner in Project.Features.Obstructions[0].Vertices)
+                    foreach (FeatureVertex Corner in Project.Features.Exclusions[0].Vertices)
                     {
                         Assert.True(Reader.Read());
                         Assert.Equal("Pump house", Reader.GetString(0));
@@ -216,8 +216,8 @@ namespace AgGradeDesigner.Core.Tests.Export
                     Assert.False(Reader.Read());
                 }
 
-                Project.Features.AddObstruction(Around(0.0), "Pole");
-                Assert.Contains(AgControlExportValidator.ERROR_HAUL_ENTERS_OBSTRUCTION, AgControlExportValidator.Validate(Project).Errors);
+                Project.Features.AddExclusion(Around(0.0), "Pole");
+                Assert.Contains(AgControlExportValidator.ERROR_HAUL_ENTERS_EXCLUSION, AgControlExportValidator.Validate(Project).Errors);
                 Assert.Throws<InvalidOperationException>(() => AgControlExporter.Export(Path, Project));
             }
             finally

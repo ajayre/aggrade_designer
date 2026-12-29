@@ -43,6 +43,14 @@ namespace AgGradeDesigner.Controls
         private IReadOnlyList<SliceEnds> _RidgeEdges = Array.Empty<SliceEnds>();
         private IReadOnlyList<SlopeArrow> _SlopeArrows = Array.Empty<SlopeArrow>();
 
+        // Settings the Design panel starts with while the project has none.
+        private static readonly DesignParameters NewDesign = new DesignParameters();
+        private (object Design, object? Survey, object? Grid)? _FieldArrowSource;
+        private IReadOnlyList<SlopeArrow> _FieldArrows = Array.Empty<SlopeArrow>();
+
+        /// <summary>Tells whether the Design panel is open. Null until the main window sets it.</summary>
+        public Func<bool>? IsDesignPanelOpen { get; set; }
+
         /// <summary>Ridge line shared with the Design panel. It is open only while the ridge is drawn or edited.</summary>
         public SliceEditSession? RidgeSession { get; set; }
 
@@ -51,6 +59,7 @@ namespace AgGradeDesigner.Controls
 
         /// <summary>
         /// Draws the ridge, the edges of its flat top, the slope arrows and the names of the areas, unless the user has hidden them.
+        /// Without a ridge the slope arrows are in the middle of the field while the Design panel is open.
         /// </summary>
         /// <param name="Context">Drawing context.</param>
         /// <param name="Width">Map width in pixels.</param>
@@ -76,6 +85,12 @@ namespace AgGradeDesigner.Controls
                     DrawSlopeArrow(Context, Arrow);
                 DrawAreaLabel(Context, "Area A", _AreaLabelA);
                 DrawAreaLabel(Context, "Area B", _AreaLabelB);
+            }
+            else if (Project.ViewerState.Display.DesignMarks && IsDesignPanelOpen?.Invoke() == true)
+            {
+                PlaceFieldArrows(Project.ShownDesign ?? NewDesign);
+                foreach (SlopeArrow Arrow in _FieldArrows)
+                    DrawSlopeArrow(Context, Arrow);
             }
 
             if (RidgeSession is { IsOpen: true } Session)
@@ -107,6 +122,24 @@ namespace AgGradeDesigner.Controls
                 : new[] { Field.Beside(Ridge.Ends, Ridge.WidthM * 0.5), Field.Beside(Ridge.Ends, -Ridge.WidthM * 0.5) };
             _SlopeArrows = Field == null ? Array.Empty<SlopeArrow>() : SlopeArrows.Build(Design, Field);
             _AreaLabelSource = Source;
+        }
+
+        /// <summary>
+        /// Lays out the slope arrows of a field without a ridge.
+        /// </summary>
+        /// <param name="Design">Design settings. They are replaced, not changed, when the user edits them.</param>
+        private void PlaceFieldArrows
+            (
+            DesignParameters Design
+            )
+        {
+            (object, object?, object?) Source = (Design, Project!.Survey, Project.DesignGrid);
+            if (_FieldArrowSource == Source)
+                return;
+
+            IReadOnlyList<(double Lat, double Lon)>? Ring = SliceGeometry.BoundaryOf(Project);
+            _FieldArrows = Ring == null ? Array.Empty<SlopeArrow>() : SlopeArrows.BuildWholeField(Design, new SliceGeometry(Ring));
+            _FieldArrowSource = Source;
         }
 
         /// <summary>

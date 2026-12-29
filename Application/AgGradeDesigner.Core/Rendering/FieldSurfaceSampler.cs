@@ -839,18 +839,18 @@ namespace AgGradeDesigner.Core.Rendering
             if (Project.HasDesign && Project.DesignGrid != null)
                 OverlayProposedFromDesignGrid(Project.DesignGrid, Progress);
 
-            LeaveObstructionsAlone(ObstructionRings.FromFeatures(Project.Features));
+            LeaveExclusionsAlone(ExclusionRings.FromFeatures(Project.Features));
             ApplyFinalBoundaryClip();
         }
 
         /// <summary>
-        /// Proposes the ground inside obstructions as it is, because nothing is cut or filled there.
+        /// Proposes the ground inside exclusions as it is, because nothing is cut or filled there.
         /// It comes after all smoothing, so the design does not blend into that ground.
         /// </summary>
         /// <param name="Rings">Areas to leave alone.</param>
-        private void LeaveObstructionsAlone
+        private void LeaveExclusionsAlone
             (
-            ObstructionRings Rings
+            ExclusionRings Rings
             )
         {
             if (Rings.Rings.Count == 0)
@@ -4895,7 +4895,7 @@ namespace AgGradeDesigner.Core.Rendering
 
             {
 
-                ObstructionRings Rings = ObstructionRings.FromFeatures(Project.Features);
+                ExclusionRings Rings = ExclusionRings.FromFeatures(Project.Features);
 
                 foreach (GridBinData Bin in Project.DesignGrid.Bins)
 

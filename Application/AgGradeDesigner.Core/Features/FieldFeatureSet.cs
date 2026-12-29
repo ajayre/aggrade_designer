@@ -16,8 +16,8 @@ namespace AgGradeDesigner.Core.Features
         /// <summary>Minimum vertices that form a road with a start and an end.</summary>
         public const int MIN_ROAD_VERTICES = 2;
 
-        /// <summary>Minimum corners that give an obstruction an inside.</summary>
-        public const int MIN_OBSTRUCTION_VERTICES = 3;
+        /// <summary>Minimum corners that give an exclusion an inside.</summary>
+        public const int MIN_EXCLUSION_VERTICES = 3;
 
         /// <summary>Committed wells in creation order.</summary>
         private readonly List<WellFeature> _Wells = new List<WellFeature>();
@@ -28,8 +28,8 @@ namespace AgGradeDesigner.Core.Features
         /// <summary>Committed reference points in creation order.</summary>
         private readonly List<ReferencePointFeature> _ReferencePoints = new List<ReferencePointFeature>();
 
-        /// <summary>Committed obstructions in creation order.</summary>
-        private readonly List<ObstructionFeature> _Obstructions = new List<ObstructionFeature>();
+        /// <summary>Committed exclusions in creation order.</summary>
+        private readonly List<ExclusionFeature> _Exclusions = new List<ExclusionFeature>();
 
         /// <summary>Next numeric suffix for a new well id.</summary>
         private int _NextWellNumber = 1;
@@ -40,8 +40,8 @@ namespace AgGradeDesigner.Core.Features
         /// <summary>Next numeric suffix for a new reference point id.</summary>
         private int _NextReferenceNumber = 1;
 
-        /// <summary>Next numeric suffix for a new obstruction id.</summary>
-        private int _NextObstructionNumber = 1;
+        /// <summary>Next numeric suffix for a new exclusion id.</summary>
+        private int _NextExclusionNumber = 1;
 
         /// <summary>Default pad diameter in metres for a newly placed well.</summary>
         static public double DefaultPadDiameterM => DEFAULT_PAD_DIAMETER_FT * FieldConstants.METERS_PER_FOOT;
@@ -55,8 +55,8 @@ namespace AgGradeDesigner.Core.Features
         /// <summary>Committed reference points in creation order.</summary>
         public IReadOnlyList<ReferencePointFeature> ReferencePoints => _ReferencePoints;
 
-        /// <summary>Committed obstructions in creation order.</summary>
-        public IReadOnlyList<ObstructionFeature> Obstructions => _Obstructions;
+        /// <summary>Committed exclusions in creation order.</summary>
+        public IReadOnlyList<ExclusionFeature> Exclusions => _Exclusions;
 
         /// <summary>Next well id suffix that will be assigned.</summary>
         public int NextWellNumber => _NextWellNumber;
@@ -67,11 +67,11 @@ namespace AgGradeDesigner.Core.Features
         /// <summary>Next reference-point id suffix that will be assigned.</summary>
         public int NextReferenceNumber => _NextReferenceNumber;
 
-        /// <summary>Next obstruction id suffix that will be assigned.</summary>
-        public int NextObstructionNumber => _NextObstructionNumber;
+        /// <summary>Next exclusion id suffix that will be assigned.</summary>
+        public int NextExclusionNumber => _NextExclusionNumber;
 
         /// <summary>
-        /// Removes every well, road, reference point, and obstruction and restarts identifiers at 1.
+        /// Removes every well, road, reference point, and exclusion and restarts identifiers at 1.
         /// </summary>
         public void Clear
             (
@@ -80,11 +80,11 @@ namespace AgGradeDesigner.Core.Features
             _Wells.Clear();
             _Roads.Clear();
             _ReferencePoints.Clear();
-            _Obstructions.Clear();
+            _Exclusions.Clear();
             _NextWellNumber = 1;
             _NextRoadNumber = 1;
             _NextReferenceNumber = 1;
-            _NextObstructionNumber = 1;
+            _NextExclusionNumber = 1;
         }
 
         /// <summary>
@@ -156,47 +156,47 @@ namespace AgGradeDesigner.Core.Features
         }
 
         /// <summary>
-        /// Appends a new obstruction and assigns the next obstruction id.
+        /// Appends a new exclusion and assigns the next exclusion id.
         /// </summary>
         /// <param name="Vertices">Corners in order. The last one joins the first.</param>
-        /// <param name="Name">Name typed by the user. Blank gives the obstruction a numbered name.</param>
-        /// <returns>The stored obstruction.</returns>
-        public ObstructionFeature AddObstruction
+        /// <param name="Name">Name typed by the user. Blank gives the exclusion a numbered name.</param>
+        /// <returns>The stored exclusion.</returns>
+        public ExclusionFeature AddExclusion
             (
             IReadOnlyList<FeatureVertex> Vertices,
             string Name = ""
             )
         {
-            ObstructionFeature Obstruction = new ObstructionFeature($"{ObstructionFeature.ID_PREFIX}{_NextObstructionNumber}", Vertices, Name);
-            _NextObstructionNumber++;
-            _Obstructions.Add(Obstruction);
-            return Obstruction;
+            ExclusionFeature Exclusion = new ExclusionFeature($"{ExclusionFeature.ID_PREFIX}{_NextExclusionNumber}", Vertices, Name);
+            _NextExclusionNumber++;
+            _Exclusions.Add(Exclusion);
+            return Exclusion;
         }
 
         /// <summary>
-        /// Finds a committed obstruction by identifier.
+        /// Finds a committed exclusion by identifier.
         /// </summary>
-        /// <param name="Id">Obstruction identifier.</param>
-        /// <returns>The obstruction, or null when it is not in the set.</returns>
-        public ObstructionFeature? FindObstruction
+        /// <param name="Id">Exclusion identifier.</param>
+        /// <returns>The exclusion, or null when it is not in the set.</returns>
+        public ExclusionFeature? FindExclusion
             (
             string Id
             )
         {
-            return _Obstructions.Find(Obstruction => string.Equals(Obstruction.Id, Id, StringComparison.Ordinal));
+            return _Exclusions.Find(Exclusion => string.Equals(Exclusion.Id, Id, StringComparison.Ordinal));
         }
 
         /// <summary>
-        /// Removes one committed obstruction. Later obstruction ids are left unchanged.
+        /// Removes one committed exclusion. Later exclusion ids are left unchanged.
         /// </summary>
-        /// <param name="Id">Obstruction identifier.</param>
-        /// <returns>True when an obstruction with that id was removed.</returns>
-        public bool RemoveObstruction
+        /// <param name="Id">Exclusion identifier.</param>
+        /// <returns>True when an exclusion with that id was removed.</returns>
+        public bool RemoveExclusion
             (
             string Id
             )
         {
-            return _Obstructions.RemoveAll(Obstruction => string.Equals(Obstruction.Id, Id, StringComparison.Ordinal)) > 0;
+            return _Exclusions.RemoveAll(Exclusion => string.Equals(Exclusion.Id, Id, StringComparison.Ordinal)) > 0;
         }
 
         /// <summary>
@@ -331,8 +331,8 @@ namespace AgGradeDesigner.Core.Features
         /// <param name="NextWellNumber">Next well id suffix stored in the file.</param>
         /// <param name="NextRoadNumber">Next road id suffix stored in the file.</param>
         /// <param name="NextReferenceNumber">Next reference-point id suffix stored in the file.</param>
-        /// <param name="Obstructions">Obstructions in file order.</param>
-        /// <param name="NextObstructionNumber">Next obstruction id suffix stored in the file.</param>
+        /// <param name="Exclusions">Exclusions in file order.</param>
+        /// <param name="NextExclusionNumber">Next exclusion id suffix stored in the file.</param>
         public void Restore
             (
             IReadOnlyList<WellFeature> Wells,
@@ -341,22 +341,22 @@ namespace AgGradeDesigner.Core.Features
             int NextWellNumber,
             int NextRoadNumber,
             int NextReferenceNumber,
-            IReadOnlyList<ObstructionFeature> Obstructions,
-            int NextObstructionNumber
+            IReadOnlyList<ExclusionFeature> Exclusions,
+            int NextExclusionNumber
             )
         {
             _Wells.Clear();
             _Roads.Clear();
             _ReferencePoints.Clear();
-            _Obstructions.Clear();
-            _Obstructions.AddRange(Obstructions);
+            _Exclusions.Clear();
+            _Exclusions.AddRange(Exclusions);
             _Wells.AddRange(Wells);
             _Roads.AddRange(Roads);
             _ReferencePoints.AddRange(ReferencePoints);
             _NextWellNumber = Math.Max(1, NextWellNumber);
             _NextRoadNumber = Math.Max(1, NextRoadNumber);
             _NextReferenceNumber = Math.Max(1, NextReferenceNumber);
-            _NextObstructionNumber = Math.Max(1, NextObstructionNumber);
+            _NextExclusionNumber = Math.Max(1, NextExclusionNumber);
             BumpNextNumberPastExistingIds();
         }
 
@@ -388,11 +388,11 @@ namespace AgGradeDesigner.Core.Features
                     _NextReferenceNumber = Number + 1;
             }
 
-            for (int Index = 0; Index < _Obstructions.Count; Index++)
+            for (int Index = 0; Index < _Exclusions.Count; Index++)
             {
-                int Number = ParseIdNumber(_Obstructions[Index].Id, ObstructionFeature.ID_PREFIX);
-                if (Number >= _NextObstructionNumber)
-                    _NextObstructionNumber = Number + 1;
+                int Number = ParseIdNumber(_Exclusions[Index].Id, ExclusionFeature.ID_PREFIX);
+                if (Number >= _NextExclusionNumber)
+                    _NextExclusionNumber = Number + 1;
             }
         }
 

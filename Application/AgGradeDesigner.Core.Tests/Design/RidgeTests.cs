@@ -425,6 +425,44 @@ namespace AgGradeDesigner.Core.Tests.Design
         }
 
         /// <summary>
+        /// Without a ridge the arrows start in the middle of the field and turn with the main slope direction.
+        /// </summary>
+        [Theory]
+        [InlineData(0.0, 0.05)]
+        [InlineData(135.0, 0.0)]
+        [InlineData(290.0, -0.05)]
+        public void Arrows_WithoutRidgeStartInTheMiddle
+            (
+            double DirectionDeg,
+            double CrossPercent
+            )
+        {
+            DesignPaletteViewModel Panel = OpenPanel(MakeProject(), out SliceEditSession Session);
+            SliceGeometry Field = Session.Geometry!;
+            Panel.AreaA.CrossSlopePercent = CrossPercent;
+            Panel.AreaA.MainSlopeDirectionDeg = DirectionDeg;
+            IReadOnlyList<SlopeArrow> Arrows = SlopeArrows.BuildWholeField(Panel.ToParameters(), Field);
+            Assert.Equal(new[] { true, false }, Arrows.Select(Arrow => Arrow.IsMain));
+            foreach (SlopeArrow Arrow in Arrows)
+            {
+                (double X, double Y) Tail = Field.ToMetres(Arrow.Line.StartLatitude, Arrow.Line.StartLongitude);
+                Assert.InRange(Tail.X, -5.0, 5.0);
+                Assert.InRange(Tail.Y, -5.0, 5.0);
+                double WantedDeg = Arrow.IsMain
+                    ? DirectionDeg
+                    : DirectionDeg + DesignParameters.CROSS_TURN_DEG + (CrossPercent < 0.0 ? 180.0 : 0.0);
+                double OffDeg = RidgeGeometry.Normalize(new RidgeGeometry(Arrow.Line).BearingDeg - WantedDeg + 180.0) - 180.0;
+                Assert.InRange(OffDeg, -0.3, 0.3);
+            }
+
+            Panel.UseExistingTopology = true;
+            Assert.Empty(SlopeArrows.BuildWholeField(Panel.ToParameters(), Field));
+            Panel.UseExistingTopology = false;
+            DrawRidge(Panel, Session, 1.0, 0.0);
+            Assert.Empty(SlopeArrows.BuildWholeField(Panel.ToParameters(), Field));
+        }
+
+        /// <summary>
         /// The surface on screen is the design right up to the edge of the field, so its contours run parallel to the ridge there too.
         /// </summary>
         [Fact]

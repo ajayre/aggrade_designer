@@ -44,7 +44,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
 
             try
             {
-                return CutSheetSurface.WithFeatures(HaulEngineService.BuildGround(Project), ObstructionRings.FromFeatures(Project.Features));
+                return CutSheetSurface.WithFeatures(HaulEngineService.BuildGround(Project), ExclusionRings.FromFeatures(Project.Features));
             }
             catch (Exception Problem) when (Problem is InvalidOperationException or ArgumentException or InvalidDataException)
             {
@@ -114,7 +114,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
                 CutSheetMap Map = CreateMap(new SKRect(Left, BODY_TOP + TITLE_ROOM - 2.0f, Left + Width, MapBottom), Ground);
                 Map.DrawBackground(Canvas, null);
                 Map.DrawBands(Canvas, Ground.DepthBands, (ExistingM, ProposedM) => ProposedM - ExistingM);
-                Map.DrawObstructions(Canvas, _Project);
+                Map.DrawExclusions(Canvas, _Project);
                 if (HasFeatures)
                     Map.DrawRoads(Canvas, _Project);
                 Map.DrawBoundary(Canvas, false);

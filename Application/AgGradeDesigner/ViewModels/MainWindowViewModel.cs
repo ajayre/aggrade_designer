@@ -728,7 +728,7 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
-        /// Stops drawing or editing the ridge when the Design panel closes.
+        /// Stops drawing or editing the ridge when the Design panel closes, and shows or hides the slope arrows of the field.
         /// </summary>
         /// <param name="Value">New Design panel visibility.</param>
         partial void OnIsDesignPanelVisibleChanged
@@ -738,6 +738,7 @@ namespace AgGradeDesigner.ViewModels
         {
             Design.SetOpen(Value);
             NotifyBottomPaletteLayout();
+            InvalidateViewerVisual?.Invoke();
         }
 
         /// <summary>
@@ -1088,7 +1089,7 @@ namespace AgGradeDesigner.ViewModels
                     // Features are drawn on the map, so a delete has to redraw as well as mark the file dirty.
                     InvalidateViewerVisual?.Invoke();
                 },
-                OnObstructionsMoved,
+                OnExclusionsMoved,
                 () => IsProjectPanelBusy);
             FeatureEdits.Changed += OnFeatureEditChanged;
             SliceEdits = new SliceEditSession();
@@ -1201,8 +1202,8 @@ namespace AgGradeDesigner.ViewModels
                 (Mode == FeatureEditMode.AddRoad) ||
                 (Mode == FeatureEditMode.AddEdgeRoad) ||
                 (Mode == FeatureEditMode.EditRoad) ||
-                FeatureEdits.IsDrawingObstruction;
-            // Otherwise a road, pad, or obstruction would vanish from the map as soon as it was saved.
+                FeatureEdits.IsDrawingExclusion;
+            // Otherwise a road, pad, or exclusion would vanish from the map as soon as it was saved.
             if (EditStarted && IsHiddenByToggle)
                 FeaturesToggle = true;
 
@@ -1210,21 +1211,21 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
-        /// Balances the design again without the dirt inside obstructions, and rebuilds the proposed surface.
+        /// Balances the design again without the dirt inside exclusions, and rebuilds the proposed surface.
         /// </summary>
-        private void OnObstructionsMoved
+        private void OnExclusionsMoved
             (
             )
         {
             // Without a design there is no proposed ground to change.
             if (HasDesign)
-                _ = BalanceAroundObstructionsAsync();
+                _ = BalanceAroundExclusionsAsync();
         }
 
         /// <summary>
-        /// Balances the design again after the obstructions changed. An imported or edited design keeps its heights.
+        /// Balances the design again after the exclusions changed. An imported or edited design keeps its heights.
         /// </summary>
-        private async Task BalanceAroundObstructionsAsync
+        private async Task BalanceAroundExclusionsAsync
             (
             )
         {
@@ -1234,14 +1235,14 @@ namespace AgGradeDesigner.ViewModels
             try
             {
                 IsDesignBusy = true;
-                SetDesignBusyProgress(0, "Balancing the design around the obstructions…");
+                SetDesignBusyProgress(0, "Balancing the design around the exclusions…");
                 Func<IReadOnlyList<(double X, double Y)>, bool[]> FindReach = HaulReach.For(_Project);
                 Balanced = await Task.Run(
                     () => DesignBalancer.IsAsCalculated(Old, Params) ? DesignBalancer.Balance(Old, Params, FindReach) : null).ConfigureAwait(true);
             }
             catch (Exception Ex)
             {
-                await DialogService.ShowMessageAsync("Design not balanced", "The design could not be balanced around the obstructions. " + Ex.Message);
+                await DialogService.ShowMessageAsync("Design not balanced", "The design could not be balanced around the exclusions. " + Ex.Message);
             }
             finally
             {
@@ -1260,7 +1261,7 @@ namespace AgGradeDesigner.ViewModels
             }
             else
             {
-                // The totals leave out the ground inside obstructions, so they change even when the design does not.
+                // The totals leave out the ground inside exclusions, so they change even when the design does not.
                 _DesignStatisticsGrid = null;
                 await RefreshDesignStatisticsAsync().ConfigureAwait(true);
             }

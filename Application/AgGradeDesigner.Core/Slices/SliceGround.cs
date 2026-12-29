@@ -80,13 +80,13 @@ namespace AgGradeDesigner.Core.Slices
         /// </summary>
         /// <param name="Design">Design grid.</param>
         /// <param name="Boundary">Field boundary.</param>
-        /// <param name="Obstructions">Areas where the ground stays as it is, or null for none.</param>
+        /// <param name="Exclusions">Areas where the ground stays as it is, or null for none.</param>
         /// <returns>Ground to slice.</returns>
         public static SliceGround FromDesign
             (
             DesignGrid Design,
             IReadOnlyList<(double Lat, double Lon)> Boundary,
-            ObstructionRings? Obstructions = null
+            ExclusionRings? Exclusions = null
             )
         {
             int Rows = Math.Max(1, Design.Height);
@@ -102,7 +102,7 @@ namespace AgGradeDesigner.Core.Slices
 
                 Valid[Bin.Y, Bin.X] = true;
                 Original[Bin.Y, Bin.X] = Bin.ExistingM;
-                Proposed[Bin.Y, Bin.X] = (Obstructions?.ContainsBin(Design, Bin) == true) ? Bin.ExistingM : Bin.ProposedM;
+                Proposed[Bin.Y, Bin.X] = (Exclusions?.ContainsBin(Design, Bin) == true) ? Bin.ExistingM : Bin.ProposedM;
             }
 
             return new SliceGround(

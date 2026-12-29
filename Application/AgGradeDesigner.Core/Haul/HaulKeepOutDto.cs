@@ -1,7 +1,7 @@
 namespace AgGradeDesigner.Core.Haul
 {
     /// <summary>
-    /// The outline of one obstruction a haul plan was made around, in project metres.
+    /// The outline of one exclusion a haul plan was made around, in project metres.
     /// </summary>
     public sealed class HaulKeepOutDto
     {

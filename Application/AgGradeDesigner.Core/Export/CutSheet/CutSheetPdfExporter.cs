@@ -306,7 +306,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             CutSheetMap Map = CreateMap(FirstMapRect);
             Map.DrawBackground(Canvas, _Aerial);
             Map.DrawBands(Canvas, _Summary.DepthBands, (ExistingM, ProposedM) => ProposedM - ExistingM);
-            Map.DrawObstructions(Canvas, _Project);
+            Map.DrawExclusions(Canvas, _Project);
             Map.DrawRoads(Canvas, _Project);
             Map.DrawBoundary(Canvas, _Aerial != null);
             Map.DrawFeatures(Canvas, _Project, false);
@@ -724,7 +724,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             )
         {
             List<(string Note, bool IsImportant)> Notes = new List<(string Note, bool IsImportant)>();
-            if (_Project.Features.Obstructions.Count > 0)
+            if (_Project.Features.Exclusions.Count > 0)
                 Notes.Add(("Stay out of the hatched areas. The ground there is left as it is and is not in the volumes.", true));
             if (LeavesOutFeatures)
                 Notes.Add((FEATURES_LEFT_OUT, true));
@@ -762,7 +762,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             DrawPageTitle(Canvas, "Site plan");
             CutSheetMap Map = CreateMap(SiteMapRect);
             Map.DrawBackground(Canvas, _Aerial);
-            Map.DrawObstructions(Canvas, _Project);
+            Map.DrawExclusions(Canvas, _Project);
             Map.DrawRoads(Canvas, _Project);
             Map.DrawBoundary(Canvas, _Aerial != null);
             Map.DrawFeatures(Canvas, _Project, true);
@@ -811,7 +811,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         }
 
         /// <summary>
-        /// Lists the benchmarks, obstructions, roads and wells.
+        /// Lists the benchmarks, exclusions, roads and wells.
         /// </summary>
         /// <returns>Tables that have rows.</returns>
         private List<CutSheetTable> BuildTables
@@ -868,21 +868,21 @@ namespace AgGradeDesigner.Core.Export.CutSheet
                     })
                     .ToList()
             };
-            CutSheetTable Obstructions = new CutSheetTable
+            CutSheetTable Exclusions = new CutSheetTable
             {
-                Title = $"Obstructions ({Length}), keep out",
+                Title = $"Exclusions ({Length}), keep out",
                 Columns = new[] { ("Name", 1.6f), ("East", 1.0f), ("North", 1.0f), ("Size E-W", 1.0f), ("Size N-S", 1.0f) },
-                Rows = _Project.Features.Obstructions
-                    .Select(Obstruction =>
+                Rows = _Project.Features.Exclusions
+                    .Select(Exclusion =>
                     {
-                        List<(double East, double North)> Corners = Obstruction.Vertices
+                        List<(double East, double North)> Corners = Exclusion.Vertices
                             .Select(Vertex => _Summary.Frame.ToLocal(Vertex.Latitude, Vertex.Longitude))
                             .ToList();
                         (double West, double East) = (Corners.Min(Corner => Corner.East), Corners.Max(Corner => Corner.East));
                         (double South, double North) = (Corners.Min(Corner => Corner.North), Corners.Max(Corner => Corner.North));
                         return new[]
                         {
-                            Obstruction.Name,
+                            Exclusion.Name,
                             _Units.FormatDistance((West + East) * 0.5, 1),
                             _Units.FormatDistance((South + North) * 0.5, 1),
                             _Units.FormatDistance(East - West, 1),
@@ -891,7 +891,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
                     })
                     .ToList()
             };
-            return new[] { Benchmarks, Obstructions, Roads, Wells }.Where(Table => Table.Rows.Count > 0).ToList();
+            return new[] { Benchmarks, Exclusions, Roads, Wells }.Where(Table => Table.Rows.Count > 0).ToList();
         }
 
         /// <summary>
@@ -932,7 +932,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             Map.DrawBands(Canvas, Summary.ElevationBands, (ExistingM, ProposedM) => IsProposed ? ProposedM : ExistingM);
             Map.DrawGrid(Canvas, Map.StakeStepM());
             Map.DrawContours(Canvas, IsProposed ? Summary.Surface.Proposed : Summary.Surface.Existing, Summary.Surface.ContourCells(_Project.Features, IsProposed), ContourM, Map.CoveredPlaces(_Project, HasArrow));
-            Map.DrawObstructions(Canvas, _Project);
+            Map.DrawExclusions(Canvas, _Project);
             if (HasFeatures)
                 Map.DrawRoads(Canvas, _Project);
             Map.DrawBoundary(Canvas, false);
@@ -981,10 +981,10 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             Map.DrawBackground(Canvas, null);
             Map.DrawBands(Canvas, Summary.DepthBands, (ExistingM, ProposedM) => ProposedM - ExistingM, STAKE_LIGHTEN);
             Map.DrawGrid(Canvas, StepM);
-            Map.DrawObstructions(Canvas, _Project);
+            Map.DrawExclusions(Canvas, _Project);
             Map.DrawBoundary(Canvas, false);
             Map.DrawStakes(Canvas, StepM);
-            Map.NameObstructions(Canvas, _Project);
+            Map.NameExclusions(Canvas, _Project);
             Map.DrawFrame(Canvas, false);
             float Left = WideMapRect.Right + GUTTER;
             float Top = DrawLegend(
@@ -1012,7 +1012,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             DrawParagraph(
                 Canvas,
                 $"C is cut and F is fill, in {(_Units.Length == "ft" ? "feet" : "metres")}, at the dot below each number. Distances along the edges are from {(_Summary.Benchmarks.Count > 0 ? _Summary.Benchmarks[0].Name : "the south-west corner")}." +
-                    (_Project.Features.Obstructions.Count > 0 ? " Stay out of the hatched areas." : ""),
+                    (_Project.Features.Exclusions.Count > 0 ? " Stay out of the hatched areas." : ""),
                 Left,
                 Top + 14.0f,
                 SIDE_WIDTH);

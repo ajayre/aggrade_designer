@@ -6,14 +6,14 @@ namespace AgGradeDesigner.Core.Design
     /// <summary>
     /// An arrow on the map that points down one slope of an area.
     /// </summary>
-    /// <param name="IsAreaA">True for area A.</param>
+    /// <param name="IsAreaA">True for area A, and for the whole field without a ridge.</param>
     /// <param name="IsMain">True for the main slope, false for the cross slope.</param>
     /// <param name="Line">From the tail of the arrow to its tip.</param>
     /// <param name="Percent">Grade in percent, never negative. The arrow always points downhill.</param>
     public sealed record SlopeArrow(bool IsAreaA, bool IsMain, SliceEnds Line, double Percent);
 
     /// <summary>
-    /// Lays out the slope arrows on both sides of a ridge.
+    /// Lays out the slope arrows on both sides of a ridge, or in the middle of a field without one.
     /// </summary>
     static public class SlopeArrows
     {
@@ -27,6 +27,13 @@ namespace AgGradeDesigner.Core.Design
         private const double TAIL_SHARE = 0.3;
         private const double MAIN_SHARE = 1.1;
         private const double CROSS_SHARE = 0.8;
+
+        // Without a ridge the lengths are shares of the shorter side of the field.
+        private const double FIELD_MAIN_SHARE = 0.3;
+        private const double FIELD_CROSS_SHARE = 0.2;
+
+        /// <summary>Length of the line that shows how far the design grid is turned from true north, in metres.</summary>
+        private const double NORTH_LINE_M = 100.0;
 
         // A long arrow is made shorter until it fits in the field.
         private const double SHORTEN = 0.85;
@@ -62,6 +69,47 @@ namespace AgGradeDesigner.Core.Design
             double ToMapDeg = SliceGeometry.BearingDeg(Ends) - new RidgeGeometry(Ends).BearingDeg;
             AddArea(Arrows, Field, Ends, Design.ToAreaA(), IsAreaA: true, ToMapDeg);
             AddArea(Arrows, Field, Ends, Design.AreaB, IsAreaA: false, ToMapDeg);
+            return Arrows;
+        }
+
+        /// <summary>
+        /// Lays out the arrows of a field without a ridge. Both start in the middle of the field.
+        /// </summary>
+        /// <param name="Design">Design settings.</param>
+        /// <param name="Field">Field.</param>
+        /// <returns>
+        /// The main slope and the cross slope arrow. A level slope has one too, the way it would fall with a positive grade,
+        /// so its direction can be seen before the grade is typed. Empty with a ridge, or when the design copies the ground.
+        /// </returns>
+        static public IReadOnlyList<SlopeArrow> BuildWholeField
+            (
+            DesignParameters Design,
+            SliceGeometry Field
+            )
+        {
+            List<SlopeArrow> Arrows = new List<SlopeArrow>();
+            if (Design.HasRidge || Design.UseExistingTopology || Field.MiddleOfField() is not (double Latitude, double Longitude))
+                return Arrows;
+
+            (double X, double Y) Tail = Field.ToMetres(Latitude, Longitude);
+            (double Latitude, double Longitude) North = Field.ToLatLon(Tail.X, Tail.Y + NORTH_LINE_M);
+            double ToMapDeg = -new RidgeGeometry(new SliceEnds(Latitude, Longitude, North.Latitude, North.Longitude)).BearingDeg;
+            foreach ((bool IsMain, double Percent, double HeadingDeg, double LengthShare) in new[]
+            {
+                (true, Design.MainSlopePercent, Design.MainSlopeDirectionDeg, FIELD_MAIN_SHARE),
+                (false, Design.CrossSlopePercent, Design.MainSlopeDirectionDeg + DesignParameters.CROSS_TURN_DEG, FIELD_CROSS_SHARE)
+            })
+            {
+                double Radians = (HeadingDeg + ToMapDeg + (Percent < 0.0 ? OPPOSITE_TURN_DEG : 0.0)) * Math.PI / FieldConstants.DEGREES_PER_RADIAN;
+                (double X, double Y) Way = (Math.Sin(Radians), Math.Cos(Radians));
+                double FitM = FitLengthM(Field.IsInside, Tail, Way, Field.ShortSideM * LengthShare);
+                if (FitM <= 0.0)
+                    continue;
+
+                (double Latitude, double Longitude) Tip = Field.ToLatLon(Tail.X + (Way.X * FitM), Tail.Y + (Way.Y * FitM));
+                Arrows.Add(new SlopeArrow(true, IsMain, new SliceEnds(Latitude, Longitude, Tip.Latitude, Tip.Longitude), Math.Abs(Percent)));
+            }
+
             return Arrows;
         }
 

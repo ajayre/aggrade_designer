@@ -129,11 +129,11 @@ namespace AgGradeDesigner.Core.Tests.Export
         }
 
         /// <summary>
-        /// Verifies the ground in an obstruction is reported as it is, that the haul plan made around it still counts as
+        /// Verifies the ground in an exclusion is reported as it is, that the haul plan made around it still counts as
         /// current, and that a plan made before it does not.
         /// </summary>
         [Fact]
-        public async Task Obstructions_AreLeftOutOfTheVolumes
+        public async Task Exclusions_AreLeftOutOfTheVolumes
             (
             )
         {
@@ -141,7 +141,7 @@ namespace AgGradeDesigner.Core.Tests.Export
             double Whole = CutSheetSummary.Build(Project, new CutSheetUnits(DisplayUnitSystem.Imperial)).CutM3;
             AddRoad(Project, 0.3);
             Project.HaulData = CreateHaul(Project);
-            Project.Features.AddObstruction(
+            Project.Features.AddExclusion(
                 new[] { (0.1, 0.5), (0.3, 0.5), (0.3, 0.8), (0.1, 0.8) }
                     .Select(Corner => PlaceAt(Corner.Item1, Corner.Item2))
                     .Select(Place => new FeatureVertex(Place.Latitude, Place.Longitude))
@@ -154,14 +154,14 @@ namespace AgGradeDesigner.Core.Tests.Export
 
             // The haul engine gives the ground inside its own height as the target.
             HaulPersistedPayload Payload = Project.HaulData.Payload;
-            List<(double X, double Y)> Ring = ObstructionRings.FromFeatures(Project.Features).Rings[0];
+            List<(double X, double Y)> Ring = ExclusionRings.FromFeatures(Project.Features).Rings[0];
             Payload.KeepOut.Add(new HaulKeepOutDto { X = Ring.Select(Corner => Corner.X).ToList(), Y = Ring.Select(Corner => Corner.Y).ToList() });
             for (int Row = 0; Row < SIZE; Row++)
             {
                 for (int Col = 0; Col < SIZE; Col++)
                 {
                     (double X, double Y) = Payload.Grid!.CellCenterXy(Col, Row);
-                    if (Payload.PlannedObstructions().Contains(X, Y))
+                    if (Payload.PlannedExclusions().Contains(X, Y))
                         Payload.Grid.Target[Row, Col] = Payload.Grid.Existing[Row, Col];
                 }
             }
@@ -321,7 +321,7 @@ namespace AgGradeDesigner.Core.Tests.Export
             }
 
             // The comparison has the road only on one side, and the same depths have the same colours.
-            CutSheetSurface With = CutSheetSurface.WithFeatures(Ground, new ObstructionRings(Array.Empty<List<(double X, double Y)>>()));
+            CutSheetSurface With = CutSheetSurface.WithFeatures(Ground, new ExclusionRings(Array.Empty<List<(double X, double Y)>>()));
             CutSheetSurface Without = CutSheetSurface.WithoutFeatures(Project);
             CutSheetUnits Units = new CutSheetUnits(DisplayUnitSystem.Imperial);
             CutSheetSummary Built = CutSheetSummary.Build(Project, Units, With, Without);

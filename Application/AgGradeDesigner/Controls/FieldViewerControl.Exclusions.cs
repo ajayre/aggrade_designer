@@ -8,33 +8,33 @@ using AgGradeDesigner.Core.Models;
 namespace AgGradeDesigner.Controls
 {
     /// <summary>
-    /// Draws obstructions on the field viewer: the areas the haul planner keeps the machine out of.
+    /// Draws exclusions on the field viewer: the areas the haul planner keeps the machine out of.
     /// </summary>
     public partial class FieldViewerControl
     {
-        /// <summary>See-through orange inside an obstruction that is being drawn or edited.</summary>
-        private static readonly IBrush ObstructionEditFillBrush = new SolidColorBrush(Color.FromArgb(90, 242, 148, 36));
+        /// <summary>See-through orange inside an exclusion that is being drawn or edited.</summary>
+        private static readonly IBrush ExclusionEditFillBrush = new SolidColorBrush(Color.FromArgb(90, 242, 148, 36));
 
-        /// <summary>Outline of a saved obstruction.</summary>
-        private static readonly IPen ObstructionPen = new Pen(new SolidColorBrush(Color.FromRgb(200, 30, 30)), 2.5);
+        /// <summary>Outline of a saved exclusion.</summary>
+        private static readonly IPen ExclusionPen = new Pen(new SolidColorBrush(Color.FromRgb(200, 30, 30)), 2.5);
 
         /// <summary>White line under an outline, so it shows over red ground.</summary>
-        private static readonly IPen ObstructionCasingPen = new Pen(Brushes.White, 4.5);
+        private static readonly IPen ExclusionCasingPen = new Pen(Brushes.White, 4.5);
 
         /// <summary>Longest straight piece of an outline in 3D, in metres. Between its ends the line does not follow the ground.</summary>
-        private const double OBSTRUCTION_STEP_M = 3.0;
+        private const double EXCLUSION_STEP_M = 3.0;
 
         /// <summary>Most pieces one side is split into, so a huge area does not slow the view down.</summary>
-        private const int OBSTRUCTION_MAX_STEPS = 200;
+        private const int EXCLUSION_MAX_STEPS = 200;
 
         /// <summary>
-        /// Draws the saved obstructions and the one being drawn or edited.
+        /// Draws the saved exclusions and the one being drawn or edited.
         /// </summary>
         /// <param name="Context">Avalonia drawing context.</param>
         /// <param name="Features">Committed features.</param>
         /// <param name="Session">Open edit session, or null.</param>
         /// <param name="ShowSaved">False when saved features are hidden. A draft always shows.</param>
-        private void DrawObstructions
+        private void DrawExclusions
             (
             DrawingContext Context,
             FieldFeatureSet Features,
@@ -42,26 +42,26 @@ namespace AgGradeDesigner.Controls
             bool ShowSaved
             )
         {
-            string? EditingId = Session?.Mode == FeatureEditMode.EditObstruction ? Session.EditingFeatureId : null;
+            string? EditingId = Session?.Mode == FeatureEditMode.EditExclusion ? Session.EditingFeatureId : null;
             // A saved one has no fill, because that would hide the ground that stays there.
-            foreach (ObstructionFeature Obstruction in Features.Obstructions)
+            foreach (ExclusionFeature Exclusion in Features.Exclusions)
             {
-                if (ShowSaved && !string.Equals(Obstruction.Id, EditingId, StringComparison.Ordinal))
-                    DrawObstruction(Context, Obstruction.Vertices, Obstruction.Name, null, ObstructionPen);
+                if (ShowSaved && !string.Equals(Exclusion.Id, EditingId, StringComparison.Ordinal))
+                    DrawExclusion(Context, Exclusion.Vertices, Exclusion.Name, null, ExclusionPen);
             }
 
-            if ((Session == null) || !Session.IsDrawingObstruction || (Session.EditableVertices.Count == 0))
+            if ((Session == null) || !Session.IsDrawingExclusion || (Session.EditableVertices.Count == 0))
                 return;
 
             List<FeatureVertex> Corners = DraftCentreline(Session.EditableVertices);
             // The pointer is not a placed corner. It shows the shape the next click would give.
-            if ((Session.Mode == FeatureEditMode.AddObstruction) && _HasRoadPreview)
+            if ((Session.Mode == FeatureEditMode.AddExclusion) && _HasRoadPreview)
                 Corners.Add(new FeatureVertex(_RoadPreviewLatitude, _RoadPreviewLongitude));
 
-            DrawObstruction(Context, Corners, Session.ObstructionName, ObstructionEditFillBrush, FeatureEditRoadPen);
+            DrawExclusion(Context, Corners, Session.ExclusionName, ExclusionEditFillBrush, FeatureEditRoadPen);
             foreach (DraftVertex Corner in Session.EditableVertices)
             {
-                if (TryProjectObstruction(Corner.Latitude, Corner.Longitude, out Point Screen))
+                if (TryProjectExclusion(Corner.Latitude, Corner.Longitude, out Point Screen))
                     DrawFeatureHandle(Context, Screen, FeatureEditFillBrush);
             }
         }
@@ -74,7 +74,7 @@ namespace AgGradeDesigner.Controls
         /// <param name="Name">Name to write.</param>
         /// <param name="Fill">Fill inside the area, or null for none.</param>
         /// <param name="Outline">Stroke round the area.</param>
-        private void DrawObstruction
+        private void DrawExclusion
             (
             DrawingContext Context,
             IReadOnlyList<FeatureVertex> Corners,
@@ -83,12 +83,12 @@ namespace AgGradeDesigner.Controls
             IPen Outline
             )
         {
-            bool IsArea = Corners.Count >= FieldFeatureSet.MIN_OBSTRUCTION_VERTICES;
+            bool IsArea = Corners.Count >= FieldFeatureSet.MIN_EXCLUSION_VERTICES;
             List<Point> Ring = new List<Point>(Corners.Count);
             foreach (FeatureVertex Corner in ViewMode == ViewMode.ThreeD ? FollowGround(Corners, IsArea) : Corners)
             {
                 // Leaving out a corner would draw a different area, so nothing is drawn.
-                if (!TryProjectObstruction(Corner.Latitude, Corner.Longitude, out Point Screen))
+                if (!TryProjectExclusion(Corner.Latitude, Corner.Longitude, out Point Screen))
                     return;
 
                 Ring.Add(Screen);
@@ -101,10 +101,10 @@ namespace AgGradeDesigner.Controls
             if (IsArea)
                 Shape = new PolylineGeometry(Ring.Append(Ring[0]).ToList(), isFilled: true);
 
-            Context.DrawGeometry(null, ObstructionCasingPen, Shape);
+            Context.DrawGeometry(null, ExclusionCasingPen, Shape);
             Context.DrawGeometry(Fill, Outline, Shape);
             if (IsArea)
-                DrawObstructionName(Context, Ring, Name);
+                DrawExclusionName(Context, Ring, Name);
         }
 
         /// <summary>
@@ -130,7 +130,7 @@ namespace AgGradeDesigner.Controls
                 FeatureVertex To = Corners[(Index + 1) % Corners.Count];
                 double NorthM = (To.Latitude - From.Latitude) * FieldConstants.METRES_PER_DEGREE_LAT;
                 double EastM = (To.Longitude - From.Longitude) * FieldConstants.METRES_PER_DEGREE_LAT * Math.Cos(From.Latitude * Math.PI / 180.0);
-                double Pieces = Math.Clamp(Math.Ceiling(Math.Sqrt((NorthM * NorthM) + (EastM * EastM)) / OBSTRUCTION_STEP_M), 1.0, OBSTRUCTION_MAX_STEPS);
+                double Pieces = Math.Clamp(Math.Ceiling(Math.Sqrt((NorthM * NorthM) + (EastM * EastM)) / EXCLUSION_STEP_M), 1.0, EXCLUSION_MAX_STEPS);
                 for (int Piece = 1; Piece < Pieces; Piece++)
                 {
                     double Share = Piece / Pieces;
@@ -151,7 +151,7 @@ namespace AgGradeDesigner.Controls
         /// <param name="Longitude">Longitude in decimal degrees.</param>
         /// <param name="Screen">Screen position in pixels.</param>
         /// <returns>True when the projection succeeds.</returns>
-        private bool TryProjectObstruction
+        private bool TryProjectExclusion
             (
             double Latitude,
             double Longitude,
@@ -174,7 +174,7 @@ namespace AgGradeDesigner.Controls
         /// <param name="Context">Avalonia drawing context.</param>
         /// <param name="Ring">Corners in control pixels.</param>
         /// <param name="Name">Name to write.</param>
-        private static void DrawObstructionName
+        private static void DrawExclusionName
             (
             DrawingContext Context,
             IReadOnlyList<Point> Ring,

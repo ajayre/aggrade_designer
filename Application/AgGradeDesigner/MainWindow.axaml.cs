@@ -68,6 +68,7 @@ namespace AgGradeDesigner
                 _FullViewer.SliceSession = Vm.SliceEdits;
                 _FullViewer.RidgeSession = Vm.RidgeEdits;
                 _FullViewer.DirectionArrow = Vm.Design.DirectionArrow;
+                _FullViewer.IsDesignPanelOpen = () => Vm.IsDesignPanelVisible;
                 _FullViewer.RequestCommitFieldFeatures = () => Vm.Features.SaveCommand.Execute(null);
                 WireViewerEvents(Vm, _FullViewer);
                 WireMapToolEvents(Vm, _FullViewer);

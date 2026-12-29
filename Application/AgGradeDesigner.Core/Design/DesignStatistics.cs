@@ -100,11 +100,11 @@ namespace AgGradeDesigner.Core.Design
                 Totals.Shortage = PipelineShortage.Find(Design, Grid);
             }
 
-            // Inside an obstruction there is no cut or fill at all, so only the ground out of reach is counted here.
+            // Inside an exclusion there is no cut or fill at all, so only the ground out of reach is counted here.
             double BinM2 = Grid.BinSizeM * Grid.BinSizeM;
             foreach (GridBinData Bin in Grid.Bins)
             {
-                if (!Bin.Valid || !Bin.IsUnworked || Bin.ExistingM == FieldConstants.BIN_NO_DATA_SENTINEL || Surface.Obstructions.ContainsBin(Grid, Bin))
+                if (!Bin.Valid || !Bin.IsUnworked || Bin.ExistingM == FieldConstants.BIN_NO_DATA_SENTINEL || Surface.Exclusions.ContainsBin(Grid, Bin))
                     continue;
 
                 Totals.UnworkedCutM3 += Math.Max(0.0, Bin.ExistingM - Bin.ProposedM) * BinM2;

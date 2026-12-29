@@ -13,9 +13,9 @@ using Xunit.Abstractions;
 namespace AgGradeDesigner.Core.Tests.Features
 {
     /// <summary>
-    /// Tests for drawing, naming, saving, and hauling around obstructions.
+    /// Tests for drawing, naming, saving, and hauling around exclusions.
     /// </summary>
-    public sealed class ObstructionTests
+    public sealed class ExclusionTests
     {
         /// <summary>Half of the 14 ft machine in metres, less what a half-metre room map can be off by.</summary>
         private const double NEAREST_M = 1.7;
@@ -27,7 +27,7 @@ namespace AgGradeDesigner.Core.Tests.Features
         /// Creates the tests.
         /// </summary>
         /// <param name="Output">Test output.</param>
-        public ObstructionTests
+        public ExclusionTests
             (
             ITestOutputHelper Output
             )
@@ -36,32 +36,45 @@ namespace AgGradeDesigner.Core.Tests.Features
         }
 
         /// <summary>
-        /// Clicks make a named obstruction. The next one gets the next number, and a deleted number is not used again.
+        /// A name generated when these were called obstructions is replaced, and one the user typed is kept.
         /// </summary>
         [Fact]
-        public void Draw_NamesAndNumbersObstructions
+        public void OldDefaultName_IsReplaced
+            (
+            )
+        {
+            Assert.Equal("Exclusion 2", new ExclusionFeature("obstruction_2", Array.Empty<FeatureVertex>(), ExclusionFeature.WithoutOldDefault("obstruction_2", "Obstruction 2")).Name);
+            Assert.Equal("Obstruction 3", ExclusionFeature.WithoutOldDefault("obstruction_2", "Obstruction 3"));
+            Assert.Equal("Pond", ExclusionFeature.WithoutOldDefault("obstruction_2", "Pond"));
+        }
+
+        /// <summary>
+        /// Clicks make a named exclusion. The next one gets the next number, and a deleted number is not used again.
+        /// </summary>
+        [Fact]
+        public void Draw_NamesAndNumbersExclusions
             (
             )
         {
             FieldFeatureSet Features = new FieldFeatureSet();
             FeatureEditSession Session = new FeatureEditSession();
-            Session.BeginAddObstruction(ObstructionFeature.DefaultName(Features.NextObstructionNumber));
+            Session.BeginAddExclusion(ExclusionFeature.DefaultName(Features.NextExclusionNumber));
             Click(Session, 3);
             Assert.True(Session.TryCommit(Features));
             Assert.False(Session.IsActive);
-            Assert.Equal("Obstruction 1", Features.Obstructions[0].Name);
-            Assert.Equal(3, Features.Obstructions[0].Vertices.Count);
+            Assert.Equal("Exclusion 1", Features.Exclusions[0].Name);
+            Assert.Equal(3, Features.Exclusions[0].Vertices.Count);
 
-            Session.BeginAddObstruction(ObstructionFeature.DefaultName(Features.NextObstructionNumber));
-            Session.SetObstructionName("  Power pole ");
-            Session.SetObstructionName(" ");
+            Session.BeginAddExclusion(ExclusionFeature.DefaultName(Features.NextExclusionNumber));
+            Session.SetExclusionName("  Power pole ");
+            Session.SetExclusionName(" ");
             Click(Session, 4);
             Assert.True(Session.TryCommit(Features));
-            Assert.Equal("Power pole", Features.Obstructions[1].Name);
+            Assert.Equal("Power pole", Features.Exclusions[1].Name);
 
-            Assert.True(Features.RemoveObstruction("obstruction_2"));
-            Assert.Equal("obstruction_3", Features.AddObstruction(Features.Obstructions[0].Vertices).Id);
-            Assert.Equal("Obstruction 3", Features.Obstructions[1].Name);
+            Assert.True(Features.RemoveExclusion("obstruction_2"));
+            Assert.Equal("obstruction_3", Features.AddExclusion(Features.Exclusions[0].Vertices).Id);
+            Assert.Equal("Exclusion 3", Features.Exclusions[1].Name);
         }
 
         /// <summary>
@@ -74,12 +87,12 @@ namespace AgGradeDesigner.Core.Tests.Features
         {
             FieldFeatureSet Features = new FieldFeatureSet();
             FeatureEditSession Session = new FeatureEditSession();
-            Session.BeginAddObstruction("Pond");
+            Session.BeginAddExclusion("Pond");
             Click(Session, 2);
 
             Assert.False(Session.TryCommit(Features));
             Assert.False(Session.IsActive);
-            Assert.Empty(Features.Obstructions);
+            Assert.Empty(Features.Exclusions);
         }
 
         /// <summary>
@@ -92,19 +105,19 @@ namespace AgGradeDesigner.Core.Tests.Features
         {
             ProjectDocument Project = new ProjectDocument();
             FeatureEditSession Session = new FeatureEditSession();
-            Session.BeginAddObstruction("Pond");
+            Session.BeginAddExclusion("Pond");
             Click(Session, 5);
             Session.TryCommit(Project.Features);
-            ObstructionFeature Pond = Project.Features.Obstructions[0];
+            ExclusionFeature Pond = Project.Features.Exclusions[0];
 
-            Session.BeginEditObstruction(Pond);
-            Session.SetObstructionName("Big pond");
+            Session.BeginEditExclusion(Pond);
+            Session.SetExclusionName("Big pond");
             Assert.True(Session.TryMoveEditableVertex(0, 40.5, -93.5));
             Session.Cancel();
             Assert.Equal("Pond", Pond.Name);
 
-            Session.BeginEditObstruction(Pond);
-            Session.SetObstructionName("Big pond");
+            Session.BeginEditExclusion(Pond);
+            Session.SetExclusionName("Big pond");
             Session.TryMoveEditableVertex(0, 40.5, -93.5);
             Assert.True(Session.TryCommit(Project.Features));
 
@@ -113,11 +126,11 @@ namespace AgGradeDesigner.Core.Tests.Features
             {
                 AgDesignSerializer.Save(Project, Path);
                 ProjectDocument Loaded = AgDesignSerializer.Load(Path);
-                ObstructionFeature Read = Assert.Single(Loaded.Features.Obstructions);
+                ExclusionFeature Read = Assert.Single(Loaded.Features.Exclusions);
                 Assert.Equal("Big pond", Read.Name);
                 Assert.Equal((40.5, -93.5), (Read.Vertices[0].Latitude, Read.Vertices[0].Longitude));
-                Assert.Equal(ObstructionRings.FromFeatures(Project.Features), ObstructionRings.FromFeatures(Loaded.Features));
-                Assert.Equal("obstruction_2", Loaded.Features.AddObstruction(Read.Vertices).Id);
+                Assert.Equal(ExclusionRings.FromFeatures(Project.Features), ExclusionRings.FromFeatures(Loaded.Features));
+                Assert.Equal("obstruction_2", Loaded.Features.AddExclusion(Read.Vertices).Id);
             }
             finally
             {
@@ -130,13 +143,13 @@ namespace AgGradeDesigner.Core.Tests.Features
         /// and the plan remembers what it was made around.
         /// </summary>
         [Fact]
-        public void Haul_KeepsOutOfTheObstruction
+        public void Haul_KeepsOutOfTheExclusion
             (
             )
         {
             ProjectDocument Project = HaulPlanTests.OpenAgd("Shop Test Area C.agd");
             HaulData Bare = HaulEngineService.Generate(Project, Project.HaulSettings);
-            Assert.True(Bare.Payload.PlannedObstructions().Equals(ObstructionRings.FromFeatures(Project.Features)));
+            Assert.True(Bare.Payload.PlannedExclusions().Equals(ExclusionRings.FromFeatures(Project.Features)));
 
             // Put it where the bare plan works hardest, so staying out of it is no accident.
             HaulGrid Grid = Bare.Grid;
@@ -150,16 +163,16 @@ namespace AgGradeDesigner.Core.Tests.Features
                 Corners.Add(new FeatureVertex(Latitude, Longitude));
             }
 
-            Project.Features.AddObstruction(Corners, "Shed");
-            ObstructionRings Rings = ObstructionRings.FromFeatures(Project.Features);
-            Assert.False(Bare.Payload.PlannedObstructions().Equals(Rings));
+            Project.Features.AddExclusion(Corners, "Shed");
+            ExclusionRings Rings = ExclusionRings.FromFeatures(Project.Features);
+            Assert.False(Bare.Payload.PlannedExclusions().Equals(Rings));
             Assert.Contains(Bare.Payload.GuidancePoints, Point => Rings.Contains(Point.X, Point.Y));
 
             HaulData Data = HaulEngineService.Generate(Project, Project.HaulSettings);
             _Output.WriteLine(Bare.Payload.Messages[0]);
             _Output.WriteLine(Data.Payload.Messages[0]);
             Assert.True(Data.IsValid);
-            Assert.True(Data.Payload.PlannedObstructions().Equals(Rings));
+            Assert.True(Data.Payload.PlannedExclusions().Equals(Rings));
             double Nearest = Data.Payload.GuidancePoints.Min(Point => Rings.Contains(Point.X, Point.Y) ? 0.0 : FromRing(Point.X, Point.Y, Rings.Rings[0]));
             _Output.WriteLine($"nearest waypoint {Nearest:F2} m");
             Assert.True(Nearest > NEAREST_M, Nearest.ToString());
@@ -174,11 +187,11 @@ namespace AgGradeDesigner.Core.Tests.Features
                 });
 
             HaulPersistedPayload Read = HaulDataSerializer.DeserializePayload(HaulDataSerializer.SerializePayload(Data.Payload))!;
-            Assert.True(Read.PlannedObstructions().Equals(Rings));
+            Assert.True(Read.PlannedExclusions().Equals(Rings));
         }
 
         /// <summary>
-        /// The proposed ground, the cut and fill, and a slice all keep the existing ground inside an obstruction,
+        /// The proposed ground, the cut and fill, and a slice all keep the existing ground inside an exclusion,
         /// and the design outside it stays the same.
         /// </summary>
         [Fact]
@@ -193,7 +206,7 @@ namespace AgGradeDesigner.Core.Tests.Features
             double Latitude = (Edge.Min(Point => Point.Lat) + Edge.Max(Point => Point.Lat)) / 2.0;
             double Longitude = (Edge.Min(Point => Point.Lon) + Edge.Max(Point => Point.Lon)) / 2.0;
             const double HALF_DEG = 0.0002;
-            Project.Features.AddObstruction(new[]
+            Project.Features.AddExclusion(new[]
             {
                 new FeatureVertex(Latitude - HALF_DEG, Longitude - HALF_DEG),
                 new FeatureVertex(Latitude - HALF_DEG, Longitude + HALF_DEG),
@@ -201,7 +214,7 @@ namespace AgGradeDesigner.Core.Tests.Features
                 new FeatureVertex(Latitude + HALF_DEG, Longitude - HALF_DEG)
             });
 
-            ObstructionRings Rings = ObstructionRings.FromFeatures(Project.Features);
+            ExclusionRings Rings = ExclusionRings.FromFeatures(Project.Features);
             FieldSurfaceSampler Surface = new FieldSurfaceSampler();
             Surface.BuildFromProject(Project);
             Assert.Equal(Bare.Existing, Surface.Existing);
@@ -258,10 +271,10 @@ namespace AgGradeDesigner.Core.Tests.Features
         }
 
         /// <summary>
-        /// A road through an obstruction shows as one the machine cannot build there.
+        /// A road through an exclusion shows as one the machine cannot build there.
         /// </summary>
         [Fact]
-        public void RoadCheck_SeesTheObstruction
+        public void RoadCheck_SeesTheExclusion
             (
             )
         {
@@ -277,7 +290,7 @@ namespace AgGradeDesigner.Core.Tests.Features
             FeatureVertex[] Road = { new FeatureVertex(Latitude, West + (0.3 * Width)), new FeatureVertex(Latitude, West + (0.7 * Width)) };
             double Middle = West + (0.5 * Width);
             const double HALF_DEG = 0.00004;
-            Project.Features.AddObstruction(new[]
+            Project.Features.AddExclusion(new[]
             {
                 new FeatureVertex(Latitude - HALF_DEG, Middle - HALF_DEG),
                 new FeatureVertex(Latitude - HALF_DEG, Middle + HALF_DEG),
@@ -305,7 +318,7 @@ namespace AgGradeDesigner.Core.Tests.Features
             for (int Index = 0; Index < Corners; Index++)
             {
                 (double Sin, double Cos) = Math.SinCos(Index * 2.0 * Math.PI / Corners);
-                Session.AppendObstructionVertex(40.1 + (0.001 * Sin), -93.4 + (0.001 * Cos));
+                Session.AppendExclusionVertex(40.1 + (0.001 * Sin), -93.4 + (0.001 * Cos));
             }
         }
 

@@ -55,7 +55,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             CutSheetMap Map = CreateMap(MapRect);
             Map.DrawBackground(Canvas, null);
             Map.DrawBands(Canvas, _Summary.DepthBands, (ExistingM, ProposedM) => ProposedM - ExistingM, STAKE_LIGHTEN);
-            Map.DrawObstructions(Canvas, _Project);
+            Map.DrawExclusions(Canvas, _Project);
             if (_Summary.Surface.IncludesFeatures)
                 Map.DrawRoads(Canvas, _Project);
             Map.DrawBoundary(Canvas, false);

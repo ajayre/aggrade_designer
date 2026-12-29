@@ -48,10 +48,10 @@ namespace AgGradeDesigner.Core.Tests.Integration
         }
 
         /// <summary>
-        /// Drawing, moving, or deleting an obstruction builds the proposed ground again, and a new name does not.
+        /// Drawing, moving, or deleting an exclusion builds the proposed ground again, and a new name does not.
         /// </summary>
         [Fact]
-        public async Task Obstruction_RebuildsTheProposedGround
+        public async Task Exclusion_RebuildsTheProposedGround
             (
             )
         {
@@ -68,24 +68,24 @@ namespace AgGradeDesigner.Core.Tests.Integration
                 int Ground = ViewModel.Project.TopoGeometryDirty.GroundRevision;
 
                 (double Lat, double Lon) = (ViewModel.Project.DesignGrid!.Bins[0].CentroidLat, ViewModel.Project.DesignGrid.Bins[0].CentroidLon);
-                ViewModel.Features.AddObstructionCommand.Execute(null);
-                ViewModel.FeatureEdits.AppendObstructionVertex(Lat, Lon);
-                ViewModel.FeatureEdits.AppendObstructionVertex(Lat, Lon + 0.001);
-                ViewModel.FeatureEdits.AppendObstructionVertex(Lat + 0.001, Lon);
+                ViewModel.Features.AddExclusionCommand.Execute(null);
+                ViewModel.FeatureEdits.AppendExclusionVertex(Lat, Lon);
+                ViewModel.FeatureEdits.AppendExclusionVertex(Lat, Lon + 0.001);
+                ViewModel.FeatureEdits.AppendExclusionVertex(Lat + 0.001, Lon);
                 Assert.Equal(0, Rebuilds);
                 ViewModel.Features.SaveCommand.Execute(null);
                 await WaitAsync(() => Rebuilds == 1 && !ViewModel.IsViewerBusy);
                 Assert.Equal(Ground + 1, ViewModel.Project.TopoGeometryDirty.GroundRevision);
 
-                ObstructionFeature Saved = Assert.Single(ViewModel.Project.Features.Obstructions);
-                ViewModel.FeatureEdits.BeginEditObstruction(Saved);
-                ViewModel.FeatureEdits.SetObstructionName("Shed");
+                ExclusionFeature Saved = Assert.Single(ViewModel.Project.Features.Exclusions);
+                ViewModel.FeatureEdits.BeginEditExclusion(Saved);
+                ViewModel.FeatureEdits.SetExclusionName("Shed");
                 ViewModel.Features.SaveCommand.Execute(null);
-                Assert.Equal("Shed", ViewModel.Project.Features.Obstructions[0].Name);
+                Assert.Equal("Shed", ViewModel.Project.Features.Exclusions[0].Name);
                 Assert.False(ViewModel.IsViewerBusy);
                 Assert.Equal(Ground + 1, ViewModel.Project.TopoGeometryDirty.GroundRevision);
 
-                ViewModel.FeatureEdits.BeginEditObstruction(ViewModel.Project.Features.Obstructions[0]);
+                ViewModel.FeatureEdits.BeginEditExclusion(ViewModel.Project.Features.Exclusions[0]);
                 Assert.True(ViewModel.FeatureEdits.TryMoveEditableVertex(0, Lat - 0.001, Lon));
                 ViewModel.Features.SaveCommand.Execute(null);
                 await WaitAsync(() => Rebuilds == 2 && !ViewModel.IsViewerBusy);
@@ -94,10 +94,10 @@ namespace AgGradeDesigner.Core.Tests.Integration
         }
 
         /// <summary>
-        /// A calculated design is balanced again when an obstruction is saved, and again when it is deleted. Its settings stay.
+        /// A calculated design is balanced again when an exclusion is saved, and again when it is deleted. Its settings stay.
         /// </summary>
         [Fact]
-        public async Task Obstruction_BalancesACalculatedDesignAgain
+        public async Task Exclusion_BalancesACalculatedDesignAgain
             (
             )
         {
@@ -112,9 +112,9 @@ namespace AgGradeDesigner.Core.Tests.Integration
                 Design.DesignBalancerTests.BlockTheCut(Calculated);
 
                 DesignGrid Before = ViewModel.Project.DesignGrid!;
-                ViewModel.Features.AddObstructionCommand.Execute(null);
-                foreach (FeatureVertex Corner in Calculated.Features.Obstructions[0].Vertices)
-                    ViewModel.FeatureEdits.AppendObstructionVertex(Corner.Latitude, Corner.Longitude);
+                ViewModel.Features.AddExclusionCommand.Execute(null);
+                foreach (FeatureVertex Corner in Calculated.Features.Exclusions[0].Vertices)
+                    ViewModel.FeatureEdits.AppendExclusionVertex(Corner.Latitude, Corner.Longitude);
                 ViewModel.Features.SaveCommand.Execute(null);
                 Assert.True(ViewModel.IsDesignBusy);
                 await WaitAsync(() => !ReferenceEquals(Before, ViewModel.Project.DesignGrid) && !ViewModel.IsProjectPanelBusy);

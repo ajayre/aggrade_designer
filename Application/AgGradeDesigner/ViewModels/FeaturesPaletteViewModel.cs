@@ -40,8 +40,8 @@ namespace AgGradeDesigner.ViewModels
         /// <summary>Marks the project dirty after a commit or a direct size edit.</summary>
         private readonly Action _MarkModified;
 
-        /// <summary>Called when an obstruction is added, moved, or deleted, because the ground inside stays as it is.</summary>
-        private readonly Action _ObstructionsMoved;
+        /// <summary>Called when an exclusion is added, moved, or deleted, because the ground inside stays as it is.</summary>
+        private readonly Action _ExclusionsMoved;
 
         /// <summary>True while a progress overlay should block new placement.</summary>
         private readonly Func<bool> _IsBusy;
@@ -71,7 +71,7 @@ namespace AgGradeDesigner.ViewModels
         /// <param name="Session">Feature edit session.</param>
         /// <param name="Units">Returns the active display unit system.</param>
         /// <param name="MarkModified">Called after a change is stored on the project.</param>
-        /// <param name="ObstructionsMoved">Called after an obstruction is added, moved, or deleted.</param>
+        /// <param name="ExclusionsMoved">Called after an exclusion is added, moved, or deleted.</param>
         /// <param name="IsBusy">Returns true when project-panel actions are blocked.</param>
         public FeaturesPaletteViewModel
             (
@@ -79,7 +79,7 @@ namespace AgGradeDesigner.ViewModels
             FeatureEditSession Session,
             Func<DisplayUnitSystem> Units,
             Action MarkModified,
-            Action ObstructionsMoved,
+            Action ExclusionsMoved,
             Func<bool> IsBusy
             )
         {
@@ -87,7 +87,7 @@ namespace AgGradeDesigner.ViewModels
             _Session = Session;
             _Units = Units;
             _MarkModified = MarkModified;
-            _ObstructionsMoved = ObstructionsMoved;
+            _ExclusionsMoved = ExclusionsMoved;
             _IsBusy = IsBusy;
             _Session.Changed += OnSessionChanged;
         }
@@ -181,7 +181,7 @@ namespace AgGradeDesigner.ViewModels
         [ObservableProperty]
         private string _ReferenceNameText = "";
 
-        /// <summary>Selected Features tab. 0 is Wells, 1 is Roads, 2 is Reference Points, 3 is Obstructions.</summary>
+        /// <summary>Selected Features tab. 0 is Wells, 1 is Roads, 2 is Reference Points, 3 is Exclusions.</summary>
         [ObservableProperty]
         private int _SelectedTabIndex;
 
@@ -212,13 +212,13 @@ namespace AgGradeDesigner.ViewModels
             if (_Session.Mode == FeatureEditMode.AddReferencePoints)
                 SeedReferenceNameText();
 
-            if (_Session.IsDrawingObstruction)
-                SeedObstructionNameText();
+            if (_Session.IsDrawingExclusion)
+                SeedExclusionNameText();
 
             RebuildWells();
             RebuildRoads();
             RebuildReferencePoints();
-            RebuildObstructions();
+            RebuildExclusions();
             UpdateModeFlags();
         }
 
@@ -440,14 +440,14 @@ namespace AgGradeDesigner.ViewModels
             if (!_Session.IsActive)
                 return;
 
-            ObstructionRings Before = ObstructionRings.FromFeatures(_Project().Features);
+            ExclusionRings Before = ExclusionRings.FromFeatures(_Project().Features);
             bool Wrote = _Session.TryCommit(_Project().Features);
             if (Wrote)
                 _MarkModified();
 
             // A new name alone does not change the ground.
-            if (!Before.Equals(ObstructionRings.FromFeatures(_Project().Features)))
-                _ObstructionsMoved();
+            if (!Before.Equals(ExclusionRings.FromFeatures(_Project().Features)))
+                _ExclusionsMoved();
         }
 
         /// <summary>
@@ -482,7 +482,7 @@ namespace AgGradeDesigner.ViewModels
                 _Session.Cancel();
             else if (ReferenceEdit && (Value != REFERENCE_TAB))
                 _Session.Cancel();
-            else if (_Session.IsDrawingObstruction && (Value != OBSTRUCTION_TAB))
+            else if (_Session.IsDrawingExclusion && (Value != EXCLUSION_TAB))
                 _Session.Cancel();
         }
 
@@ -525,7 +525,7 @@ namespace AgGradeDesigner.ViewModels
             UpdateRoadHint();
             AddReferencePointCommand.NotifyCanExecuteChanged();
             AddReferenceUsingCoordinatesCommand.NotifyCanExecuteChanged();
-            UpdateObstructionFlags();
+            UpdateExclusionFlags();
         }
 
         /// <summary>
@@ -749,9 +749,9 @@ namespace AgGradeDesigner.ViewModels
             (
             )
         {
-            if (_Session.IsDrawingObstruction)
+            if (_Session.IsDrawingExclusion)
             {
-                UpdateLiveObstruction();
+                UpdateLiveExclusion();
                 return;
             }
 

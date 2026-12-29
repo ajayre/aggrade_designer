@@ -34,7 +34,7 @@ namespace AgGradeDesigner.Core.Tests.Design
         }
 
         /// <summary>
-        /// The dirt in an obstruction and out of reach is not counted, the slope stays the same, and the haul has enough dirt.
+        /// The dirt in an exclusion and out of reach is not counted, the slope stays the same, and the haul has enough dirt.
         /// </summary>
         [Fact]
         public void Balance_LeavesOutWhatTheScraperCannotReach
@@ -43,7 +43,7 @@ namespace AgGradeDesigner.Core.Tests.Design
         {
             ProjectDocument Project = Calculated();
             DesignGrid Before = Project.DesignGrid!;
-            ObstructionRings Rings = BlockTheCut(Project);
+            ExclusionRings Rings = BlockTheCut(Project);
             (double CutM3, double FillM3) = Reachable(Before, HaulReach.For(Project));
             Assert.True(CutM3 / FillM3 < RATIO * 0.97, $"{CutM3 / FillM3}");
 
@@ -156,11 +156,11 @@ namespace AgGradeDesigner.Core.Tests.Design
         }
 
         /// <summary>
-        /// Puts an obstruction 40 m wide on the deepest cut that is well inside the field.
+        /// Puts an exclusion 40 m wide on the deepest cut that is well inside the field.
         /// </summary>
         /// <param name="Project">Project with a design.</param>
         /// <returns>The outline.</returns>
-        static internal ObstructionRings BlockTheCut
+        static internal ExclusionRings BlockTheCut
             (
             ProjectDocument Project
             )
@@ -171,12 +171,12 @@ namespace AgGradeDesigner.Core.Tests.Design
                 .MaxBy(Bin => Bin.ExistingM - Bin.ProposedM)!;
             double X = Grid.OriginEastingM + (Deepest.X * Grid.BinSizeM);
             double Y = Grid.OriginNorthingM + (Deepest.Y * Grid.BinSizeM);
-            Project.Features.AddObstruction(new[] { (-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0) }.Select(Corner =>
+            Project.Features.AddExclusion(new[] { (-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0) }.Select(Corner =>
             {
                 UTM.ToLatLon(Grid.UtmZone, Grid.UtmNorth, X + Corner.Item1, Y + Corner.Item2, out double Latitude, out double Longitude);
                 return new FeatureVertex(Latitude, Longitude);
             }).ToList());
-            return ObstructionRings.FromFeatures(Project.Features);
+            return ExclusionRings.FromFeatures(Project.Features);
         }
 
         /// <summary>

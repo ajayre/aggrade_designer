@@ -28,7 +28,7 @@ namespace AgGradeDesigner.Core.Models
         /// <summary>Draw benchmark markers and labels.</summary>
         public bool Benchmarks { get; set; } = true;
 
-        /// <summary>Draw saved roads, well pads and obstructions.</summary>
+        /// <summary>Draw saved roads, well pads and exclusions.</summary>
         public bool Features { get; set; } = true;
 
         /// <summary>Draw the ridge line, the slope arrows and the names of the areas.</summary>

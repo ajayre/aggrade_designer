@@ -8,7 +8,7 @@ namespace AgGradeDesigner.Core.Haul
     public static class HaulReach
     {
         /// <summary>
-        /// Prepares the question for a project. Its obstructions, roads, wells and machine are read now, so the answer
+        /// Prepares the question for a project. Its exclusions, roads, wells and machine are read now, so the answer
         /// can be worked out on a background thread.
         /// </summary>
         /// <param name="Project">Project.</param>

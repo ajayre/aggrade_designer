@@ -4,11 +4,11 @@ using AgGradeDesigner.Core.Models;
 namespace AgGradeDesigner.Core.Features
 {
     /// <summary>
-    /// The outlines of a project's obstructions in project metres, as the haul engine gets them.
+    /// The outlines of a project's exclusions in project metres, as the haul engine gets them.
     /// It is a copy, so a background thread can use it while the user goes on editing.
     /// Two are equal when they have the same outlines in the same order.
     /// </summary>
-    public sealed class ObstructionRings : IEquatable<ObstructionRings>
+    public sealed class ExclusionRings : IEquatable<ExclusionRings>
     {
         /// <summary>Corners this close together are the same. It is far finer than a click.</summary>
         private const double SAME_PLACE_M = 0.001;
@@ -16,14 +16,14 @@ namespace AgGradeDesigner.Core.Features
         /// <summary>From the corner of a bin to its middle, in bins.</summary>
         private const double BIN_MIDDLE = 0.5;
 
-        /// <summary>One ring of corners for each obstruction.</summary>
+        /// <summary>One ring of corners for each exclusion.</summary>
         private readonly List<List<(double X, double Y)>> _Rings;
 
         /// <summary>
         /// Keeps a set of rings.
         /// </summary>
         /// <param name="Rings">Rings in project metres.</param>
-        public ObstructionRings
+        public ExclusionRings
             (
             IEnumerable<IEnumerable<(double X, double Y)>> Rings
             )
@@ -31,23 +31,23 @@ namespace AgGradeDesigner.Core.Features
             _Rings = Rings.Select(Ring => Ring.ToList()).ToList();
         }
 
-        /// <summary>One ring of corners for each obstruction, in project metres.</summary>
+        /// <summary>One ring of corners for each exclusion, in project metres.</summary>
         public IReadOnlyList<List<(double X, double Y)>> Rings => _Rings;
 
         /// <summary>
-        /// Projects the obstructions of a project. One without an inside is left out.
+        /// Projects the exclusions of a project. One without an inside is left out.
         /// </summary>
         /// <param name="Features">Committed features.</param>
         /// <returns>The outlines.</returns>
-        static public ObstructionRings FromFeatures
+        static public ExclusionRings FromFeatures
             (
             FieldFeatureSet Features
             )
         {
             // The views build on background threads, so this reads a copy in case one is added meanwhile.
-            return new ObstructionRings(Features.Obstructions.ToArray()
-                .Where(Obstruction => Obstruction.Vertices.Count >= FieldFeatureSet.MIN_OBSTRUCTION_VERTICES)
-                .Select(Obstruction => Obstruction.Vertices.Select(Vertex =>
+            return new ExclusionRings(Features.Exclusions.ToArray()
+                .Where(Exclusion => Exclusion.Vertices.Count >= FieldFeatureSet.MIN_EXCLUSION_VERTICES)
+                .Select(Exclusion => Exclusion.Vertices.Select(Vertex =>
                 {
                     UTM.UTMCoordinate Point = UTM.FromLatLon(Vertex.Latitude, Vertex.Longitude);
                     return (Point.Easting, Point.Northing);
@@ -59,7 +59,7 @@ namespace AgGradeDesigner.Core.Features
         /// </summary>
         /// <param name="X">Easting in metres.</param>
         /// <param name="Y">Northing in metres.</param>
-        /// <returns>True inside an obstruction.</returns>
+        /// <returns>True inside an exclusion.</returns>
         public bool Contains
             (
             double X,
@@ -69,7 +69,7 @@ namespace AgGradeDesigner.Core.Features
             foreach (List<(double X, double Y)> Ring in _Rings)
             {
                 // A ring too short to have an inside would otherwise count as the whole field.
-                if ((Ring.Count >= FieldFeatureSet.MIN_OBSTRUCTION_VERTICES) && BoundaryMask.IsInsideBoundary(X, Y, Ring))
+                if ((Ring.Count >= FieldFeatureSet.MIN_EXCLUSION_VERTICES) && BoundaryMask.IsInsideBoundary(X, Y, Ring))
                     return true;
             }
 
@@ -81,7 +81,7 @@ namespace AgGradeDesigner.Core.Features
         /// </summary>
         /// <param name="Grid">Design grid the bin belongs to.</param>
         /// <param name="Bin">Bin to look at.</param>
-        /// <returns>True inside an obstruction.</returns>
+        /// <returns>True inside an exclusion.</returns>
         public bool ContainsBin
             (
             DesignGrid Grid,
@@ -100,7 +100,7 @@ namespace AgGradeDesigner.Core.Features
         /// <returns>True when nothing has moved, been added, or been removed.</returns>
         public bool Equals
             (
-            ObstructionRings? Other
+            ExclusionRings? Other
             )
         {
             return (Other != null) &&
@@ -118,7 +118,7 @@ namespace AgGradeDesigner.Core.Features
             object? Other
             )
         {
-            return Equals(Other as ObstructionRings);
+            return Equals(Other as ExclusionRings);
         }
 
         /// <summary>

@@ -227,7 +227,7 @@ namespace AgGradeDesigner.Core.Persistence
             if ((Project.Features.Wells.Count > 0) ||
                 (Project.Features.Roads.Count > 0) ||
                 (Project.Features.ReferencePoints.Count > 0) ||
-                (Project.Features.Obstructions.Count > 0))
+                (Project.Features.Exclusions.Count > 0))
                 Root.Add(WriteFeatures(Project.Features));
             if ((Project.Slices.Lines.Count > 0) || !Project.Slices.LockAxes)
                 Root.Add(WriteSlices(Project.Slices));
@@ -1030,7 +1030,7 @@ namespace AgGradeDesigner.Core.Persistence
         }
 
         /// <summary>
-        /// Serializes committed wells, roads, reference points, and obstructions.
+        /// Serializes committed wells, roads, reference points, and exclusions.
         /// </summary>
         /// <param name="Features">Feature set to write.</param>
         /// <returns>Features XML element.</returns>
@@ -1043,7 +1043,7 @@ namespace AgGradeDesigner.Core.Persistence
                 new XAttribute("nextWell", Features.NextWellNumber.ToString(CultureInfo.InvariantCulture)),
                 new XAttribute("nextRoad", Features.NextRoadNumber.ToString(CultureInfo.InvariantCulture)),
                 new XAttribute("nextReference", Features.NextReferenceNumber.ToString(CultureInfo.InvariantCulture)),
-                new XAttribute("nextObstruction", Features.NextObstructionNumber.ToString(CultureInfo.InvariantCulture)));
+                new XAttribute("nextObstruction", Features.NextExclusionNumber.ToString(CultureInfo.InvariantCulture)));
 
             for (int Index = 0; Index < Features.Wells.Count; Index++)
             {
@@ -1085,26 +1085,27 @@ namespace AgGradeDesigner.Core.Persistence
                     new XAttribute("lon", Point.Longitude.ToString("G17", CultureInfo.InvariantCulture))));
             }
 
-            foreach (ObstructionFeature Obstruction in Features.Obstructions)
+            // The file keeps the first name of the feature, so older projects and older versions of Designer still open.
+            foreach (ExclusionFeature Exclusion in Features.Exclusions)
             {
-                XElement ObstructionEl = new XElement(Ns + "Obstruction",
-                    new XAttribute("id", Obstruction.Id),
-                    new XAttribute("name", Obstruction.Name));
-                foreach (FeatureVertex Vertex in Obstruction.Vertices)
+                XElement ExclusionEl = new XElement(Ns + "Obstruction",
+                    new XAttribute("id", Exclusion.Id),
+                    new XAttribute("name", Exclusion.Name));
+                foreach (FeatureVertex Vertex in Exclusion.Vertices)
                 {
-                    ObstructionEl.Add(new XElement(Ns + "Vertex",
+                    ExclusionEl.Add(new XElement(Ns + "Vertex",
                         new XAttribute("lat", Vertex.Latitude.ToString("G17", CultureInfo.InvariantCulture)),
                         new XAttribute("lon", Vertex.Longitude.ToString("G17", CultureInfo.InvariantCulture))));
                 }
 
-                El.Add(ObstructionEl);
+                El.Add(ExclusionEl);
             }
 
             return El;
         }
 
         /// <summary>
-        /// Reads committed wells, roads, reference points, and obstructions into the project.
+        /// Reads committed wells, roads, reference points, and exclusions into the project.
         /// </summary>
         /// <param name="El">Features element.</param>
         /// <param name="Project">Project that receives the features.</param>
@@ -1170,18 +1171,18 @@ namespace AgGradeDesigner.Core.Persistence
                     ParseAttrDouble(PointEl, "lon")));
             }
 
-            List<ObstructionFeature> Obstructions = new List<ObstructionFeature>();
-            foreach (XElement ObstructionEl in El.Elements(Ns + "Obstruction"))
+            List<ExclusionFeature> Exclusions = new List<ExclusionFeature>();
+            foreach (XElement ExclusionEl in El.Elements(Ns + "Obstruction"))
             {
-                string Id = ParseAttrString(ObstructionEl, "id", "");
-                List<FeatureVertex> Vertices = ObstructionEl.Elements(Ns + "Vertex")
+                string Id = ParseAttrString(ExclusionEl, "id", "");
+                List<FeatureVertex> Vertices = ExclusionEl.Elements(Ns + "Vertex")
                     .Select(VertexEl => new FeatureVertex(ParseAttrDouble(VertexEl, "lat"), ParseAttrDouble(VertexEl, "lon")))
                     .ToList();
                 // An outline without an inside is not stored.
-                if (string.IsNullOrWhiteSpace(Id) || (Vertices.Count < FieldFeatureSet.MIN_OBSTRUCTION_VERTICES))
+                if (string.IsNullOrWhiteSpace(Id) || (Vertices.Count < FieldFeatureSet.MIN_EXCLUSION_VERTICES))
                     continue;
 
-                Obstructions.Add(new ObstructionFeature(Id, Vertices, ParseAttrString(ObstructionEl, "name", "")));
+                Exclusions.Add(new ExclusionFeature(Id, Vertices, ExclusionFeature.WithoutOldDefault(Id, ParseAttrString(ExclusionEl, "name", ""))));
             }
 
             Project.Features.Restore(
@@ -1191,7 +1192,7 @@ namespace AgGradeDesigner.Core.Persistence
                 ParseAttrInt(El, "nextWell", 1),
                 ParseAttrInt(El, "nextRoad", 1),
                 ParseAttrInt(El, "nextReference", 1),
-                Obstructions,
+                Exclusions,
                 ParseAttrInt(El, "nextObstruction", 1));
         }
 

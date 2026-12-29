@@ -325,39 +325,39 @@
                 </ScrollViewer>
             </DockPanel>
         </TabItem>
-        <TabItem Header="Obstructions">
+        <TabItem Header="Exclusions">
             <DockPanel Margin="0,8,0,0">
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
                     <Button Classes="feature-add-button"
-                            Command="{Binding AddObstructionCommand}"
+                            Command="{Binding AddExclusionCommand}"
                             IsEnabled="{Binding CanPlace}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <Image Width="24" Height="24"
-                                   Source="avares://AgGradeDesigner/Assets/Icons/obstruction_32px.png"/>
+                                   Source="avares://AgGradeDesigner/Assets/Icons/exclusion_32px.png"/>
                             <TextBlock Classes="feature-label" Text="Add"/>
                         </StackPanel>
                     </Button>
                     <Button Content="Save"
                             Classes="dialog-button primary"
                             Command="{Binding SaveCommand}"
-                            IsVisible="{Binding ShowObstructionSave}"/>
+                            IsVisible="{Binding ShowExclusionSave}"/>
                 </StackPanel>
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,8" IsVisible="{Binding ShowObstructionSave}">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,8" IsVisible="{Binding ShowExclusionSave}">
                     <TextBlock Classes="feature-label" Text="Name"/>
-                    <TextBox Classes="feature-size feature-name" Text="{Binding ObstructionNameText}"/>
+                    <TextBox Classes="feature-size feature-name" Text="{Binding ExclusionNameText}"/>
                 </StackPanel>
-                <TextBlock DockPanel.Dock="Top" Classes="feature-label" Text="{Binding ObstructionHint}" TextWrapping="Wrap"
-                           IsVisible="{Binding ShowObstructionSave}" Margin="0,0,0,8"/>
+                <TextBlock DockPanel.Dock="Top" Classes="feature-label" Text="{Binding ExclusionHint}" TextWrapping="Wrap"
+                           IsVisible="{Binding ShowExclusionSave}" Margin="0,0,0,8"/>
                 <TextBlock DockPanel.Dock="Top" Classes="feature-label" TextWrapping="Wrap"
                            Foreground="{StaticResource FeatureEditingRowBorderBrush}"
-                           Text="The haul plan does not match these obstructions. Generate the haul again."
-                           IsVisible="{Binding IsHaulPlanBehindObstructions}" Margin="0,0,0,8"/>
-                <TextBlock DockPanel.Dock="Top" Classes="feature-label" Text="No obstructions"
-                           IsVisible="{Binding !HasObstructions}" Margin="0,0,0,8"/>
+                           Text="The haul plan does not match these exclusions. Generate the haul again."
+                           IsVisible="{Binding IsHaulPlanBehindExclusions}" Margin="0,0,0,8"/>
+                <TextBlock DockPanel.Dock="Top" Classes="feature-label" Text="No exclusions"
+                           IsVisible="{Binding !HasExclusions}" Margin="0,0,0,8"/>
                 <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                    <ItemsControl ItemsSource="{Binding Obstructions}">
+                    <ItemsControl ItemsSource="{Binding Exclusions}">
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:ObstructionFeatureRowViewModel">
+                            <DataTemplate x:DataType="vm:ExclusionFeatureRowViewModel">
                                 <Border Classes="feature-row"
                                         Classes.alt="{Binding IsAlternate}"
                                         Classes.editing="{Binding IsLiveEdit}">
