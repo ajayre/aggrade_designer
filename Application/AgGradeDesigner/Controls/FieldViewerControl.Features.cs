@@ -889,11 +889,11 @@ namespace AgGradeDesigner.Controls
             for (int Index = 0; Index < Points.Count; Index++)
             {
                 ReferencePointFeature PointOnField = Points[Index];
-                if (!ProjectToolPointToScreen(PointOnField.Latitude, PointOnField.Longitude, out float ScreenX, out float ScreenY))
+                if (!TryProjectFeature(PointOnField.Latitude, PointOnField.Longitude, out Point Drawn))
                     continue;
 
-                double Dx = Position.X - ScreenX;
-                double Dy = Position.Y - ScreenY;
+                double Dx = Position.X - Drawn.X;
+                double Dy = Position.Y - Drawn.Y;
                 double DistanceSq = (Dx * Dx) + (Dy * Dy);
                 // A closer point replaces the current one. A point exactly on the radius still snaps.
                 if (DistanceSq > BestDistanceSq)
@@ -902,7 +902,7 @@ namespace AgGradeDesigner.Controls
                 BestDistanceSq = DistanceSq;
                 Latitude = PointOnField.Latitude;
                 Longitude = PointOnField.Longitude;
-                Screen = new Point(ScreenX, ScreenY);
+                Screen = Drawn;
                 Found = true;
             }
 
@@ -943,11 +943,11 @@ namespace AgGradeDesigner.Controls
             IReadOnlyList<DraftVertex> Vertices = FeatureEditSession.EditableVertices;
             for (int VertexIndex = 0; VertexIndex < Vertices.Count; VertexIndex++)
             {
-                if (!ProjectToolPointToScreen(Vertices[VertexIndex].Latitude, Vertices[VertexIndex].Longitude, out float ScreenX, out float ScreenY))
+                if (!TryProjectFeature(Vertices[VertexIndex].Latitude, Vertices[VertexIndex].Longitude, out Point Drawn))
                     continue;
 
-                double Dx = Position.X - ScreenX;
-                double Dy = Position.Y - ScreenY;
+                double Dx = Position.X - Drawn.X;
+                double Dy = Position.Y - Drawn.Y;
                 double DistanceSq = (Dx * Dx) + (Dy * Dy);
                 if (DistanceSq > BestDistanceSq)
                     continue;
@@ -979,11 +979,11 @@ namespace AgGradeDesigner.Controls
             IReadOnlyList<WellDraft> Wells = FeatureEditSession.DraftWells;
             for (int WellIndex = 0; WellIndex < Wells.Count; WellIndex++)
             {
-                if (!ProjectToolPointToScreen(Wells[WellIndex].Latitude, Wells[WellIndex].Longitude, out float ScreenX, out float ScreenY))
+                if (!TryProjectFeature(Wells[WellIndex].Latitude, Wells[WellIndex].Longitude, out Point Drawn))
                     continue;
 
-                double Dx = Position.X - ScreenX;
-                double Dy = Position.Y - ScreenY;
+                double Dx = Position.X - Drawn.X;
+                double Dy = Position.Y - Drawn.Y;
                 double DistanceSq = (Dx * Dx) + (Dy * Dy);
                 if (DistanceSq > BestDistanceSq)
                     continue;
@@ -1015,11 +1015,11 @@ namespace AgGradeDesigner.Controls
             IReadOnlyList<ReferencePointDraft> Points = FeatureEditSession.DraftReferencePoints;
             for (int PointIndex = 0; PointIndex < Points.Count; PointIndex++)
             {
-                if (!ProjectToolPointToScreen(Points[PointIndex].Latitude, Points[PointIndex].Longitude, out float ScreenX, out float ScreenY))
+                if (!TryProjectFeature(Points[PointIndex].Latitude, Points[PointIndex].Longitude, out Point Drawn))
                     continue;
 
-                double Dx = Position.X - ScreenX;
-                double Dy = Position.Y - ScreenY;
+                double Dx = Position.X - Drawn.X;
+                double Dy = Position.Y - Drawn.Y;
                 double DistanceSq = (Dx * Dx) + (Dy * Dy);
                 if (DistanceSq > BestDistanceSq)
                     continue;
@@ -1096,6 +1096,8 @@ namespace AgGradeDesigner.Controls
                 DrawFieldFeatures(Context, Width, Height);
                 DrawRidge(Context, Width, Height);
                 DrawSlices(Context, Width, Height);
+                if (_FeatureOverlayCamera is FieldCamera3D Drawn)
+                    ForgetOldRoadPickCamera(Drawn);
             }
             finally
             {
@@ -1328,10 +1330,10 @@ namespace AgGradeDesigner.Controls
             IPen CrossPen
             )
         {
-            if (!ProjectToolPointToScreen(Latitude, Longitude, out float ScreenX, out float ScreenY))
+            if (!TryProjectFeature(Latitude, Longitude, out Point Centre))
                 return;
 
-            DrawReferenceCrossAt(Context, new Point(ScreenX, ScreenY), Name, CrossPen);
+            DrawReferenceCrossAt(Context, Centre, Name, CrossPen);
         }
 
         /// <summary>
@@ -1779,6 +1781,7 @@ namespace AgGradeDesigner.Controls
 
         /// <summary>
         /// Projects a geographic position into the current view.
+        /// Drawing a feature and finding it under the pointer both use this, so a press lands on what is shown.
         /// </summary>
         /// <param name="Latitude">Latitude in decimal degrees.</param>
         /// <param name="Longitude">Longitude in decimal degrees.</param>

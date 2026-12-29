@@ -75,7 +75,7 @@ namespace AgGradeDesigner.Core.Rendering
         {
             return Project == null
                 ? ""
-                : String.Join("-", Id(Project), Id(Project.Survey), Id(Project.DesignGrid), Project.TopoGeometryDirty.GroundRevision);
+                : String.Join("-", Id(Project), Id(Project.Survey), Id(Project.DesignGrid), Id(Project.FinishedGround), Project.TopoGeometryDirty.GroundRevision);
         }
 
         /// <summary>

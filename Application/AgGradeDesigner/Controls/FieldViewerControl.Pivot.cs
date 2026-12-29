@@ -52,7 +52,8 @@ namespace AgGradeDesigner.Controls
             if (ViewMode != ViewMode.TwoD || Project == null || !Project.HasSurvey || IsFieldFeatureEditActive())
                 return;
 
-            if (TryPickLatLon((float)Position.X, (float)Position.Y, out _PivotPressLat, out _PivotPressLon))
+            // The pivot is drawn without the height of the ground, so it is placed the same way.
+            if (TryPickLatLon((float)Position.X, (float)Position.Y, out _PivotPressLat, out _PivotPressLon, OnGround: false))
                 _PivotPressPoint = Position;
         }
 

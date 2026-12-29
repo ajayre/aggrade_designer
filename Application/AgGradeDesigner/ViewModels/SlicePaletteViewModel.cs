@@ -30,7 +30,7 @@ namespace AgGradeDesigner.ViewModels
 
         // The ground is only read again when what it came from has changed.
         private SliceGround? _Ground;
-        private (SurveyModel? Survey, DesignGrid? Design, ExclusionRings Exclusions)? _GroundSource;
+        private (SurveyModel? Survey, DesignGrid? Design, HaulGrid? Finished, ExclusionRings Exclusions)? _GroundSource;
         private SliceGround? _HaulGround;
         private (HaulData Data, LandplaneResult? Landplane, int Step)? _HaulGroundSource;
         private bool _HaulGroundRunning;
@@ -368,15 +368,17 @@ namespace AgGradeDesigner.ViewModels
             if (View == FieldContentView.Haul && Project.HaulData is HaulData Data && Data.IsValid && Data.Payload.Grid != null)
                 return ResolveHaulGround(Data);
 
-            (SurveyModel? Survey, DesignGrid? Design, ExclusionRings Exclusions) Source =
-                (Project.Survey, Project.HasDesign ? Project.DesignGrid : null, ExclusionRings.FromFeatures(Project.Features));
+            (SurveyModel? Survey, DesignGrid? Design, HaulGrid? Finished, ExclusionRings Exclusions) Source =
+                (Project.Survey, Project.HasDesign ? Project.DesignGrid : null, Project.ShownFinishedGround, ExclusionRings.FromFeatures(Project.Features));
             // Equals looks at the outlines themselves. The != operator would find a new copy different every time.
             if (Source.Design == null && Source.Survey!.UsedInteriorPoints.Count + Source.Survey.UsedBoundaryPoints.Count == 0)
                 return null;
 
             if (_Ground == null || !Source.Equals(_GroundSource))
             {
-                _Ground = Source.Design != null
+                _Ground = Source.Finished != null
+                    ? SliceGround.FromFinished(Source.Finished, Source.Exclusions)
+                    : Source.Design != null
                     ? SliceGround.FromDesign(Source.Design, _Boundary!, Source.Exclusions)
                     : SliceGround.FromSurvey(Project.Survey!, _Boundary!);
                 _GroundSource = Source;

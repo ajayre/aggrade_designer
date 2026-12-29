@@ -144,6 +144,21 @@ namespace AgGradeDesigner.Core.Slices
         }
 
         /// <summary>
+        /// Reads the original ground and the design with its roads and pads built in.
+        /// </summary>
+        /// <param name="Finished">Existing and finished heights.</param>
+        /// <param name="Exclusions">Areas where the ground stays as it is.</param>
+        /// <returns>Ground to slice.</returns>
+        public static SliceGround FromFinished
+            (
+            HaulGrid Finished,
+            ExclusionRings Exclusions
+            )
+        {
+            return FromCutSheet(CutSheetSurface.WithFeatures(Finished, Exclusions));
+        }
+
+        /// <summary>
         /// Reads the ground of a haul plan at one slider step.
         /// </summary>
         /// <param name="Before">Ground before the first haul.</param>

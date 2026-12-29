@@ -737,13 +737,7 @@ namespace AgGradeDesigner.Controls
             if (_IsDrawingFeatureOverlay)
                 _FeatureOverlayCamera = Camera;
 
-            double DisplayElevation = HeightM ?? ResolveToolFeatureDisplayElevation(Latitude, Longitude);
-            // A point past the field has no surface sample. The height of the nearest edge is carried out to it.
-            if (!double.IsFinite(DisplayElevation))
-                DisplayElevation = _Surface.SampleScalarPastEdge(ContentView, Latitude, Longitude);
-            if (double.IsNaN(DisplayElevation) || double.IsInfinity(DisplayElevation))
-                DisplayElevation = _Surface.ResolveMinElevation(ContentView);
-
+            double DisplayElevation = HeightM ?? ResolveDrawnElevation(ContentView, Latitude, Longitude);
             Camera.Project(
                 Latitude,
                 Longitude,
@@ -757,6 +751,28 @@ namespace AgGradeDesigner.Controls
                 MapPresentedFramePointToViewport(ScreenX, ScreenY, out ScreenX, out ScreenY);
 
             return true;
+        }
+
+        /// <summary>
+        /// Finds the height a place is drawn at, in the field or past its edge.
+        /// </summary>
+        /// <param name="ContentView">What the map shows.</param>
+        /// <param name="Latitude">Latitude in decimal degrees.</param>
+        /// <param name="Longitude">Longitude in decimal degrees.</param>
+        /// <returns>Height in metres.</returns>
+        private double ResolveDrawnElevation
+            (
+            FieldContentView ContentView,
+            double Latitude,
+            double Longitude
+            )
+        {
+            double HeightM = ResolveToolFeatureDisplayElevation(Latitude, Longitude);
+            // A point past the field has no surface sample. The height of the nearest edge is carried out to it.
+            if (!double.IsFinite(HeightM))
+                HeightM = _Surface.SampleScalarPastEdge(ContentView, Latitude, Longitude);
+
+            return double.IsFinite(HeightM) ? HeightM : _Surface.ResolveMinElevation(ContentView);
         }
 
         /// <summary>
@@ -824,13 +840,15 @@ namespace AgGradeDesigner.Controls
         /// <param name="ScreenY">Vertical screen coordinate in pixels.</param>
         /// <param name="Lat">Output latitude in decimal degrees.</param>
         /// <param name="Lon">Output longitude in decimal degrees.</param>
+        /// <param name="OnGround">True to allow for the height of the ground that is drawn there.</param>
         /// <returns>True when pick succeeds.</returns>
         private bool TryPickLatLon
             (
             float ScreenX,
             float ScreenY,
             out double Lat,
-            out double Lon
+            out double Lon,
+            bool OnGround = true
             )
         {
             Lat = 0.0;
@@ -879,17 +897,86 @@ namespace AgGradeDesigner.Controls
                 ResolveContentView());
 
             double MetresPerPixel = Camera.EstimateGroundMetresPerScreenPixel(Viewport);
-            MapViewport MapViewport = new MapViewport { Width = Viewport.Width, Height = Viewport.Height };
-            return MapProjection.ScreenToLatLon(
-                PickX,
-                PickY,
-                OrbitLat,
-                OrbitLon,
-                MetresPerPixel,
-                MapViewport,
-                out Lat,
-                out Lon);
+            return TryPickGround(Camera, MetresPerPixel, Viewport, PickX, PickY, OnGround, out Lat, out Lon);
         }
+
+        /// <summary>
+        /// Finds the place that is drawn at a position in the frame.
+        /// The 2D map is seen from almost straight above, so high ground is drawn a little off its place. Zoomed in, that is many pixels.
+        /// </summary>
+        /// <param name="Camera">Camera of the frame.</param>
+        /// <param name="MetresPerPixel">Ground metres per frame pixel.</param>
+        /// <param name="Viewport">Frame rectangle in pixels.</param>
+        /// <param name="FrameX">Horizontal position in the frame.</param>
+        /// <param name="FrameY">Vertical position in the frame.</param>
+        /// <param name="OnGround">True to allow for the height of the ground.</param>
+        /// <param name="Lat">Latitude in decimal degrees.</param>
+        /// <param name="Lon">Longitude in decimal degrees.</param>
+        /// <returns>True when pick succeeds.</returns>
+        private bool TryPickGround
+            (
+            FieldCamera3D Camera,
+            double MetresPerPixel,
+            SKRect Viewport,
+            float FrameX,
+            float FrameY,
+            bool OnGround,
+            out double Lat,
+            out double Lon
+            )
+        {
+            MapViewport MapViewport = new MapViewport { Width = Viewport.Width, Height = Viewport.Height };
+            if (!MapProjection.ScreenToLatLon(FrameX, FrameY, Camera.CentreLat, Camera.CentreLon, MetresPerPixel, MapViewport, out Lat, out Lon))
+                return false;
+
+            FieldContentView ContentView = ResolveContentView();
+            bool IsFlatMap = (ContentView == FieldContentView.CutFill) || IsHaulTwoDView();
+            if (!OnGround || IsFlatMap || (ViewMode != ViewMode.TwoD) || (_Surface.SampleWidth <= 0))
+                return true;
+
+            float AimX = FrameX;
+            float AimY = FrameY;
+            double TryLat = Lat;
+            double TryLon = Lon;
+            double NearestPx = double.MaxValue;
+            for (int Round = 0; Round < GROUND_PICK_ROUNDS; Round++)
+            {
+                Camera.Project(
+                    TryLat,
+                    TryLon,
+                    ResolveDrawnElevation(ContentView, TryLat, TryLon),
+                    Viewport,
+                    FlatPlane: false,
+                    out float DrawnX,
+                    out float DrawnY,
+                    out _);
+                float MissX = FrameX - DrawnX;
+                float MissY = FrameY - DrawnY;
+                double MissPx = Math.Sqrt((MissX * MissX) + (MissY * MissY));
+                // On a very steep bank a round can overshoot, so the nearest place is kept.
+                if (MissPx < NearestPx)
+                {
+                    NearestPx = MissPx;
+                    Lat = TryLat;
+                    Lon = TryLon;
+                }
+
+                if (MissPx < GROUND_PICK_CLOSE_PX)
+                    break;
+
+                AimX += MissX;
+                AimY += MissY;
+                MapProjection.ScreenToLatLon(AimX, AimY, Camera.CentreLat, Camera.CentreLon, MetresPerPixel, MapViewport, out TryLat, out TryLon);
+            }
+
+            return true;
+        }
+
+        /// <summary>Most tries at finding the ground drawn at a position.</summary>
+        private const int GROUND_PICK_ROUNDS = 8;
+
+        /// <summary>Near enough to the position, in pixels.</summary>
+        private const double GROUND_PICK_CLOSE_PX = 0.1;
 
         /// <summary>True when <see cref="_RoadPickMetresPerPixel"/> matches the current view.</summary>
         private bool _HasRoadPickScale;
@@ -923,6 +1010,9 @@ namespace AgGradeDesigner.Controls
 
         /// <summary>Cached ground metres per pixel for the road pointer preview.</summary>
         private double _RoadPickMetresPerPixel;
+
+        /// <summary>Camera the cached scale came from.</summary>
+        private FieldCamera3D _RoadPickCamera;
 
         /// <summary>
         /// Picks a latitude and longitude for the road preview. The camera scale is reused until the view changes,
@@ -966,24 +1056,28 @@ namespace AgGradeDesigner.Controls
             if ((Width <= 0) || (Height <= 0))
                 return false;
 
-            if (!TryGetRoadPreviewMetresPerPixel(Width, Height, CameraOverride, out double MetresPerPixel, out double OrbitLat, out double OrbitLon))
+            if (!TryGetRoadPreviewMetresPerPixel(Width, Height, CameraOverride, out double MetresPerPixel, out _, out _))
                 return false;
 
-            MapViewport MapViewport = new MapViewport { Width = Width, Height = Height };
-            return MapProjection.ScreenToLatLon(
-                PickX,
-                PickY,
-                OrbitLat,
-                OrbitLon,
-                MetresPerPixel,
-                MapViewport,
-                out Lat,
-                out Lon);
+            return TryPickGround(_RoadPickCamera, MetresPerPixel, SKRect.Create(0, 0, Width, Height), PickX, PickY, OnGround: true, out Lat, out Lon);
         }
 
         /// <summary>
-        /// Projects a road vertex to control pixels with the same scale the preview pick uses.
-        /// The cached scale avoids building a field camera on every pointer move.
+        /// Drops the cached preview camera when the ground it was made for has changed.
+        /// </summary>
+        /// <param name="Drawn">Camera the features were just drawn with.</param>
+        private void ForgetOldRoadPickCamera
+            (
+            FieldCamera3D Drawn
+            )
+        {
+            if ((_RoadPickCamera.MinElevation != Drawn.MinElevation) || (_RoadPickCamera.ReliefScale != Drawn.ReliefScale))
+                _HasRoadPickScale = false;
+        }
+
+        /// <summary>
+        /// Projects a road vertex to control pixels with the same camera the preview pick uses.
+        /// The cached camera avoids building a field camera on every pointer move.
         /// </summary>
         /// <param name="Latitude">Vertex latitude in decimal degrees.</param>
         /// <param name="Longitude">Vertex longitude in decimal degrees.</param>
@@ -1015,21 +1109,19 @@ namespace AgGradeDesigner.Controls
             if ((Width <= 0) || (Height <= 0))
                 return false;
 
-            if (!TryGetRoadPreviewMetresPerPixel(Width, Height, CameraOverride, out double MetresPerPixel, out double OrbitLat, out double OrbitLon))
+            if (!TryGetRoadPreviewMetresPerPixel(Width, Height, CameraOverride, out _, out _, out _))
                 return false;
 
-            MapViewport MapViewport = new MapViewport { Width = Width, Height = Height };
-            if (!MapProjection.LatLonToScreen(
+            FieldContentView ContentView = ResolveContentView();
+            _RoadPickCamera.Project(
                 Latitude,
                 Longitude,
-                OrbitLat,
-                OrbitLon,
-                MetresPerPixel,
-                MapViewport,
+                ResolveDrawnElevation(ContentView, Latitude, Longitude),
+                SKRect.Create(0, 0, Width, Height),
+                FlatPlane: (ContentView == FieldContentView.CutFill) || IsHaulTwoDView(),
                 out float ScreenX,
-                out float ScreenY))
-                return false;
-
+                out float ScreenY,
+                out _);
             if (Fitted)
                 MapPresentedFramePointToViewport(ScreenX, ScreenY, out ScreenX, out ScreenY);
 
@@ -1096,6 +1188,7 @@ namespace AgGradeDesigner.Controls
                 Content);
             MetresPerPixel = Camera.EstimateGroundMetresPerScreenPixel(Viewport);
             _HasRoadPickScale = true;
+            _RoadPickCamera = Camera;
             _RoadPickWidth = Width;
             _RoadPickHeight = Height;
             _RoadPickHeadingDeg = HeadingDeg;

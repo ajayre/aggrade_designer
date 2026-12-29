@@ -119,7 +119,11 @@ namespace AgGradeDesigner.Core.Features
             RoadBuildCheckKey Key
             )
         {
-            List<HaulBuilder.AgdPoint> Points = FieldPoints(Key, out _Zone, out _IsNorthern);
+            List<(double Lat, double Lon)>? Boundary = FieldBoundaryResolver.Resolve(Key.Survey, Key.Grid);
+            if (Boundary != null)
+                _Ring = BoundaryMask.BuildUtmRing(Boundary);
+
+            List<HaulBuilder.AgdPoint> Points = FieldPoints(Key, _Ring, out _Zone, out _IsNorthern);
             HaulBuilder.HaulBuilderOptions Options = new HaulBuilder.HaulBuilderOptions
             {
                 BladeWidthMm = Key.BladeWidthMm,
@@ -136,15 +140,8 @@ namespace AgGradeDesigner.Core.Features
                 Options,
                 new HaulBuilder.AgdField(Points, new List<HaulBuilder.AgdPoint>(), _Zone, _IsNorthern, 0.0, 0.0, 0));
 
-            List<(double Lat, double Lon)>? Boundary = FieldBoundaryResolver.Resolve(Key.Survey, Key.Grid);
-            if (Boundary == null)
+            if (_Ring.Count == 0)
                 return;
-
-            foreach ((double Lat, double Lon) in Boundary)
-            {
-                UTM.UTMCoordinate Point = UTM.FromLatLon(Lat, Lon);
-                _Ring.Add((Point.Easting, Point.Northing));
-            }
 
             // Work the edge out now for the road a new edge road starts as, so the first click does not wait.
             EdgePlanner(
@@ -332,11 +329,14 @@ namespace AgGradeDesigner.Core.Features
         }
 
         /// <summary>
-        /// Collects the ground the machine may drive on: the design bins when there is a design, else the survey.
+        /// Collects the ground the machine may drive on: the design bins when there is a design, else the ground inside
+        /// the field edge. The survey points alone will not do, because the engine takes the space between survey passes
+        /// to be outside the field. They are used only when the field has no edge.
         /// </summary>
         private static List<HaulBuilder.AgdPoint> FieldPoints
             (
             RoadBuildCheckKey Key,
+            IReadOnlyList<(double X, double Y)> Ring,
             out int Zone,
             out bool IsNorthern
             )
@@ -370,10 +370,50 @@ namespace AgGradeDesigner.Core.Features
             {
                 foreach (TopologyPoint Point in Key.Survey.UsedInteriorPoints)
                     Add(Point.Latitude, Point.Longitude);
+
+                if ((Points.Count > 0) && (Ring.Count >= GeoConstants.MIN_POLYGON_VERTICES))
+                    Points = GroundInside(Ring, FoundZone, FoundNorthern);
             }
 
             Zone = FoundZone;
             IsNorthern = FoundNorthern;
+            return Points;
+        }
+
+        /// <summary>
+        /// Covers the ground inside the field edge with points as far apart as design bins.
+        /// </summary>
+        /// <param name="Ring">Field edge in project metres.</param>
+        /// <param name="Zone">UTM zone of the field.</param>
+        /// <param name="IsNorthern">True in the northern hemisphere.</param>
+        /// <returns>The points.</returns>
+        private static List<HaulBuilder.AgdPoint> GroundInside
+            (
+            IReadOnlyList<(double X, double Y)> Ring,
+            int Zone,
+            bool IsNorthern
+            )
+        {
+            List<HaulBuilder.AgdPoint> Points = new List<HaulBuilder.AgdPoint>();
+            BoundaryRingLookup Edge = BoundaryRingLookup.FromMetres(Ring);
+            double West = Ring.Min(Corner => Corner.X);
+            double South = Ring.Min(Corner => Corner.Y);
+            int Columns = (int)Math.Ceiling((Ring.Max(Corner => Corner.X) - West) / FieldConstants.BIN_SIZE_M);
+            int Rows = (int)Math.Ceiling((Ring.Max(Corner => Corner.Y) - South) / FieldConstants.BIN_SIZE_M);
+            for (int Row = 0; Row < Rows; Row++)
+            {
+                double Y = South + ((Row + FieldConstants.BIN_CENTER_OFFSET) * FieldConstants.BIN_SIZE_M);
+                for (int Column = 0; Column < Columns; Column++)
+                {
+                    double X = West + ((Column + FieldConstants.BIN_CENTER_OFFSET) * FieldConstants.BIN_SIZE_M);
+                    if (!Edge.IsInside(X, Y))
+                        continue;
+
+                    UTM.ToLatLon(Zone, IsNorthern, X, Y, out double Latitude, out double Longitude);
+                    Points.Add(new HaulBuilder.AgdPoint(Latitude, Longitude, 0.0, 0.0, false, X, Y));
+                }
+            }
+
             return Points;
         }
 

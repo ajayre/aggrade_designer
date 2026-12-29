@@ -32,7 +32,7 @@
 
             ClipToBounds="False">
 
-        <Grid RowDefinitions="Auto,Auto,*" MinHeight="220" MinWidth="112">
+        <Grid RowDefinitions="Auto,Auto,*,Auto" MinHeight="220" MinWidth="112">
 
             <TextBlock Grid.Row="0"
 
@@ -165,6 +165,24 @@
                 </Grid>
 
             </Grid>
+
+            <ThemeVariantScope Grid.Row="3" RequestedThemeVariant="Light" Margin="2,8,2,0">
+
+                <Button x:Name="AnimateButton"
+
+                        Content="Animate"
+
+                        FontSize="13"
+
+                        HorizontalAlignment="Stretch"
+
+                        HorizontalContentAlignment="Center"
+
+                        ToolTip.Tip="Make a video of the hauls"
+
+                        Command="{Binding AnimateHaulCommand}"/>
+
+            </ThemeVariantScope>
 
         </Grid>
 

@@ -267,8 +267,9 @@ namespace AgGradeDesigner.Controls
                 Args,
                 $"panel=({PanelPoint.X:0},{PanelPoint.Y:0}) {DescribeScrubPanelBounds}");
 
-            // The haul number box and the fine slider need the focus and the pointer for themselves.
-            if ((Args.Source is Visual Pressed) && (IsWithin(HaulNumberBox, Pressed) || IsWithin(FineScrubSlider, Pressed)))
+            // These controls need the focus and the pointer for themselves.
+            if ((Args.Source is Visual Pressed) &&
+                (IsWithin(HaulNumberBox, Pressed) || IsWithin(FineScrubSlider, Pressed) || IsWithin(AnimateButton, Pressed)))
                 return;
 
             if (ReferenceEquals(Args.Source, RouteScrubSlider) ||

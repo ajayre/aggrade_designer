@@ -58,6 +58,7 @@
 | **0.13.0** | 2026-07-05 | **Frame cache tick marks** beside **route scrub** slider — **grey** / **green** cache status (**§4.7.8**, **§7.4.27**–**§7.4.29**). |
 | **0.14.0** | 2026-07-05 | Discrete **route scrub** slider with frame snap; **Left** / **Right** arrow and **Ctrl**+arrow keyboard scrub (**§7.4.31**–**§7.4.37**). |
 | **0.15.0** | 2026-12-26 | **Haul number box** above the **route scrub** slider jumps to a typed haul (**§7.4.39**); **Page Up** / **Page Down**, **Home** / **End**, mouse wheel and **fine slider** scrub (**§7.4.40**–**§7.4.45**). |
+| **0.16.0** | 2026-12-29 | **Animate** button in the **HAUL ROUTE** section and the **haul animation** dialog, with **`.mp4`** and **`.mov`** export (**§7.4.46**–**§7.4.53**). |
 
 **[0.1.2]** This document follows [semantic versioning](https://semver.org/): **MAJOR** = incompatible normative change, **MINOR** = backward-compatible addition, **PATCH** = clarification.
 
@@ -343,6 +344,35 @@
 **[7.4.44]** **Mouse wheel (normative)** — over the **HAUL ROUTE** section, each wheel notch **shall** step **1** frame, or **10** with **Ctrl**, and **shall** trigger **scrub frame commit** immediately. Wheel up **shall** move to later frames. The wheel **shall not** step while the slider is being dragged.
 
 **[7.4.45]** **Fine slider (normative)** — when **`N > 101`**, a second vertical slider **shall** be shown beside the **frame cache tick marks**, covering **101** consecutive frames that include **`k`**, with the haul number at each end. Dragging it **shall** follow the same rules as the **route scrub** slider (**§7.4.12**, **§7.4.15**). Its range **shall** hold still while it is dragged, and otherwise **shall** center on **`k`** when **`k`** comes within **10** frames of an end that is not an end of the plan.
+
+### Haul animation
+
+**[7.4.46]** **Animate button (normative)** — the **HAUL ROUTE** section **shall** show an **Animate** button below the sliders. It **shall** open the **haul animation** dialog for the current **haul data**.
+
+**[7.4.47]** **Frames (normative)** — an animation **shall** be **1920 × 1080** at **30** frames per second. It **shall** run from the first step to the last step of the plan, landplane passes included, spread evenly over its length. The ground **shall** use the colors of the **haul cut/fill base map** (**§4.6**). Haul routes **shall not** be drawn.
+
+**[7.4.48]** **Settings (normative)** — the dialog **shall** offer:
+
+| Applies to | Setting | Range |
+|---|---|---|
+| **3D** | Camera direction and height | **0–359°**, **5–90°** |
+| **3D** | Static or rotating, and rotating speed | **−60** to **60°/s** |
+| **3D** | Light direction and height | **0–359°**, **5–90°** |
+| **3D** | Light intensity and color | **0–200%**, any color |
+| **3D** | Height exaggeration | Same scale as the **3D** view |
+| **2D** and **3D** | Background | Any color, or transparent |
+| **2D** and **3D** | Haul number, time | On or off |
+| **2D** and **3D** | Animation length | **1–300 s** |
+
+**[7.4.49]** **Camera (normative)** — the camera **shall** always point at the center of the field. The whole field **shall** stay in the frame, at one scale for the whole animation. The light **shall** keep its compass direction while the camera rotates.
+
+**[7.4.50]** **Time label (normative)** — the time **shall** be the working time of the hauls before the one shown, and the time of all the hauls at the last one.
+
+**[7.4.51]** **Preview (normative)** — the dialog **shall** redraw a preview with every setting as soon as one changes, at any moment of the animation, and **shall** be able to play it without generating.
+
+**[7.4.52]** **Generate (normative)** — **Generate** **shall** draw every frame in the background, with progress and **Cancel**, and then play the result. **Export** **shall** only be enabled while the result matches the settings.
+
+**[7.4.53]** **Export (normative)** — **`.mp4`** (H.264, from the encoder that is part of Windows) **shall** be offered first, and **`.mov`** (lossless PNG frames) second. A transparent background **shall** only offer **`.mov`**, because H.264 has no transparency. No third-party encoder **shall** be shipped. An existing file **shall** only be replaced once the new one is complete.
 
 ### 7.5 Project file persistence (normative)
 

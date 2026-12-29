@@ -125,6 +125,18 @@ namespace AgGradeDesigner.ViewModels
         /// <summary>Progress shown while the design is balanced over the ground the scraper can reach.</summary>
         private const int DESIGN_BALANCE_PERCENT = 97;
 
+        /// <summary>Progress percent reported while the roads and well pads are built into the design.</summary>
+        private const int DESIGN_FEATURES_PERCENT = 98;
+
+        /// <summary>Progress message shown while the roads and well pads are built into the design.</summary>
+        private const string DESIGN_FEATURES_MESSAGE = "Building the roads and well pads…";
+
+        /// <summary>Quiet time after an edit before the roads and pads are built again, in milliseconds.</summary>
+        private const int FINISHED_GROUND_WAIT_MS = 700;
+
+        /// <summary>Counts edits of roads, pads and the ground under them, so only the last one builds them again.</summary>
+        private int _FinishedGroundEdit;
+
         /// <summary>Progress percent reported when design generation completes.</summary>
         private const int DESIGN_PROGRESS_COMPLETE_PERCENT = 100;
 
@@ -1089,6 +1101,7 @@ namespace AgGradeDesigner.ViewModels
                     RefreshTitle();
                     // Features are drawn on the map, so a delete has to redraw as well as mark the file dirty.
                     InvalidateViewerVisual?.Invoke();
+                    _ = RefreshFinishedGroundAfterEditAsync();
                 },
                 OnExclusionsMoved,
                 () => IsProjectPanelBusy);
@@ -1166,6 +1179,8 @@ namespace AgGradeDesigner.ViewModels
                 $"lastOperation={AiChat.EditSession.LastOperation} contentView={_Project.ViewerState.FieldContentView} " +
                 $"proposedTopoDirty={_Project.TopoGeometryDirty.ProposedIsDirty}");
 
+            // The edit is made in the design grid itself, so the ground built from it before no longer fits.
+            _Project.FinishedGround = null;
             if (Kind == SurfaceEditLifecycleKind.Committed)
                 WaterLayerInvalidation.DiscardProposedSurfaceCache(_Project);
 
@@ -1177,6 +1192,91 @@ namespace AgGradeDesigner.ViewModels
             InvalidateViewerSurface?.Invoke();
             InvalidateViewer2DFrameCache?.Invoke();
             InvalidateViewer3DFrameCache?.Invoke();
+            _ = RefreshFinishedGroundAfterEditAsync();
+        }
+
+        /// <summary>
+        /// Builds the roads and pads into the proposed ground again when they, the design or the machine have changed.
+        /// </summary>
+        /// <returns>True when the proposed ground to show has changed.</returns>
+        private async Task<bool> UpdateFinishedGroundAsync
+            (
+            )
+        {
+            ProjectDocument Project = _Project;
+            if (!FinishedGround.IsNeeded(Project))
+            {
+                bool HadGround = Project.FinishedGround?.Grid != null;
+                Project.FinishedGround = null;
+                return HadGround;
+            }
+
+            if (Project.FinishedGround?.IsCurrent(Project) == true)
+                return false;
+
+            FinishedGround Built;
+            try
+            {
+                // Being busy also keeps the features from being edited while they are read.
+                IsDesignBusy = true;
+                SetDesignBusyProgress(DESIGN_FEATURES_PERCENT, DESIGN_FEATURES_MESSAGE);
+                Built = await Task.Run(() => FinishedGround.Build(Project)).ConfigureAwait(true);
+            }
+            finally
+            {
+                ClearDesignBusyOverlay();
+            }
+
+            Project.FinishedGround = Built;
+            await WarnAboutFinishedGroundAsync(Built).ConfigureAwait(true);
+            return true;
+        }
+
+        /// <summary>
+        /// Says why the proposed ground has no roads and pads in it, when they could not be built.
+        /// </summary>
+        /// <param name="Ground">Ground that was just built, or null when none was needed.</param>
+        private static async Task WarnAboutFinishedGroundAsync
+            (
+            FinishedGround? Ground
+            )
+        {
+            if (Ground?.Problem == null)
+                return;
+
+            await DialogService.ShowMessageAsync(
+                "Roads and well pads not built",
+                "The proposed surface is shown without the roads and well pads. " + Ground.Problem).ConfigureAwait(true);
+        }
+
+        /// <summary>
+        /// Shows roads and pads in the proposed ground after an edit. It waits for typing to stop, and for work that is
+        /// already going on or a feature that is still being drawn.
+        /// </summary>
+        private async Task RefreshFinishedGroundAfterEditAsync
+            (
+            )
+        {
+            if (!FinishedGround.IsNeeded(_Project) && _Project.FinishedGround == null)
+                return;
+
+            int Edit = ++_FinishedGroundEdit;
+            do
+            {
+                await Task.Delay(FINISHED_GROUND_WAIT_MS).ConfigureAwait(true);
+                if (Edit != _FinishedGroundEdit)
+                    return;
+            }
+            while (IsProjectPanelBusy || FeatureEdits.IsActive || AiChat.EditSession.PreviewActive);
+
+            ProjectDocument Project = _Project;
+            if (!await UpdateFinishedGroundAsync().ConfigureAwait(true) || !ReferenceEquals(Project, _Project))
+                return;
+
+            Project.TopoGeometryDirty.MarkProposedDirty();
+            UpdateLegend();
+            Slices.RefreshProfile();
+            await RunViewerPrepareAsync("Updating field view").ConfigureAwait(true);
         }
 
         /// <summary>
@@ -1316,6 +1416,8 @@ namespace AgGradeDesigner.ViewModels
                 _DesignStatisticsGrid = null;
                 await RefreshDesignStatisticsAsync().ConfigureAwait(true);
             }
+
+            await UpdateFinishedGroundAsync().ConfigureAwait(true);
 
             if (FieldChanged)
             {
@@ -2651,7 +2753,13 @@ namespace AgGradeDesigner.ViewModels
                 IProgress<int> OpenProgress = CreateOpenProjectProgressReporter();
                 using (ViewerLifecycleDiagnostics.Time("OpenProject.Load", Path))
                 {
-                    ProjectDocument Loaded = await Task.Run(() => AgDesignSerializer.Load(Path)).ConfigureAwait(true);
+                    ProjectDocument Loaded = await Task.Run(() =>
+                    {
+                        ProjectDocument Opened = AgDesignSerializer.Load(Path);
+                        if (FinishedGround.IsNeeded(Opened))
+                            Opened.FinishedGround = FinishedGround.Build(Opened);
+                        return Opened;
+                    }).ConfigureAwait(true);
                     SetViewerBusyProgress(12, GetOpenProjectPhaseMessage(12));
 
                     ViewerLifecycleDiagnostics.Write(
@@ -3249,14 +3357,16 @@ namespace AgGradeDesigner.ViewModels
                 SetDesignBusyProgress(0, "Generating design…");
                 await YieldUiAsync().ConfigureAwait(true);
                 Func<IReadOnlyList<(double X, double Y)>, bool[]> FindReach = HaulReach.For(_Project);
-                DesignGrid Grid = await Task.Run(
+                (DesignGrid Grid, FinishedGround? Finished) = await Task.Run(
                     () =>
                     {
                         FieldCreator Creator = new FieldCreator(Message =>
                             SetDesignBusyProgress(MapDesignProgress(Message), Message));
                         (DesignGrid Solved, _) = Creator.CreateDesign(_Project.Survey!, Params);
                         SetDesignBusyProgress(DESIGN_BALANCE_PERCENT, "Balancing the ground the scraper can reach…");
-                        return DesignBalancer.Balance(Solved, Params, FindReach);
+                        DesignGrid Balanced = DesignBalancer.Balance(Solved, Params, FindReach);
+                        SetDesignBusyProgress(DESIGN_FEATURES_PERCENT, DESIGN_FEATURES_MESSAGE);
+                        return (Balanced, FinishedGround.BuildFor(_Project, Balanced, Params));
                     }).ConfigureAwait(true);
                 ClearDesignBusyOverlay();
                 await YieldUiAsync().ConfigureAwait(true);
@@ -3268,6 +3378,7 @@ namespace AgGradeDesigner.ViewModels
                         _Project.DesignParameters = Params;
                         _Project.DesignInputs = null;
                         _Project.DesignGrid = Grid;
+                        _Project.FinishedGround = Finished;
                         _Project.CopyCutFillRatioToHaul();
                         WaterLayerInvalidation.DiscardProposedSurfaceCache(_Project);
                         _Project.TopoGeometryDirty.MarkProposedDirty();
@@ -3278,6 +3389,7 @@ namespace AgGradeDesigner.ViewModels
                             ClearToolData();
                         RefreshAll();
                     }).ConfigureAwait(true);
+                await WarnAboutFinishedGroundAsync(Finished).ConfigureAwait(true);
             }
             catch (Exception Ex)
             {
@@ -3351,6 +3463,7 @@ namespace AgGradeDesigner.ViewModels
             Features.ApplyBladeWidthToFollowingRoad();
             InvalidateViewerVisual?.Invoke();
             await ApplyLandplaneSettingsAsync().ConfigureAwait(true);
+            _ = RefreshFinishedGroundAfterEditAsync();
         }
 
         /// <summary>
@@ -3767,6 +3880,7 @@ namespace AgGradeDesigner.ViewModels
                     _Project.DesignParameters = Result.Parameters;
                     _Project.DesignInputs = null;
                     _Project.DesignGrid = Result.Grid;
+                    _Project.FinishedGround = null;
                     _Project.CopyCutFillRatioToHaul();
                     CutFillRatioNote = Result.CutFillRatioNote;
                     WaterLayerInvalidation.DiscardExistingSurfaceCache(_Project);
@@ -3853,6 +3967,9 @@ namespace AgGradeDesigner.ViewModels
 
             if (CutFillRatioNote != null)
                 await DialogService.ShowMessageAsync("Cut to fill ratio", CutFillRatioNote).ConfigureAwait(true);
+
+            // Roads and pads that were drawn before the import stay.
+            _ = RefreshFinishedGroundAfterEditAsync();
         }
 
         /// <summary>

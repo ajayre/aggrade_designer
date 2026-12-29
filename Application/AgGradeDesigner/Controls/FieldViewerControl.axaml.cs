@@ -7252,7 +7252,7 @@ namespace AgGradeDesigner.Controls
             if (IsPresentedFrameFitted((int)Viewport.Width, (int)Viewport.Height))
             {
                 // The picture is still the previous frame, letterboxed. Anchor on that picture, not the stretched viewport.
-                HaveAnchor = TryPickLatLon((float)PointerX, (float)PointerY, out AnchorLat, out AnchorLon);
+                HaveAnchor = TryPickLatLon((float)PointerX, (float)PointerY, out AnchorLat, out AnchorLon, OnGround: false);
             }
             else
             {

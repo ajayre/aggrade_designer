@@ -2,6 +2,7 @@ using System.Globalization;
 
 using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Haul;
+using AgGradeDesigner.Core.Haul.Animation;
 using AgGradeDesigner.Core.Units;
 using AgGradeDesigner.Core.Water;
 using AgGradeDesigner.Core.Models;
@@ -276,6 +277,9 @@ namespace AgGradeDesigner.ViewModels
         /// <summary>Stops the haul calculation, or null when none is running.</summary>
         private CancellationTokenSource? _HaulPlanCts;
 
+        /// <summary>Haul animation settings last used.</summary>
+        private HaulAnimationSettings? _HaulAnimationSettings;
+
         /// <summary>Whether a haul calculation is running that can still be cancelled.</summary>
         [ObservableProperty]
         [NotifyCanExecuteChangedFor(nameof(CancelHaulGenerationCommand))]
@@ -443,6 +447,24 @@ namespace AgGradeDesigner.ViewModels
             InvalidateViewerVisual?.Invoke();
             if (Result.RunHaulAfterClose)
                 await RunHaulGenerationAsync().ConfigureAwait(true);
+            // A new plan brings its ground with it. Without one, changed settings can still change the roads.
+            _ = RefreshFinishedGroundAfterEditAsync();
+        }
+
+        /// <summary>
+        /// Opens the haul animation dialog. Its settings are kept until the program closes.
+        /// </summary>
+        [RelayCommand]
+        private async Task AnimateHaulAsync
+            (
+            )
+        {
+            if ((_Project.HaulData is not HaulData Data) || !Data.IsValid)
+                return;
+
+            HaulAnimationSettings Initial = _HaulAnimationSettings
+                ?? new HaulAnimationSettings { HeightExaggeration = _Project.ViewerState.Display.VerticalExaggeration };
+            _HaulAnimationSettings = await DialogService.ShowHaulAnimationDialogAsync(Data, Initial).ConfigureAwait(true) ?? Initial;
         }
 
         /// <summary>
@@ -493,6 +515,12 @@ namespace AgGradeDesigner.ViewModels
                 }
 
                 _Project.HaulData = Data;
+                if (_Project.FinishedGround?.IsCurrent(_Project) != true)
+                {
+                    _Project.FinishedGround = FinishedGround.FromNewHaul(_Project);
+                    _Project.TopoGeometryDirty.MarkProposedDirty();
+                }
+
                 HaulFlowFieldResolver.ClearCache();
                 WaterLayerInvalidation.DiscardHaulCaches(_Project);
                 WaterSessionCache.BindHaulData(Data);

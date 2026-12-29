@@ -1,5 +1,6 @@
 using AgGradeDesigner.Core.Export.Generic;
 using AgGradeDesigner.Core.Haul;
+using AgGradeDesigner.Core.Haul.Animation;
 using AgGradeDesigner.Core.Lidar;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Units;
@@ -166,6 +167,28 @@ namespace AgGradeDesigner.Services
             Views.HaulDialog Dialog = new Views.HaulDialog { DataContext = Vm };
             await Dialog.ShowDialog(Owner);
             return Vm.Confirmed ? Vm : null;
+        }
+
+        /// <summary>
+        /// Shows the haul animation dialog.
+        /// </summary>
+        /// <param name="Data">Haul plan to animate.</param>
+        /// <param name="Initial">Settings to start with.</param>
+        /// <returns>The settings as the user left them, or null when the dialog could not be shown.</returns>
+        static public async Task<HaulAnimationSettings?> ShowHaulAnimationDialogAsync
+            (
+            HaulData Data,
+            HaulAnimationSettings Initial
+            )
+        {
+            Window? Owner = GetOwner();
+            if (Owner == null)
+                return null;
+
+            HaulAnimationDialogViewModel Vm = new HaulAnimationDialogViewModel(Data, Initial);
+            Views.HaulAnimationDialog Dialog = new Views.HaulAnimationDialog { DataContext = Vm };
+            await Dialog.ShowDialog(Owner);
+            return Vm.ToSettings();
         }
 
         /// <summary>

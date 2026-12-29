@@ -198,6 +198,48 @@ namespace AgGradeDesigner.Core.Haul
         }
 
         /// <summary>
+        /// Puts the finished heights of a design with roads and pads in the proposed ground of a viewer surface.
+        /// They are sampled the same way as for the comparison with a haul. Samples past the grid keep the design height.
+        /// </summary>
+        /// <param name="Sampler">Viewer surface sampler that already has the proposed ground of the design.</param>
+        /// <param name="Finished">Finished heights.</param>
+        internal static void OverlayFinishedGround
+            (
+            FieldSurfaceSampler Sampler,
+            HaulGrid Finished
+            )
+        {
+            HaulGrid Ground = FillInteriorGaps(WithTargetAsGround(Finished));
+            double HalfCellM = Ground.GridSizeM * CELL_CENTER_OFFSET;
+            double EastM = Ground.MinX + (Ground.Width * Ground.GridSizeM) - HalfCellM;
+            double NorthM = Ground.MinY + (Ground.Height * Ground.GridSizeM) - HalfCellM;
+            double LatSpan = Sampler.MaxLat - Sampler.MinLat;
+            double LonSpan = Sampler.MaxLon - Sampler.MinLon;
+            Parallel.For(0, Sampler.SampleHeight, Row =>
+            {
+                double Lat = Sampler.MaxLat - (LatSpan * Row / Math.Max(1, Sampler.SampleHeight - 1));
+                for (int Col = 0; Col < Sampler.SampleWidth; Col++)
+                {
+                    int Index = (Row * Sampler.SampleWidth) + Col;
+                    if (!Sampler.Valid[Index])
+                        continue;
+
+                    UTM.UTMCoordinate Place = UTM.FromLatLon(Lat, Sampler.MinLon + (LonSpan * Col / Math.Max(1, Sampler.SampleWidth - 1)));
+                    if (Place.Zone != Ground.Zone || Place.IsNorthernHemisphere != Ground.IsNorthern)
+                        continue;
+
+                    // The outermost samples lie half a cell past the last cell centre. The road must reach them too.
+                    if (TrySampleLeveledExistingBilinear(
+                            Ground,
+                            Math.Clamp(Place.Easting, Ground.MinX + HalfCellM, EastM),
+                            Math.Clamp(Place.Northing, Ground.MinY + HalfCellM, NorthM),
+                            out double Elevation))
+                        Sampler.Proposed[Index] = Elevation;
+                }
+            });
+        }
+
+        /// <summary>
         /// Returns a grid whose ground is the finished field, so it is sampled exactly like the current ground.
         /// </summary>
         /// <param name="Grid">Haul grid. It is not changed.</param>

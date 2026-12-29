@@ -64,7 +64,7 @@ namespace AgGradeDesigner.Core.Haul
         /// </summary>
         /// <param name="CutM">Ground above the finished height in metres. Negative needs fill.</param>
         /// <returns>Band colour.</returns>
-        private static SKColor CutFillColor
+        internal static SKColor CutFillColor
             (
             double CutM
             )

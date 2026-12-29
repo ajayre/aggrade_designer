@@ -1,0 +1,160 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AgGradeDesigner.ViewModels"
+        x:Class="AgGradeDesigner.Views.HaulAnimationDialog"
+        x:DataType="vm:HaulAnimationDialogViewModel"
+        Title="Animate Hauls"
+        Width="1240"
+        Height="840"
+        MinWidth="900"
+        MinHeight="560"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource AgBackgroundBrush}">
+    <Window.Styles>
+        <Style Selector="TextBlock.setting">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{StaticResource AgTextPrimaryBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.value">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="Foreground" Value="{StaticResource AgTextSecondaryBrush}"/>
+        </Style>
+        <Style Selector="Grid.setting">
+            <Setter Property="ColumnSpacing" Value="8"/>
+        </Style>
+        <Style Selector="Grid.setting > Slider">
+            <Setter Property="Grid.Column" Value="1"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="IsSnapToTickEnabled" Value="True"/>
+            <!-- The slider leaves room for ticks above and below, which these do not have. -->
+            <Setter Property="Margin" Value="0,-10"/>
+        </Style>
+    </Window.Styles>
+    <Grid RowDefinitions="*,Auto" ColumnDefinitions="*,370" Margin="16" RowSpacing="12" ColumnSpacing="16">
+
+        <Grid Grid.Row="0" Grid.Column="0" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+            <TextBlock Text="{Binding ViewTitle}" Classes="section-header"/>
+            <Viewbox Grid.Row="1" Stretch="Uniform">
+                <Border BorderBrush="{StaticResource AgBorderBrush}" BorderThickness="1">
+                    <Border.Background>
+                        <!-- Checkerboard behind a transparent background. -->
+                        <DrawingBrush TileMode="Tile" SourceRect="0,0,32,32" DestinationRect="0,0,32,32">
+                            <DrawingBrush.Drawing>
+                                <DrawingGroup>
+                                    <GeometryDrawing Brush="#FFFFFF" Geometry="M0,0 H32 V32 H0 Z"/>
+                                    <GeometryDrawing Brush="#C8C8C8" Geometry="M0,0 H16 V16 H0 Z M16,16 H32 V32 H16 Z"/>
+                                </DrawingGroup>
+                            </DrawingBrush.Drawing>
+                        </DrawingBrush>
+                    </Border.Background>
+                    <Image x:Name="FrameImage" Source="{Binding Frame}" Width="960" Height="540" Stretch="Uniform"/>
+                </Border>
+            </Viewbox>
+            <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" IsEnabled="{Binding IsIdle}">
+                <Button Content="{Binding PlayLabel}" Classes="dialog-button" Command="{Binding TogglePlayCommand}"/>
+                <Slider Grid.Column="1" Minimum="0" Maximum="1" SmallChange="0.01" LargeChange="0.1" Value="{Binding Position}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{Binding PositionLabel}" Classes="setting"/>
+            </Grid>
+        </Grid>
+
+        <ScrollViewer Grid.Row="0" Grid.Column="1" IsEnabled="{Binding IsIdle}">
+            <StackPanel Spacing="6" Margin="0,0,14,0">
+                <TextBlock Text="VIEW" Classes="section-header"/>
+                <StackPanel Orientation="Horizontal" Spacing="24">
+                    <RadioButton GroupName="View" Content="3D" IsChecked="{Binding IsThreeD}"/>
+                    <RadioButton GroupName="View" Content="2D" IsChecked="{Binding IsTwoD}"/>
+                </StackPanel>
+
+                <StackPanel Spacing="6" IsVisible="{Binding IsThreeD}">
+                    <TextBlock Text="CAMERA" Classes="section-header"/>
+                    <Grid Classes="setting" ColumnDefinitions="110,*,64" ToolTip.Tip="Where the camera stands. It always points at the center of the field.">
+                        <TextBlock Text="Direction" Classes="setting"/>
+                        <Slider Minimum="0" Maximum="359" TickFrequency="1" LargeChange="15" Value="{Binding CameraDirectionDeg}"/>
+                        <TextBlock Grid.Column="2" Text="{Binding CameraDirectionLabel}" Classes="value"/>
+                    </Grid>
+                    <Grid Classes="setting" ColumnDefinitions="110,*,64" ToolTip.Tip="5° is near the ground. 90° looks straight down.">
+                        <TextBlock Text="Height" Classes="setting"/>
+                        <Slider Minimum="5" Maximum="90" TickFrequency="1" LargeChange="5" Value="{Binding CameraHeightDeg}"/>
+                        <TextBlock Grid.Column="2" Text="{Binding CameraHeightLabel}" Classes="value"/>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="24">
+                        <RadioButton GroupName="Movement" Content="Static" IsChecked="{Binding IsStatic}"/>
+                        <RadioButton GroupName="Movement" Content="Rotating" IsChecked="{Binding IsRotating}"/>
+                    </StackPanel>
+                    <Grid Classes="setting" ColumnDefinitions="110,*,64" IsEnabled="{Binding IsRotating}" ToolTip.Tip="Degrees per second. Below 0 goes the other way around.">
+                        <TextBlock Text="Rotating speed" Classes="setting"/>
+                        <Slider Minimum="-60" Maximum="60" TickFrequency="1" LargeChange="6" Value="{Binding RotationSpeed}"/>
+                        <TextBlock Grid.Column="2" Text="{Binding RotationSpeedLabel}" Classes="value"/>
+                    </Grid>
+
+                    <TextBlock Text="LIGHT" Classes="section-header"/>
+                    <Grid Classes="setting" ColumnDefinitions="110,*,64" ToolTip.Tip="Where the light comes from.">
+                        <TextBlock Text="Direction" Classes="setting"/>
+                        <Slider Minimum="0" Maximum="359" TickFrequency="1" LargeChange="15" Value="{Binding LightDirectionDeg}"/>
+                        <TextBlock Grid.Column="2" Text="{Binding LightDirectionLabel}" Classes="value"/>
+                    </Grid>
+                    <Grid Classes="setting" ColumnDefinitions="110,*,64" ToolTip.Tip="A low light brings out the bumps.">
+                        <TextBlock Text="Height" Classes="setting"/>
+                        <Slider Minimum="5" Maximum="90" TickFrequency="1" LargeChange="5" Value="{Binding LightHeightDeg}"/>
+                        <TextBlock Grid.Column="2" Text="{Binding LightHeightLabel}" Classes="value"/>
+                    </Grid>
+                    <Grid Classes="setting" ColumnDefinitions="110,*,64">
+                        <TextBlock Text="Intensity" Classes="setting"/>
+                        <Slider Minimum="0" Maximum="200" TickFrequency="5" SmallChange="5" LargeChange="20" Value="{Binding LightIntensity}"/>
+                        <TextBlock Grid.Column="2" Text="{Binding LightIntensityLabel}" Classes="value"/>
+                    </Grid>
+                    <Grid Classes="setting" ColumnDefinitions="110,*,64">
+                        <TextBlock Text="Color" Classes="setting"/>
+                        <ColorPicker Grid.Column="1" Color="{Binding LightColor}" IsAlphaEnabled="False" IsAlphaVisible="False" HorizontalAlignment="Left"/>
+                    </Grid>
+
+                    <TextBlock Text="HEIGHT" Classes="section-header"/>
+                    <Grid Classes="setting" ColumnDefinitions="110,*,64">
+                        <TextBlock Text="Exaggeration" Classes="setting" ToolTip.Tip="Height exaggeration, as in the 3D view."/>
+                        <Slider Minimum="0" Maximum="3" TickFrequency="0.1" SmallChange="0.1" LargeChange="0.5" Value="{Binding HeightExaggeration}"/>
+                        <TextBlock Grid.Column="2" Text="{Binding HeightExaggerationLabel}" Classes="value"/>
+                    </Grid>
+                </StackPanel>
+
+                <TextBlock Text="BACKGROUND" Classes="section-header"/>
+                <StackPanel Orientation="Horizontal" Spacing="24">
+                    <RadioButton GroupName="Background" Content="Color" IsChecked="{Binding HasBackgroundColor}"/>
+                    <RadioButton GroupName="Background" Content="Transparent" IsChecked="{Binding IsTransparent}"/>
+                </StackPanel>
+                <Grid Classes="setting" ColumnDefinitions="110,*,64" IsVisible="{Binding HasBackgroundColor}">
+                    <TextBlock Text="Color" Classes="setting"/>
+                    <ColorPicker Grid.Column="1" Color="{Binding BackgroundColor}" IsAlphaEnabled="False" IsAlphaVisible="False" HorizontalAlignment="Left"/>
+                </Grid>
+                <TextBlock Text="{Binding FormatNote}" IsVisible="{Binding IsTransparent}" TextWrapping="Wrap"
+                           Foreground="{StaticResource AgTextSecondaryBrush}"/>
+
+                <TextBlock Text="LABELS" Classes="section-header"/>
+                <StackPanel Orientation="Horizontal" Spacing="24">
+                    <CheckBox Content="Haul number" IsChecked="{Binding ShowHaulNumber}"/>
+                    <CheckBox Content="Time" IsChecked="{Binding ShowTime}" IsEnabled="{Binding HasTime}"
+                              ToolTip.Tip="Working time up to the haul on display."/>
+                </StackPanel>
+
+                <TextBlock Text="LENGTH" Classes="section-header"/>
+                <Grid ColumnDefinitions="110,150" ColumnSpacing="8">
+                    <TextBlock Text="Seconds" Classes="setting"/>
+                    <NumericUpDown Grid.Column="1" Minimum="1" Maximum="300" Increment="5" FormatString="0.#" Value="{Binding LengthSeconds}"/>
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
+                <TextBlock Text="{Binding StatusText}" Classes="setting" TextTrimming="CharacterEllipsis" MaxWidth="700" ToolTip.Tip="{Binding StatusText}"/>
+                <ProgressBar Grid.Column="1" Value="{Binding WorkPercent}" Maximum="100" IsVisible="{Binding IsBusy}" VerticalAlignment="Center"/>
+                <Button Grid.Column="2" Content="Cancel" Classes="dialog-button" Command="{Binding CancelWorkCommand}" IsVisible="{Binding IsBusy}"/>
+            </Grid>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button x:Name="GenerateButton" Content="Generate" Classes="dialog-button primary" Command="{Binding GenerateCommand}"/>
+                <Button x:Name="ExportButton" Content="Export…" Classes="dialog-button" Command="{Binding ExportCommand}"/>
+                <Button Content="Close" Classes="dialog-button" Click="OnCloseClick"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

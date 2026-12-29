@@ -1,6 +1,7 @@
 using AgGradeDesigner.Core;
 using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Geo;
+using AgGradeDesigner.Core.Haul;
 
 using AgGradeDesigner.Core.Models;
 
@@ -843,6 +844,10 @@ namespace AgGradeDesigner.Core.Rendering
             // intent: existing view stays tied to survey data; proposed uses a continuous design surface overlay (§2.4.14)
             if (Project.HasDesign && Project.DesignGrid != null)
                 OverlayProposedFromDesignGrid(Project.DesignGrid, Progress);
+
+            // It comes after the smoothing of the design, which would wear down the roads.
+            if (Project.ShownFinishedGround is HaulGrid Finished)
+                HaulSurfaceBuilder.OverlayFinishedGround(this, Finished);
 
             LeaveExclusionsAlone(ExclusionRings.FromFeatures(Project.Features));
             ApplyFinalBoundaryClip();
@@ -4951,6 +4956,13 @@ namespace AgGradeDesigner.Core.Rendering
 
 
 
+            if ((View == FieldContentView.Proposed || View == FieldContentView.CutFill) && Project.ShownFinishedGround is HaulGrid Finished)
+            {
+                IncludeFinishedGround(Finished, ExclusionRings.FromFeatures(Project.Features), View, ref VMin, ref VMax);
+                if (VMin <= VMax)
+                    return;
+            }
+
             // Use bin aggregates for design views; fall back to raw survey elevations otherwise.
             if (Project.HasDesign && Project.DesignGrid != null &&
 
@@ -5031,6 +5043,38 @@ namespace AgGradeDesigner.Core.Rendering
         }
 
 
+
+        /// <summary>
+        /// Expands a scalar range to include a design with its roads and pads built in.
+        /// </summary>
+        /// <param name="Finished">Existing and finished heights.</param>
+        /// <param name="Rings">Areas where the ground stays as it is.</param>
+        /// <param name="View">Proposed or cut/fill.</param>
+        /// <param name="VMin">Current minimum, updated in place.</param>
+        /// <param name="VMax">Current maximum, updated in place.</param>
+        static private void IncludeFinishedGround
+            (
+            HaulGrid Finished,
+            ExclusionRings Rings,
+            FieldContentView View,
+            ref double VMin,
+            ref double VMax
+            )
+        {
+            for (int Row = 0; Row < Finished.Height; Row++)
+            {
+                for (int Col = 0; Col < Finished.Width; Col++)
+                {
+                    if (!Finished.Valid[Row, Col])
+                        continue;
+
+                    (double X, double Y) = Finished.CellCenterXy(Col, Row);
+                    double ExistingM = Finished.Existing[Row, Col];
+                    double ProposedM = Rings.Contains(X, Y) ? ExistingM : Finished.Target[Row, Col];
+                    IncludeElevation(View == FieldContentView.Proposed ? ProposedM : ExistingM - ProposedM, ref VMin, ref VMax);
+                }
+            }
+        }
 
         /// <summary>
 

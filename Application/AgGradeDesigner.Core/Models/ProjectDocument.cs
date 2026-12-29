@@ -88,6 +88,14 @@ namespace AgGradeDesigner.Core.Models
             }
         }
 
+        /// <summary>The design with its roads and well pads built in, or null when it was not built. It is not saved.</summary>
+        public FinishedGround? FinishedGround { get; set; }
+
+        /// <summary>
+        /// Heights to show for the proposed ground when the design has roads or pads, or null to show the design itself.
+        /// </summary>
+        public HaulGrid? ShownFinishedGround => FinishedGround is FinishedGround Built && Built.IsCurrent(this) ? Built.Grid : null;
+
         /// <summary>Haul-planning parameters owned by the open project.</summary>
         public HaulSettings HaulSettings { get; set; } = new HaulSettings();
 
@@ -256,6 +264,7 @@ namespace AgGradeDesigner.Core.Models
             DesignParameters = null;
             DesignInputs = null;
             DesignGrid = null;
+            FinishedGround = null;
             HaulSettings = new HaulSettings();
             HaulData = null;
             Water = new WaterLayerState();
