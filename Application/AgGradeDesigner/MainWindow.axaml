@@ -85,7 +85,7 @@
                            Source="avares://AgGradeDesigner/Assets/AgGrade-Logo.png"
                            VerticalAlignment="Center"
                            RenderOptions.BitmapInterpolationMode="HighQuality"
-                           IsHitTestVisible="False"/>
+                           PointerPressed="OnLogoPointerPressed"/>
                 </StackPanel>
             </Grid>
         </Border>

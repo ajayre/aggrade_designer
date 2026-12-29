@@ -4,7 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 namespace AgGradeDesigner.ViewModels
 {
     /// <summary>
-    /// Import sub-choice: survey or design (§7.3.3).
+    /// Import sub-choice: survey, design or USGS LiDAR (§7.3.3).
     /// </summary>
     public sealed partial class ImportChoiceViewModel : ViewModelBase
     {
@@ -15,7 +15,8 @@ namespace AgGradeDesigner.ViewModels
         {
             None,
             Survey,
-            Design
+            Design,
+            UsgsLidar
         }
 
         /// <summary>
@@ -60,6 +61,20 @@ namespace AgGradeDesigner.ViewModels
         {
             // Route the workflow to AGD design import and close the chooser.
             SelectedKind = ImportKind.Design;
+            Confirmed = true;
+            CloseToken++;
+        }
+
+        /// <summary>
+        /// Selects generating a survey from USGS LiDAR and closes the dialog.
+        /// </summary>
+        [RelayCommand]
+        private void ImportUsgsLidar
+            (
+            )
+        {
+            // Route the workflow to the field map and close the chooser.
+            SelectedKind = ImportKind.UsgsLidar;
             Confirmed = true;
             CloseToken++;
         }

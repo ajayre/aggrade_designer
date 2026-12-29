@@ -17,6 +17,8 @@
                     Command="{Binding ImportSurveyCommand}"/>
             <Button Content="Design (.agd)" Classes="sidebar-button"
                     Command="{Binding ImportDesignCommand}"/>
+            <Button Content="USGS LiDAR" Classes="sidebar-button"
+                    Command="{Binding ImportUsgsLidarCommand}"/>
             <Button Content="Cancel" Classes="dialog-button" HorizontalAlignment="Right" Command="{Binding CancelCommand}"/>
         </StackPanel>
     </Border>

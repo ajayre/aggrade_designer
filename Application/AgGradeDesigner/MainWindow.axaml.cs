@@ -2,6 +2,7 @@ using AgGradeDesigner.Controls;
 using AgGradeDesigner.Core.MapTools;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Diagnostics;
+using AgGradeDesigner.Helpers;
 using AgGradeDesigner.Rendering;
 using AgGradeDesigner.ViewModels;
 
@@ -9,6 +10,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform;
 using Avalonia.VisualTree;
 
 namespace AgGradeDesigner
@@ -33,6 +35,11 @@ namespace AgGradeDesigner
         private const int HAUL_CTRL_ARROW_STEP = 10;
         /// <summary>Hauls moved by Page Up or Page Down.</summary>
         private const int HAUL_PAGE_STEP = 100;
+
+        /// <summary>Window width in screen pixels set by Ctrl+click on the logo.</summary>
+        private const int FULL_HD_WIDTH_PX = 1920;
+        /// <summary>Window height in screen pixels set by Ctrl+click on the logo.</summary>
+        private const int FULL_HD_HEIGHT_PX = 1080;
 
         /// <summary>When true, the next close proceeds without re-prompting for unsaved changes.</summary>
         private bool _AllowCloseWithoutPrompt;
@@ -410,6 +417,47 @@ namespace AgGradeDesigner
             }
 
             Args.Handled = true;
+        }
+
+        /// <summary>
+        /// Hidden feature: Ctrl+click on the logo makes the window 1920 x 1080.
+        /// </summary>
+        /// <param name="Sender">Logo image.</param>
+        /// <param name="Args">Pointer pressed arguments.</param>
+        private void OnLogoPointerPressed
+            (
+            object? Sender,
+            PointerPressedEventArgs Args
+            )
+        {
+            if (!Args.KeyModifiers.HasFlag(KeyModifiers.Control) || !Args.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+                return;
+
+            Args.Handled = true;
+            SetFullHdSize();
+        }
+
+        /// <summary>
+        /// Makes the window, title bar included, exactly 1920 x 1080 screen pixels whatever the display scaling.
+        /// </summary>
+        private void SetFullHdSize
+            (
+            )
+        {
+            // A maximized window ignores its size.
+            WindowState = WindowState.Normal;
+
+            PixelPoint TopLeft = Position;
+            Screen? Display = Screens.ScreenFromWindow(this);
+            if (Display != null)
+            {
+                // Bring the window back onto the screen when growing would push it off the right or bottom.
+                TopLeft = new PixelPoint(
+                    Math.Max(Display.Bounds.X, Math.Min(TopLeft.X, Display.Bounds.Right - FULL_HD_WIDTH_PX)),
+                    Math.Max(Display.Bounds.Y, Math.Min(TopLeft.Y, Display.Bounds.Bottom - FULL_HD_HEIGHT_PX)));
+            }
+
+            WindowSizer.SetVisibleBounds(this, new PixelRect(TopLeft, new PixelSize(FULL_HD_WIDTH_PX, FULL_HD_HEIGHT_PX)));
         }
 
         /// <summary>

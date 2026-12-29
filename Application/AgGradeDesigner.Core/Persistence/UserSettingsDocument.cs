@@ -1,5 +1,6 @@
 using AgGradeDesigner.Core.Ai;
 using AgGradeDesigner.Core.Haul;
+using AgGradeDesigner.Core.Lidar;
 using AgGradeDesigner.Core.Units;
 
 namespace AgGradeDesigner.Core.Persistence
@@ -20,5 +21,8 @@ namespace AgGradeDesigner.Core.Persistence
 
         /// <summary>Default haul-planning parameters for generate-haul runs.</summary>
         public HaulSettings Haul { get; set; } = new HaulSettings();
+
+        /// <summary>Where the USGS LiDAR map was last looking.</summary>
+        public LidarMapView LidarMap { get; set; } = new LidarMapView();
     }
 }

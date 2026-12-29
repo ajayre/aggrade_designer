@@ -21,6 +21,7 @@
     </PackageReference>
     <PackageReference Include="BruTile" Version="6.0.0" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" PrivateAssets="contentfiles;analyzers;build;buildTransitive" />
     <PackageReference Include="SkiaSharp" Version="4.148.0" />
   </ItemGroup>
 
@@ -36,4 +37,18 @@
     <AvaloniaResource Include="Assets\**" />
     <AvaloniaResource Include="Icon\**" />
   </ItemGroup>
+
+  <!-- Page shown by the USGS LiDAR window. -->
+  <ItemGroup>
+    <None Remove="Web\**" />
+    <Content Include="Web\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The WebView2 package also adds its WinForms and WPF controls, which this program does not use. -->
+  <Target Name="RemoveUnusedWebView2Controls" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.WinForms'" />
+    </ItemGroup>
+  </Target>
 </Project>

@@ -1,4 +1,5 @@
 using AgGradeDesigner.Core.Haul;
+using AgGradeDesigner.Core.Lidar;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Units;
 using AgGradeDesigner.Core.Water;
@@ -210,7 +211,7 @@ namespace AgGradeDesigner.Services
         }
 
         /// <summary>
-        /// Shows the import kind chooser (survey vs design).
+        /// Shows the import kind chooser (survey, design or USGS LiDAR).
         /// </summary>
         /// <returns>Selected import kind, or null when cancelled.</returns>
         static public async Task<ImportChoiceViewModel.ImportKind?> ShowImportChoiceAsync
@@ -225,6 +226,25 @@ namespace AgGradeDesigner.Services
             Views.ImportChoiceDialog Dialog = new Views.ImportChoiceDialog { DataContext = Vm };
             await Dialog.ShowDialog(Owner);
             return Vm.Confirmed ? Vm.SelectedKind : null;
+        }
+
+        /// <summary>
+        /// Shows the USGS LiDAR map, where the user outlines a field and generates a survey of it.
+        /// </summary>
+        /// <returns>Generated survey, or null when the user closed the window without generating one.</returns>
+        static public async Task<GeneratedSurvey?> ShowUsgsLidarAsync
+            (
+            )
+        {
+            Window? Owner = GetOwner();
+            if (Owner == null)
+                return null;
+
+            Views.UsgsLidarDialog Dialog = new Views.UsgsLidarDialog();
+            await Dialog.ShowDialog(Owner);
+            if (Dialog.StartError != null)
+                await ShowMessageAsync("USGS LiDAR", Dialog.StartError);
+            return Dialog.Result;
         }
 
         /// <summary>

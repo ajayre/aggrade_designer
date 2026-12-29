@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 
 using AgGradeDesigner.Core.Ai;
 using AgGradeDesigner.Core.Haul;
+using AgGradeDesigner.Core.Lidar;
 using AgGradeDesigner.Core.Units;
 
 namespace AgGradeDesigner.Core.Persistence
@@ -161,6 +162,31 @@ namespace AgGradeDesigner.Core.Persistence
         {
             UserSettingsDocument Document = Load();
             Document.Haul.CopyFrom(HaulSettings);
+            Save(Document);
+        }
+
+        /// <summary>
+        /// Loads only the USGS LiDAR map position from disk.
+        /// </summary>
+        /// <returns>Map position.</returns>
+        public LidarMapView LoadLidarMapView
+            (
+            )
+        {
+            return Load().LidarMap;
+        }
+
+        /// <summary>
+        /// Saves only the USGS LiDAR map position, preserving other document fields when present.
+        /// </summary>
+        /// <param name="MapView">Map position to persist.</param>
+        public void SaveLidarMapView
+            (
+            LidarMapView MapView
+            )
+        {
+            UserSettingsDocument Document = Load();
+            Document.LidarMap = MapView;
             Save(Document);
         }
 

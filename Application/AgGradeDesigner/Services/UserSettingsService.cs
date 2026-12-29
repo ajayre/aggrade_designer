@@ -1,5 +1,6 @@
 using AgGradeDesigner.Core.Ai;
 using AgGradeDesigner.Core.Haul;
+using AgGradeDesigner.Core.Lidar;
 using AgGradeDesigner.Core.Persistence;
 using AgGradeDesigner.Core.Units;
 
@@ -137,6 +138,29 @@ namespace AgGradeDesigner.Services
         {
             _Store.SaveHaulSettings(Settings);
             _ActiveHaulSettings = Settings.Clone();
+        }
+
+        /// <summary>
+        /// Loads where the USGS LiDAR map was last looking.
+        /// </summary>
+        /// <returns>Saved map position, or the whole country when there is none.</returns>
+        public LidarMapView LoadLidarMapView
+            (
+            )
+        {
+            return _Store.LoadLidarMapView();
+        }
+
+        /// <summary>
+        /// Remembers where the USGS LiDAR map is looking.
+        /// </summary>
+        /// <param name="MapView">Map position.</param>
+        public void SaveLidarMapView
+            (
+            LidarMapView MapView
+            )
+        {
+            _Store.SaveLidarMapView(MapView);
         }
 
         /// <summary>

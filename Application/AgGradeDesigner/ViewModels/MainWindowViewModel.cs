@@ -16,6 +16,7 @@ using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Import;
+using AgGradeDesigner.Core.Lidar;
 using AgGradeDesigner.Core.MapTools;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Persistence;
@@ -2769,6 +2770,8 @@ namespace AgGradeDesigner.ViewModels
 
             if (Kind == ImportChoiceViewModel.ImportKind.Survey)
                 await ImportSurveyAsync();
+            else if (Kind == ImportChoiceViewModel.ImportKind.UsgsLidar)
+                await ImportUsgsLidarAsync();
             else
                 await ImportDesignAsync();
         }
@@ -3517,19 +3520,50 @@ namespace AgGradeDesigner.ViewModels
             if (Path == null)
                 return;
 
-            try
-            {
-                BeginViewerBusy("Reading survey file");
-                await YieldUiAsync().ConfigureAwait(true);
-
-                SurveyModel Imported = await Task.Run(() =>
+            await LoadSurveyIntoProjectAsync(
+                Path,
+                () =>
                 {
                     SurveyModel Model = new SurveyModel();
                     Model.LoadAuto(Path);
                     return Model;
-                }).ConfigureAwait(true);
+                });
+        }
 
-                SetViewerBusyProgress(SURVEY_IMPORT_PROGRESS_AFTER_READ_PERCENT, "Reading survey file");
+        /// <summary>
+        /// Lets the user generate a survey from USGS LiDAR, then loads it as if it were an imported AGS file.
+        /// </summary>
+        private async Task ImportUsgsLidarAsync
+            (
+            )
+        {
+            GeneratedSurvey? Generated = await DialogService.ShowUsgsLidarAsync();
+            if (Generated == null)
+                return;
+
+            // The extension marks the survey as AGS and keeps a field name with a dot in it whole.
+            await LoadSurveyIntoProjectAsync(Generated.Name + ".ags", () => Generated.Survey);
+        }
+
+        /// <summary>
+        /// Loads a survey into the project, merging or replacing as chosen, and shows it.
+        /// </summary>
+        /// <param name="Path">Path or name of the survey file. It names the project and gives the survey's format.</param>
+        /// <param name="ReadSurvey">Reads the survey. It runs in the background.</param>
+        private async Task LoadSurveyIntoProjectAsync
+            (
+            string Path,
+            Func<SurveyModel> ReadSurvey
+            )
+        {
+            try
+            {
+                BeginViewerBusy("Reading survey");
+                await YieldUiAsync().ConfigureAwait(true);
+
+                SurveyModel Imported = await Task.Run(ReadSurvey).ConfigureAwait(true);
+
+                SetViewerBusyProgress(SURVEY_IMPORT_PROGRESS_AFTER_READ_PERCENT, "Reading survey");
 
                 bool ReplaceExisting = false;
                 if (HasSurvey)
