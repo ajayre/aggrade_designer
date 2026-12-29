@@ -373,7 +373,8 @@ namespace AgGradeDesigner.Core.Geo
                 Grid.EnsureCentroidsFromUtm();
                 foreach (GridBinData Bin in Grid.Bins)
                 {
-                    if (!Bin.Valid)
+                    // An ignored area is a hole in the field. It does not move the edge.
+                    if (!Bin.IsInField)
                         continue;
 
                     AddPoint(Bin.CentroidLat, Bin.CentroidLon);

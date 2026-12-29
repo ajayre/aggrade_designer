@@ -55,6 +55,13 @@ namespace AgGradeDesigner.Core.Features
         public IReadOnlyList<FeatureVertex> Vertices => _Vertices;
 
         /// <summary>
+        /// True when the area counts as outside the field, such as a farmyard. Its ground is left out of every view,
+        /// design and calculation. The survey keeps its points, so it can be turned off again.
+        /// Call <see cref="Models.ProjectDocument.ApplyIgnoredAreas"/> after changing it.
+        /// </summary>
+        public bool IsIgnored { get; set; }
+
+        /// <summary>
         /// Builds the name an exclusion has until the user types one.
         /// </summary>
         /// <param name="Number">Number of the exclusion, as in its id.</param>

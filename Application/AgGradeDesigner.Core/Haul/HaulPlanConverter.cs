@@ -81,7 +81,8 @@ namespace AgGradeDesigner.Core.Haul
                 .Select(Ring => new HaulKeepOutDto
                 {
                     X = Ring.Select(Corner => Corner.X).ToList(),
-                    Y = Ring.Select(Corner => Corner.Y).ToList()
+                    Y = Ring.Select(Corner => Corner.Y).ToList(),
+                    IsIgnored = Design.Ignored.HasRing(Ring)
                 })
                 .ToList();
             if (Result.Options.Pivot is CenterPivot Pivot)

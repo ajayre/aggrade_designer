@@ -1,3 +1,4 @@
+using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Geo;
 
 namespace AgGradeDesigner.Core.Haul
@@ -94,6 +95,32 @@ namespace AgGradeDesigner.Core.Haul
             return (
                 MinX + ((Col + CELL_CENTRE_OFFSET) * GridSizeM),
                 MinY + ((Row + CELL_CENTRE_OFFSET) * GridSizeM));
+        }
+
+        /// <summary>
+        /// Leaves areas out of the field. The heights are shared.
+        /// </summary>
+        /// <param name="Areas">Outlines of the areas.</param>
+        /// <returns>This grid when there are none, otherwise one whose cells there are not part of the field.</returns>
+        public HaulGrid Without
+            (
+            ExclusionRings Areas
+            )
+        {
+            if (Areas.Rings.Count == 0)
+                return this;
+
+            bool[,] Left = (bool[,])Valid.Clone();
+            for (int Row = 0; Row < Height; Row++)
+            {
+                for (int Col = 0; Col < Width; Col++)
+                {
+                    (double X, double Y) = CellCenterXy(Col, Row);
+                    Left[Row, Col] &= !Areas.Contains(X, Y);
+                }
+            }
+
+            return new HaulGrid(GridSizeM, Width, Height, MinX, MinY, Zone, IsNorthern, Existing, Target, Left);
         }
 
         /// <summary>

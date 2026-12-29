@@ -1211,25 +1211,67 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
-        /// Balances the design again without the dirt inside exclusions, and rebuilds the proposed surface.
+        /// Balances the design again without the dirt inside exclusions, and rebuilds the ground that changed.
         /// </summary>
         private void OnExclusionsMoved
             (
             )
         {
+            DesignGrid? Before = _Project.DesignGrid;
+            bool FieldChanged = _Project.ApplyIgnoredAreas();
+            if (FieldChanged)
+            {
+                WaterLayerInvalidation.DiscardExistingSurfaceCache(_Project);
+                WaterLayerInvalidation.DiscardProposedSurfaceCache(_Project);
+                WaterLayerInvalidation.DiscardHaulCaches(_Project);
+            }
+
             // Without a design there is no proposed ground to change.
             if (HasDesign)
-                _ = BalanceAroundExclusionsAsync();
+                _ = BalanceAroundExclusionsAsync(Before!, FieldChanged);
+            else if (FieldChanged)
+                _ = ShowChangedFieldAsync();
+        }
+
+        /// <summary>
+        /// Draws every view again after an area was taken out of the field or put back.
+        /// </summary>
+        private async Task ShowChangedFieldAsync
+            (
+            )
+        {
+            int StepBefore = RouteScrubIndex;
+            _HaulScrubController.Clear();
+            HaulSurfaceBuilder.InvalidateLeveledGridCache();
+            _Project.TopoGeometryDirty.MarkAllDirty();
+            RefreshAll();
+            UpdateLegend();
+            Slices.RefreshProfile();
+            // A large field takes seconds, so it is built off the UI thread with the progress bar showing.
+            await RunViewerPrepareAsync("Updating field view").ConfigureAwait(true);
+            if (!IsHaulActive || !_Project.HasHaulData)
+                return;
+
+            await ActivateHaulViewAsync(Generated: true).ConfigureAwait(true);
+            StepHaulRouteScrub(StepBefore);
         }
 
         /// <summary>
         /// Balances the design again after the exclusions changed. An imported or edited design keeps its heights.
         /// </summary>
+        /// <param name="Before">Design before the change.</param>
+        /// <param name="FieldChanged">True when an area was taken out of the field or put back.</param>
         private async Task BalanceAroundExclusionsAsync
             (
+            DesignGrid Before,
+            bool FieldChanged
             )
         {
             DesignGrid Old = _Project.DesignGrid!;
+            SurveyModel Survey = _Project.Survey!;
+            // The ground beside an ignored area must not follow the points in it, so it is worked out from the survey again.
+            // The points of an AGD file can be too far apart for that, and then its grid has the ground.
+            bool FromSurvey = FieldChanged && _Project.SurveySourceFormat != SurveySourceFormat.Agd;
             DesignParameters Params = _Project.DesignParameters!;
             DesignGrid? Balanced = null;
             try
@@ -1237,8 +1279,16 @@ namespace AgGradeDesigner.ViewModels
                 IsDesignBusy = true;
                 SetDesignBusyProgress(0, "Balancing the design around the exclusions…");
                 Func<IReadOnlyList<(double X, double Y)>, bool[]> FindReach = HaulReach.For(_Project);
-                Balanced = await Task.Run(
-                    () => DesignBalancer.IsAsCalculated(Old, Params) ? DesignBalancer.Balance(Old, Params, FindReach) : null).ConfigureAwait(true);
+                Balanced = await Task.Run(() =>
+                {
+                    if (!DesignBalancer.IsAsCalculated(Before, Params))
+                        return null;
+
+                    DesignGrid Ground = FromSurvey
+                        ? new FieldCreator(Message => SetDesignBusyProgress(MapDesignProgress(Message), Message)).CreateDesign(Survey, Params).Grid
+                        : Old;
+                    return DesignBalancer.Balance(Ground, Params, FindReach);
+                }).ConfigureAwait(true);
             }
             catch (Exception Ex)
             {
@@ -1264,6 +1314,12 @@ namespace AgGradeDesigner.ViewModels
                 // The totals leave out the ground inside exclusions, so they change even when the design does not.
                 _DesignStatisticsGrid = null;
                 await RefreshDesignStatisticsAsync().ConfigureAwait(true);
+            }
+
+            if (FieldChanged)
+            {
+                await ShowChangedFieldAsync().ConfigureAwait(true);
+                return;
             }
 
             _Project.TopoGeometryDirty.MarkProposedDirty();

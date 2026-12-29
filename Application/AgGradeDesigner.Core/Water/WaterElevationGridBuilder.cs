@@ -1,3 +1,4 @@
+using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
@@ -23,6 +24,12 @@ namespace AgGradeDesigner.Core.Water
         {
             /// <summary>Row-major elevation samples in metres.</summary>
             public float[,] Dem { get; init; } = new float[0, 0];
+
+            /// <summary>
+            /// Cells in ignored areas, by row and column, or null for none. They are outside the field even when field
+            /// surrounds them, so water leaves at their edge. Other gaps inside the field are only missing data.
+            /// </summary>
+            public bool[,]? Ignored { get; init; }
 
             /// <summary>Grid row count.</summary>
             public int Rows { get; init; }
@@ -115,9 +122,10 @@ namespace AgGradeDesigner.Core.Water
                     Dem[Row, Col] = NO_DATA_VALUE;
             }
 
+            bool[,]? Ignored = Grid.Ignored.Rings.Count > 0 ? new bool[Rows, Cols] : null;
             foreach (GridBinData Bin in Grid.Bins)
             {
-                if (!Bin.Valid)
+                if (!Bin.Valid && !Bin.IsIgnored)
                     continue;
 
                 // Match AgGrade Field.BuildElevationGrid: row 0 is the northern edge (max bin Y).
@@ -125,6 +133,12 @@ namespace AgGradeDesigner.Core.Water
                 int Col = Bin.X - MinBinX;
                 if ((Row < 0) || (Row >= Rows) || (Col < 0) || (Col >= Cols))
                     continue;
+
+                if (Bin.IsIgnored)
+                {
+                    Ignored![Row, Col] = true;
+                    continue;
+                }
 
                 double Elevation = BasisSurface == WaterBasisSurfaceKind.Proposed ? Bin.ProposedM : Bin.ExistingM;
                 Dem[Row, Col] = (float)Elevation;
@@ -134,6 +148,7 @@ namespace AgGradeDesigner.Core.Water
             return new ElevationGrid
             {
                 Dem = Dem,
+                Ignored = Ignored,
                 Rows = Rows,
                 Cols = Cols,
                 CellSizeM = Grid.BinSizeM,
@@ -167,6 +182,7 @@ namespace AgGradeDesigner.Core.Water
             int Rows = Sampler.SampleHeight;
             int Cols = Sampler.SampleWidth;
             float[,] Dem = new float[Rows, Cols];
+            bool[,]? Ignored = Sampler.HasIgnored ? new bool[Rows, Cols] : null;
             bool HasValid = false;
             for (Int32 Row = 0; Row < Rows; Row++)
             {
@@ -176,6 +192,13 @@ namespace AgGradeDesigner.Core.Water
                     if (!Sampler.Valid[Index])
                     {
                         Dem[Row, Col] = NO_DATA_VALUE;
+                        if (Ignored != null)
+                        {
+                            Ignored[Row, Col] = Sampler.IsIgnored(
+                                Sampler.MaxLat - ((Sampler.MaxLat - Sampler.MinLat) * Row / Math.Max(1, Rows - 1)),
+                                Sampler.MinLon + ((Sampler.MaxLon - Sampler.MinLon) * Col / Math.Max(1, Cols - 1)));
+                        }
+
                         continue;
                     }
 
@@ -202,6 +225,7 @@ namespace AgGradeDesigner.Core.Water
             return new ElevationGrid
             {
                 Dem = Dem,
+                Ignored = Ignored,
                 Rows = Rows,
                 Cols = Cols,
                 CellSizeM = CellSizeM,
@@ -228,23 +252,26 @@ namespace AgGradeDesigner.Core.Water
                 return null;
 
             HaulGrid LeveledGrid = HaulSurfaceBuilder.ResolveLeveledGrid(Project.HaulData, Project, RouteScrubIndex);
-            return TryBuildFromLeveledHaulGrid(LeveledGrid);
+            return TryBuildFromLeveledHaulGrid(LeveledGrid, Project.HaulData.Ignored);
         }
 
         /// <summary>
         /// Builds an elevation grid from a leveled haul grid for tests and haul water analysis.
         /// </summary>
         /// <param name="LeveledGrid">Leveled haul grid in haul-builder row order (south at row 0).</param>
+        /// <param name="Areas">Areas that count as outside the field, or null for none.</param>
         /// <returns>Elevation grid with north at row 0, or null when no valid cells exist.</returns>
         internal static ElevationGrid? TryBuildFromLeveledHaulGrid
             (
-            HaulGrid LeveledGrid
+            HaulGrid LeveledGrid,
+            ExclusionRings? Areas = null
             )
         {
             if ((LeveledGrid.Width <= 0) || (LeveledGrid.Height <= 0))
                 return null;
 
             float[,] Dem = new float[LeveledGrid.Height, LeveledGrid.Width];
+            bool[,]? Ignored = Areas != null && Areas.Rings.Count > 0 ? new bool[LeveledGrid.Height, LeveledGrid.Width] : null;
             bool HasValid = false;
             for (Int32 Row = 0; Row < LeveledGrid.Height; Row++)
             {
@@ -255,6 +282,12 @@ namespace AgGradeDesigner.Core.Water
                     if (!LeveledGrid.Valid[SourceRow, Col])
                     {
                         Dem[Row, Col] = NO_DATA_VALUE;
+                        if (Ignored != null)
+                        {
+                            (double X, double Y) = LeveledGrid.CellCenterXy(Col, SourceRow);
+                            Ignored[Row, Col] = Areas!.Contains(X, Y);
+                        }
+
                         continue;
                     }
 
@@ -267,13 +300,14 @@ namespace AgGradeDesigner.Core.Water
                 return null;
 
             FieldBounds Bounds = HaulScrubFrameBuilder.ComputeGridBounds(LeveledGrid);
-            return BuildElevationGridFromDem(Dem, LeveledGrid.Height, LeveledGrid.Width, LeveledGrid.GridSizeM, Bounds);
+            return BuildElevationGridFromDem(Dem, Ignored, LeveledGrid.Height, LeveledGrid.Width, LeveledGrid.GridSizeM, Bounds);
         }
 
         /// <summary>
         /// Wraps a populated DEM and geographic bounds as an elevation grid.
         /// </summary>
         /// <param name="Dem">Row-major elevations with north at row 0.</param>
+        /// <param name="Ignored">Cells in ignored areas, or null for none.</param>
         /// <param name="Rows">Grid row count.</param>
         /// <param name="Cols">Grid column count.</param>
         /// <param name="CellSizeM">Cell size in metres.</param>
@@ -282,6 +316,7 @@ namespace AgGradeDesigner.Core.Water
         private static ElevationGrid BuildElevationGridFromDem
             (
             float[,] Dem,
+            bool[,]? Ignored,
             int Rows,
             int Cols,
             double CellSizeM,
@@ -291,6 +326,7 @@ namespace AgGradeDesigner.Core.Water
             return new ElevationGrid
             {
                 Dem = Dem,
+                Ignored = Ignored,
                 Rows = Rows,
                 Cols = Cols,
                 CellSizeM = CellSizeM,

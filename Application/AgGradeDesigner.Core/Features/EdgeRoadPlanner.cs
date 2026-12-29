@@ -94,15 +94,19 @@ namespace AgGradeDesigner.Core.Features
         /// <param name="Boundary">Field ring. It may be closed or open.</param>
         /// <param name="InsetM">Smallest distance from the edge to the centre of the road.</param>
         /// <param name="Unbuildable">Gives the metres of a road that the machine cannot build.</param>
+        /// <param name="Ignored">Areas that count as outside the field, or null for none. The edge goes round them.</param>
+        /// <param name="ClearM">Smallest distance from an ignored area to the centre of the road, so the machine never enters it.</param>
         public EdgeRoadPlanner
             (
             IReadOnlyList<(double X, double Y)> Boundary,
             double InsetM,
-            Func<IReadOnlyList<(double X, double Y)>, double> Unbuildable
+            Func<IReadOnlyList<(double X, double Y)>, double> Unbuildable,
+            IReadOnlyList<IReadOnlyList<(double X, double Y)>>? Ignored = null,
+            double ClearM = 0.0
             )
         {
             _Unbuildable = Unbuildable;
-            _Line = EdgeLine(Boundary, InsetM);
+            _Line = EdgeLine(Boundary, InsetM, Ignored ?? Array.Empty<IReadOnlyList<(double X, double Y)>>(), ClearM);
             _At = new double[_Line.Count + 1];
             for (int Index = 0; Index < _Line.Count; Index++)
                 _At[Index + 1] = _At[Index] + Distance(_Line[Index], _Line[(Index + 1) % _Line.Count]);
@@ -203,24 +207,28 @@ namespace AgGradeDesigner.Core.Features
         /// </summary>
         /// <param name="Boundary">Field ring.</param>
         /// <param name="InsetM">Distance in from the ring.</param>
+        /// <param name="Ignored">Areas that are cut out of the field first.</param>
+        /// <param name="ClearM">Smallest distance from an ignored area.</param>
         /// <returns>Counterclockwise points without a repeated last point. Empty when nothing is left inside.</returns>
         private static List<(double X, double Y)> EdgeLine
             (
             IReadOnlyList<(double X, double Y)> Boundary,
-            double InsetM
+            double InsetM,
+            IReadOnlyList<IReadOnlyList<(double X, double Y)>> Ignored,
+            double ClearM
             )
         {
             List<(double X, double Y)> Line = new List<(double X, double Y)>();
             if (Boundary.Count < 3)
                 return Line;
 
-            List<Coordinate> Ring = Boundary.Select(Point => new Coordinate(Point.X, Point.Y)).ToList();
-            if (!Ring[0].Equals2D(Ring[Ring.Count - 1]))
-                Ring.Add(Ring[0].Copy());
-
-            // A ring that touches itself is repaired by a buffer of nothing.
-            Geometry Field = new GeometryFactory().CreatePolygon(Ring.ToArray()).Buffer(0.0);
+            Geometry Field = ToArea(Boundary);
             BufferParameters Square = new BufferParameters(8, EndCapStyle.Round, JoinStyle.Mitre, 5.0);
+            // The machine may brush the field edge but not an ignored area, so straightening the line must not bring it closer there.
+            double GrowM = Math.Max(0.0, ClearM + STRAIGHTEN_M - (InsetM + STRAIGHTEN_SPARE_M));
+            foreach (IReadOnlyList<(double X, double Y)> Area in Ignored.Where(Area => Area.Count >= 3))
+                Field = Field.Difference(ToArea(Area).Buffer(GrowM, Square));
+
             Geometry Inside = TopologyPreservingSimplifier.Simplify(
                 Field.Buffer(-(InsetM + STRAIGHTEN_SPARE_M), Square),
                 STRAIGHTEN_M);
@@ -242,6 +250,23 @@ namespace AgGradeDesigner.Core.Features
                 Line.Reverse();
 
             return Line;
+        }
+
+        /// <summary>
+        /// Makes a ring into an area. A ring that touches itself is repaired by a buffer of nothing.
+        /// </summary>
+        /// <param name="Corners">Ring. It may be closed or open.</param>
+        /// <returns>The area inside.</returns>
+        private static Geometry ToArea
+            (
+            IReadOnlyList<(double X, double Y)> Corners
+            )
+        {
+            List<Coordinate> Ring = Corners.Select(Point => new Coordinate(Point.X, Point.Y)).ToList();
+            if (!Ring[0].Equals2D(Ring[Ring.Count - 1]))
+                Ring.Add(Ring[0].Copy());
+
+            return new GeometryFactory().CreatePolygon(Ring.ToArray()).Buffer(0.0);
         }
 
         /// <summary>

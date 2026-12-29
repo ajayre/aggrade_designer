@@ -130,6 +130,11 @@ namespace AgGradeDesigner.Core.Persistence
             if (InputsEl != null)
                 Project.DesignInputs = ReadDesignParameters(InputsEl);
 
+            // Before the ratio, because ignored exclusions change the ground it is measured on.
+            XElement? FeaturesEl = Root.Element(Ns + "Features");
+            if (FeaturesEl != null)
+                ReadFeatures(FeaturesEl, Project);
+
             Project.CopyCutFillRatioToHaul();
             XElement? HaulEl = Root.Element(Ns + "Haul");
             if (HaulEl != null)
@@ -140,10 +145,6 @@ namespace AgGradeDesigner.Core.Persistence
                 ReadWater(WaterEl, Project);
             else
                 Project.Water.ApplyDefaultSettingsIfNeeded();
-
-            XElement? FeaturesEl = Root.Element(Ns + "Features");
-            if (FeaturesEl != null)
-                ReadFeatures(FeaturesEl, Project);
 
             XElement? SlicesEl = Root.Element(Ns + "Slices");
             if (SlicesEl != null)
@@ -509,7 +510,7 @@ namespace AgGradeDesigner.Core.Persistence
                     new XAttribute("proposedM", Bin.ProposedM.ToString("G17", CultureInfo.InvariantCulture)),
                     new XAttribute("centroidLat", Bin.CentroidLat.ToString("G17", CultureInfo.InvariantCulture)),
                     new XAttribute("centroidLon", Bin.CentroidLon.ToString("G17", CultureInfo.InvariantCulture)),
-                    new XAttribute("valid", Bin.Valid ? "true" : "false"));
+                    new XAttribute("valid", Bin.IsInField ? "true" : "false"));
                 // Only a few bins are left out, so the others do not say so.
                 if (Bin.IsUnworked)
                     BinEl.Add(new XAttribute("unworked", "true"));
@@ -1091,6 +1092,8 @@ namespace AgGradeDesigner.Core.Persistence
                 XElement ExclusionEl = new XElement(Ns + "Obstruction",
                     new XAttribute("id", Exclusion.Id),
                     new XAttribute("name", Exclusion.Name));
+                if (Exclusion.IsIgnored)
+                    ExclusionEl.Add(new XAttribute("ignore", "true"));
                 foreach (FeatureVertex Vertex in Exclusion.Vertices)
                 {
                     ExclusionEl.Add(new XElement(Ns + "Vertex",
@@ -1182,7 +1185,10 @@ namespace AgGradeDesigner.Core.Persistence
                 if (string.IsNullOrWhiteSpace(Id) || (Vertices.Count < FieldFeatureSet.MIN_EXCLUSION_VERTICES))
                     continue;
 
-                Exclusions.Add(new ExclusionFeature(Id, Vertices, ExclusionFeature.WithoutOldDefault(Id, ParseAttrString(ExclusionEl, "name", ""))));
+                Exclusions.Add(new ExclusionFeature(Id, Vertices, ExclusionFeature.WithoutOldDefault(Id, ParseAttrString(ExclusionEl, "name", "")))
+                {
+                    IsIgnored = string.Equals(ExclusionEl.Attribute("ignore")?.Value, "true", StringComparison.OrdinalIgnoreCase)
+                });
             }
 
             Project.Features.Restore(
@@ -1194,6 +1200,7 @@ namespace AgGradeDesigner.Core.Persistence
                 ParseAttrInt(El, "nextReference", 1),
                 Exclusions,
                 ParseAttrInt(El, "nextObstruction", 1));
+            Project.ApplyIgnoredAreas();
         }
 
         /// <summary>

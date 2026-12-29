@@ -126,6 +126,59 @@ namespace AgGradeDesigner.Core.Tests.Integration
         }
 
         /// <summary>
+        /// The Ignore box takes the area out of a calculated design and rebuilds every view, and turning it off puts it back.
+        /// </summary>
+        /// <param name="HasDesign">False for a survey without a design.</param>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task IgnoreBox_TakesTheAreaOutOfTheField
+            (
+            bool HasDesign
+            )
+        {
+            await HeadlessAvaloniaBootstrap.RunOnUiThreadAsync(async () =>
+            {
+                MainWindowViewModel ViewModel = new MainWindowViewModel();
+                Load(ViewModel, "Shop Test Area C.agd");
+                ProjectDocument Calculated = Design.DesignBalancerTests.Calculated();
+                ViewModel.Project.DesignParameters = HasDesign ? Calculated.DesignParameters : null;
+                ViewModel.Project.DesignGrid = HasDesign ? Calculated.DesignGrid : null;
+                Design.DesignBalancerTests.BlockTheCut(Calculated);
+                ViewModel.Project.Features.AddExclusion(Calculated.Features.Exclusions[0].Vertices, "Yard");
+                Call(ViewModel, "RefreshAll");
+                ViewModel.Features.Reload();
+                int Rebuilds = 0;
+                ViewModel.PrepareViewerAsync = (_, _) =>
+                {
+                    Rebuilds++;
+                    return Task.FromResult(false);
+                };
+
+                int Points = ViewModel.Project.Survey!.UsedInteriorPoints.Count;
+                int Bins = ViewModel.Project.DesignGrid?.Bins.Count(Bin => Bin.Valid) ?? 0;
+                ExclusionFeatureRowViewModel Row = Assert.Single(ViewModel.Features.Exclusions);
+                Assert.False(Row.IsIgnored);
+                Row.IsIgnored = true;
+                await WaitAsync(() => Rebuilds == 1 && !ViewModel.IsProjectPanelBusy && !ViewModel.IsViewerBusy);
+                Assert.True(ViewModel.Project.Features.Exclusions[0].IsIgnored);
+                Assert.True(ViewModel.Project.IsModified);
+                Assert.True(ViewModel.Project.Survey.UsedInteriorPoints.Count < Points);
+                if (HasDesign)
+                {
+                    Assert.True(ViewModel.Project.DesignGrid!.Bins.Count(Bin => Bin.Valid) < Bins);
+                    Assert.True(DesignBalancer.IsAsCalculated(ViewModel.Project.DesignGrid, ViewModel.Project.DesignParameters!));
+                }
+
+                ViewModel.Features.Exclusions[0].IsIgnored = false;
+                await WaitAsync(() => Rebuilds == 2 && !ViewModel.IsProjectPanelBusy && !ViewModel.IsViewerBusy);
+                Assert.Equal(Points, ViewModel.Project.Survey.UsedInteriorPoints.Count);
+                Assert.Equal(Bins, ViewModel.Project.DesignGrid?.Bins.Count(Bin => Bin.Valid) ?? 0);
+                return true;
+            });
+        }
+
+        /// <summary>
         /// Cancel ends the calculation, keeps the haul that was there, and leaves the window ready to use.
         /// </summary>
         [Fact]

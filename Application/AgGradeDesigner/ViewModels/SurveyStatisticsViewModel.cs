@@ -1,5 +1,6 @@
 using System.Globalization;
 
+using AgGradeDesigner.Core;
 using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Survey;
@@ -104,8 +105,8 @@ namespace AgGradeDesigner.ViewModels
             HasSurvey = true;
             Message = "";
 
-            InteriorCount = Survey.InteriorPoints.Count;
-            BoundaryCount = Survey.BoundaryPoints.Count;
+            InteriorCount = Survey.UsedInteriorPoints.Count;
+            BoundaryCount = Survey.UsedBoundaryPoints.Count;
             BenchmarkCount = Survey.Benchmarks.Count;
             TotalPoints = InteriorCount + BoundaryCount + BenchmarkCount;
 
@@ -114,7 +115,8 @@ namespace AgGradeDesigner.ViewModels
                 List<(double Lat, double Lon)> Ring = new List<(double Lat, double Lon)>();
                 foreach (TopologyPoint Pt in Survey.BoundaryPoints)
                     Ring.Add((Pt.Latitude, Pt.Longitude));
-                double Acres = PolygonArea.ComputeAreaAcresFromLatLonRing(Ring);
+                double IgnoredM2 = Survey.Ignored.AreaWithinM2(BoundaryMask.BuildUtmRing(BoundaryMask.OrderBoundaryLatLon(Ring)));
+                double Acres = PolygonArea.ComputeAreaAcresFromLatLonRing(Ring) - (IgnoredM2 / FieldConstants.SQUARE_METERS_PER_ACRE);
                 AreaAcres = DisplayUnitFormatter.FormatAreaFromAcres(Acres, DisplayUnits);
             }
             else
@@ -139,9 +141,9 @@ namespace AgGradeDesigner.ViewModels
                 if (Elevation > Max) Max = Elevation;
             }
 
-            foreach (TopologyPoint Pt in Survey.InteriorPoints)
+            foreach (TopologyPoint Pt in Survey.UsedInteriorPoints)
                 Consider(Pt.ExistingElevation);
-            foreach (TopologyPoint Pt in Survey.BoundaryPoints)
+            foreach (TopologyPoint Pt in Survey.UsedBoundaryPoints)
                 Consider(Pt.ExistingElevation);
             foreach (Benchmark Bm in Survey.Benchmarks)
                 Consider(Bm.Elevation);

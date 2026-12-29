@@ -1,3 +1,4 @@
+using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Geo;
 
 namespace AgGradeDesigner.Core.Models
@@ -78,6 +79,25 @@ namespace AgGradeDesigner.Core.Models
 
         /// <summary>All bin cells including invalid padding outside the boundary.</summary>
         public List<GridBinData> Bins { get; set; } = new List<GridBinData>();
+
+        /// <summary>Areas that count as outside the field. Their bins are marked as ignored.</summary>
+        public ExclusionRings Ignored { get; private set; } = ExclusionRings.None;
+
+        /// <summary>
+        /// Marks the bins that count as outside the field, and unmarks the others.
+        /// </summary>
+        /// <param name="Areas">Outlines of the ignored areas.</param>
+        public void MarkIgnored
+            (
+            ExclusionRings Areas
+            )
+        {
+            Ignored = Areas;
+            foreach (GridBinData Bin in Bins)
+                Bin.IsIgnored = Areas.ContainsBin(this, Bin);
+
+            InvalidateBinIndex();
+        }
 
         /// <summary>Cached coordinate lookup table built from valid bins.</summary>
         private Dictionary<(int X, int Y), GridBinData>? _BinIndex;

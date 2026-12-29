@@ -78,11 +78,25 @@ namespace AgGradeDesigner.Core.Features
         /// <summary>Size of a cell of the reach map in metres. Smaller cells take longer to work out.</summary>
         private const double REACH_CELL_M = 1.0;
 
+        /// <summary>Extra room beside an ignored area, because the engine works on a grid.</summary>
+        private const double KEEP_OUT_SPARE_M = 0.25;
+
+        private const double HALF = 0.5;
+
         /// <summary>Haul engine's checker for this field and machine.</summary>
         private readonly HaulBuilder.RoadChecker _Checker;
 
         /// <summary>Field ring in project metres. Empty when the field has no ring.</summary>
         private readonly List<(double X, double Y)> _Ring = new List<(double X, double Y)>();
+
+        /// <summary>Areas that count as outside the field, in project metres.</summary>
+        private readonly IReadOnlyList<List<(double X, double Y)>> _Ignored;
+
+        /// <summary>Blade width in metres.</summary>
+        private readonly double _BladeWidthM;
+
+        /// <summary>Width of the machine in metres.</summary>
+        private readonly double _MachineWidthM;
 
         /// <summary>UTM zone of the field.</summary>
         private readonly int _Zone;
@@ -115,6 +129,9 @@ namespace AgGradeDesigner.Core.Features
                 LeaveFieldFt = Key.LeaveFieldFt
             };
             Options.KeepOut.AddRange(Key.Exclusions.Rings);
+            _Ignored = Key.Exclusions.Ignored.Rings;
+            _BladeWidthM = Key.BladeWidthMm / 1000.0;
+            _MachineWidthM = Key.EquipmentWidthFt * FieldConstants.METERS_PER_FOOT;
             _Checker = new HaulBuilder.RoadChecker(
                 Options,
                 new HaulBuilder.AgdField(Points, new List<HaulBuilder.AgdPoint>(), _Zone, _IsNorthern, 0.0, 0.0, 0));
@@ -306,7 +323,9 @@ namespace AgGradeDesigner.Core.Features
                     RoadCrossSection.ToeOffsetM(BedWidthM, HeightM, SideSlope),
                     Centre => _Checker.Check(HaulOptionsBuilder.ToRoadCentreline(Centre, BedWidthM, HeightM, SideSlope))
                         .Where(Part => !Part.CanBuild)
-                        .Sum(Part => Part.ToM - Part.FromM));
+                        .Sum(Part => Part.ToM - Part.FromM),
+                    _Ignored,
+                    ((LanesAcross(BedWidthM, HeightM, SideSlope) - 1) * _BladeWidthM * HALF) + (_MachineWidthM * HALF) + KEEP_OUT_SPARE_M);
                 _Edge = (BedWidthM, HeightM, SideSlope, Planner);
                 return Planner;
             }
@@ -349,7 +368,7 @@ namespace AgGradeDesigner.Core.Features
 
             if ((Points.Count == 0) && (Key.Survey != null))
             {
-                foreach (TopologyPoint Point in Key.Survey.InteriorPoints)
+                foreach (TopologyPoint Point in Key.Survey.UsedInteriorPoints)
                     Add(Point.Latitude, Point.Longitude);
             }
 

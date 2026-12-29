@@ -53,7 +53,8 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             double[,] Existing,
             double[,] Proposed,
             bool[,] Valid,
-            bool IncludesFeatures
+            bool IncludesFeatures,
+            ExclusionRings Ignored
             )
         {
             this.CellM = CellM;
@@ -66,7 +67,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             this.Valid = Valid;
             this.IncludesFeatures = IncludesFeatures;
             Drawn = (bool[,])Valid.Clone();
-            FillHoles();
+            FillHoles(Ignored);
         }
 
         /// <summary>Cell size in metres.</summary>
@@ -125,11 +126,11 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         {
             CutSheetSurface Design = WithoutFeatures(Project);
             ExclusionRings Rings = Design.Exclusions;
-            if (!HasFeatures(Project) || !Project.HasHaulData || Project.HaulData!.Payload.Grid is not HaulGrid Haul ||
+            if (!HasFeatures(Project) || !Project.HasHaulData || Project.HaulData!.Payload.Grid == null ||
                 !Project.HaulData.Payload.PlannedExclusions().Equals(Rings))
                 return Design;
 
-            CutSheetSurface Built = WithFeatures(Haul, Rings);
+            CutSheetSurface Built = WithFeatures(Project.HaulData.Grid, Rings);
             return IsCurrent(Built, Design, Project.Features, Rings) ? Built : Design;
         }
 
@@ -161,6 +162,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             ExclusionRings Rings
             )
         {
+            Ground = Ground.Without(Rings.Ignored);
             return new CutSheetSurface(
                 Ground.GridSizeM,
                 Ground.MinX,
@@ -170,7 +172,8 @@ namespace AgGradeDesigner.Core.Export.CutSheet
                 (double[,])Ground.Existing.Clone(),
                 (double[,])Ground.Target.Clone(),
                 Ground.Valid,
-                true).LeaveAlone(Rings);
+                true,
+                Rings.Ignored).LeaveAlone(Rings);
         }
 
         /// <summary>
@@ -214,15 +217,17 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         /// <summary>
         /// Gives heights to empty cells that have field on opposite sides.
         /// </summary>
+        /// <param name="Ignored">Areas that count as outside the field. They stay empty.</param>
         private void FillHoles
             (
+            ExclusionRings Ignored
             )
         {
             for (int Row = 0; Row < Rows; Row++)
             {
                 for (int Col = 0; Col < Cols; Col++)
                 {
-                    if (Valid[Row, Col])
+                    if (Valid[Row, Col] || Ignored.Contains(MinX + ((Col + CELL_MIDDLE) * CellM), MinY + ((Row + CELL_MIDDLE) * CellM)))
                         continue;
 
                     foreach ((int Up, int Across) in new[] { (0, 1), (1, 0) })
@@ -354,7 +359,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
             if (Boundary != null)
             {
                 List<(double X, double Y)> Ring = BoundaryMask.BuildUtmRing(Boundary);
-                double Ratio = PolygonArea.ComputeAreaSquareMetres(Ring) / (Known * Grid.BinSizeM * Grid.BinSizeM);
+                double Ratio = (PolygonArea.ComputeAreaSquareMetres(Ring) - Grid.Ignored.AreaWithinM2(Ring)) / (Known * Grid.BinSizeM * Grid.BinSizeM);
                 if (Ratio > COARSE_RATIO)
                     Valid = FillGaps(Grid, Ring, (int)Math.Ceiling(REACH_SPACINGS * Math.Sqrt(Ratio)), Existing, Proposed, Valid);
             }
@@ -368,7 +373,8 @@ namespace AgGradeDesigner.Core.Export.CutSheet
                 Existing,
                 Proposed,
                 Valid,
-                false);
+                false,
+                Grid.Ignored);
         }
 
         /// <summary>
@@ -400,7 +406,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
                 {
                     double X = Grid.OriginEastingM + ((Col + CELL_MIDDLE) * Grid.BinSizeM);
                     double Y = Grid.OriginNorthingM + ((Row + CELL_MIDDLE) * Grid.BinSizeM);
-                    if (Known[Row, Col] || !BoundaryMask.IsInsideBoundary(X, Y, Ring))
+                    if (Known[Row, Col] || !BoundaryMask.IsInsideBoundary(X, Y, Ring) || Grid.Ignored.Contains(X, Y))
                         continue;
 
                     double Weight = 0.0;

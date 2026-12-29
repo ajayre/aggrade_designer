@@ -305,16 +305,18 @@ namespace AgGradeDesigner.Rendering
                 {
                     // Prefer the explicit survey boundary ring when enough points exist.
                     List<(double Lat, double Lon)> Ring = FieldRenderer.BuildOrderedBoundaryLatLon(Project.Survey);
-                    AppendScreenPolyline(
-                        BorderLines,
-                        Ring,
-                        CentreLat,
-                        CentreLon,
-                        MetresPerPixel,
-                        MapViewport,
-                        PlanViewProjection.DEPTH_BORDER,
-                        SKColors.Black,
-                        CloseLoop: true);
+                    foreach (IReadOnlyList<(double Lat, double Lon)> Part in FieldBorder.VisibleParts(Ring, Surface))
+                    {
+                        AppendScreenPolyline(
+                            BorderLines,
+                            Part,
+                            CentreLat,
+                            CentreLon,
+                            MetresPerPixel,
+                            MapViewport,
+                            PlanViewProjection.DEPTH_BORDER,
+                            SKColors.Black);
+                    }
                 }
                 else
                 {

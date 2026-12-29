@@ -371,6 +371,9 @@ namespace AgGradeDesigner.ViewModels
             (SurveyModel? Survey, DesignGrid? Design, ExclusionRings Exclusions) Source =
                 (Project.Survey, Project.HasDesign ? Project.DesignGrid : null, ExclusionRings.FromFeatures(Project.Features));
             // Equals looks at the outlines themselves. The != operator would find a new copy different every time.
+            if (Source.Design == null && Source.Survey!.UsedInteriorPoints.Count + Source.Survey.UsedBoundaryPoints.Count == 0)
+                return null;
+
             if (_Ground == null || !Source.Equals(_GroundSource))
             {
                 _Ground = Source.Design != null

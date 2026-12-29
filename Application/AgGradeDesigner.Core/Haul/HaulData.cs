@@ -190,7 +190,7 @@ namespace AgGradeDesigner.Core.Haul
             (
             )
         {
-            return new ExclusionRings(KeepOut.Select(Area => Area.X.Zip(Area.Y)));
+            return new ExclusionRings(KeepOut.Select(Area => Area.X.Zip(Area.Y)), KeepOut.Select(Area => Area.IsIgnored));
         }
     }
 
@@ -223,9 +223,49 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>Number of slider steps: one for each haul, then one for each landplane pass.</summary>
         public int RouteStepCount => Payload.OrderedPasses.Count + (Landplane?.Passes.Count ?? 0);
 
-        /// <summary>Ground before the first haul.</summary>
-        public HaulGrid Grid => Payload.Grid
-            ?? throw new InvalidOperationException("The haul plan has no ground. Generate it again.");
+        /// <summary>Areas that count as outside the field now, whether or not the plan was made without them.</summary>
+        [JsonIgnore]
+        public ExclusionRings Ignored { get; private set; } = ExclusionRings.None;
+
+        /// <summary>The saved ground, and the same ground without the ignored areas.</summary>
+        private (HaulGrid Saved, HaulGrid Shown)? _Ground;
+
+        /// <summary>Ground before the first haul, without the ignored areas.</summary>
+        public HaulGrid Grid
+        {
+            get
+            {
+                HaulGrid Saved = Payload.Grid
+                    ?? throw new InvalidOperationException("The haul plan has no ground. Generate it again.");
+                lock (_Gate)
+                {
+                    // Callers compare grids by reference, so the same one is given until something changes.
+                    if (_Ground == null || !ReferenceEquals(_Ground.Value.Saved, Saved))
+                        _Ground = (Saved, Saved.Without(Ignored));
+
+                    return _Ground.Value.Shown;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Sets the areas that count as outside the field.
+        /// </summary>
+        /// <param name="Areas">Outlines of the ignored areas.</param>
+        public void SetIgnored
+            (
+            ExclusionRings Areas
+            )
+        {
+            lock (_Gate)
+            {
+                if (Areas.Equals(Ignored))
+                    return;
+
+                Ignored = Areas;
+                _Ground = null;
+            }
+        }
 
         /// <summary>
         /// Lists the hauls whose work shows on the ground at a slider step.

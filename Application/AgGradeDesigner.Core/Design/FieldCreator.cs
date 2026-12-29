@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using AgGradeDesigner.Core;
+using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Survey;
@@ -281,6 +282,7 @@ namespace AgGradeDesigner.Core.Design
                 CompositeSlopePercent = CompositeSlopePct,
                 Bins = BinRows
             };
+            Grid.MarkIgnored(Survey.Ignored);
 
             // No single plane was solved, so the average one is measured, the same as for an imported design of any shape.
             if (Parameters.HasRidge && !Parameters.UseExistingTopology)
@@ -1921,6 +1923,13 @@ namespace AgGradeDesigner.Core.Design
             MaxX = double.MinValue;
             MaxY = double.MinValue;
             List<(double X, double Y)> BoundaryXY = new List<(double X, double Y)>();
+            ExclusionRings Ignored = Survey.Ignored;
+            bool HasIgnored = Ignored.Rings.Count > 0;
+            List<(double E, double N, double Z, bool IsBoundary, double Lat, double Lon)> UsedPoints = HasIgnored
+                ? UtmPoints.Where(Point => !Ignored.Contains(Point.E, Point.N)).ToList()
+                : UtmPoints;
+            if (UsedPoints.Count == 0)
+                throw new InvalidDataException("The ignored exclusions cover the whole field.");
 
             foreach ((double E, double N, double Z, bool IsBoundary, double Lat, double Lon) T in UtmPoints)
             {
@@ -1956,7 +1965,30 @@ namespace AgGradeDesigner.Core.Design
                 ? BuildValidMaskFromBoundary(BoundaryXY, MinX, MinY, GridW, GridH)
                 : BuildValidMaskFromObservedPoints(UtmPoints, MinX, MinY, GridW, GridH);
 
-            double[] FilledZ = BuildFielddesignSurface(UtmPoints, MinX, MinY, GridW, GridH, ValidMask);
+            bool[] IgnoredMask = new bool[GridW * GridH];
+            for (int Cell = 0; HasIgnored && Cell < IgnoredMask.Length; Cell++)
+            {
+                IgnoredMask[Cell] = Ignored.Contains(
+                    MinX + (((Cell % GridW) + FieldConstants.BIN_CENTER_OFFSET) * FieldConstants.BIN_SIZE_M),
+                    MinY + (((Cell / GridW) + FieldConstants.BIN_CENTER_OFFSET) * FieldConstants.BIN_SIZE_M));
+            }
+
+            bool[] UsedMask = ValidMask.Select((IsValid, Cell) => IsValid && !IgnoredMask[Cell]).ToArray();
+            if (HasIgnored && !UsedMask.Contains(true))
+                throw new InvalidDataException("The ignored exclusions cover the whole field.");
+
+            // The ground beside an ignored area is found without the points in it, or a building would raise the ground around it.
+            double[] FilledZ = BuildFielddesignSurface(UsedPoints, MinX, MinY, GridW, GridH, UsedMask);
+            if (HasIgnored)
+            {
+                // The ignored bins keep their own ground, so it is there when the area is put back into the field.
+                double[] WholeZ = BuildFielddesignSurface(UtmPoints, MinX, MinY, GridW, GridH, ValidMask);
+                for (int Cell = 0; Cell < FilledZ.Length; Cell++)
+                {
+                    if (IgnoredMask[Cell])
+                        FilledZ[Cell] = WholeZ[Cell];
+                }
+            }
 
             ReportProgress("Building per-bin samples and solving design plane…");
             List<BinSample> Samples = new List<BinSample>(GridW * GridH);
@@ -1972,10 +2004,11 @@ namespace AgGradeDesigner.Core.Design
                     bool IsValid = ValidMask[Gi];
                     double ZInit = IsValid ? FilledZ[Gi] : FieldConstants.BIN_NO_DATA_SENTINEL;
 
-                    Samples.Add(new BinSample(Bx, By, ZInit, Cx, Cy, CLat, CLon, IsValid));
+                    Samples.Add(new BinSample(Bx, By, ZInit, Cx, Cy, CLat, CLon, IsValid) { IsIgnored = IgnoredMask[Gi] });
                 }
             }
 
+            List<BinSample> Used = HasIgnored ? Samples.Where(S => !S.IsIgnored).ToList() : Samples;
             if (UseExistingTopology)
             {
                 ReportProgress("Copying existing surface to proposed…");
@@ -2000,7 +2033,7 @@ namespace AgGradeDesigner.Core.Design
             {
                 ReportProgress("Solving cut/fill ratio (plane offset)…");
                 double BinArea = FieldConstants.BIN_SIZE_M * FieldConstants.BIN_SIZE_M;
-                List<BinSample> Ground = Samples
+                List<BinSample> Ground = Used
                     .Where(S => S.IsValid && S.ZInit != FieldConstants.BIN_NO_DATA_SENTINEL)
                     .ToList();
                 double[] TargetsM = Ridge.SolveTargetsM(Ground.Select(S => (S.EastingC, S.NorthingC, S.ZInit)).ToList(), BinArea);
@@ -2008,8 +2041,9 @@ namespace AgGradeDesigner.Core.Design
                 ReportProgress("Computing per-bin targets and volumes…");
                 TotalCutCy = 0;
                 TotalFillCy = 0;
+                // An ignored bin has no design, so its own ground stands in for one.
                 foreach (BinSample S in Samples)
-                    S.TargetZ = FieldConstants.BIN_NO_DATA_SENTINEL;
+                    S.TargetZ = S.ZInit;
                 for (int Cell = 0; Cell < TargetsM.Length; Cell++)
                     Ground[Cell].TargetZ = TargetsM[Cell];
             }
@@ -2019,7 +2053,7 @@ namespace AgGradeDesigner.Core.Design
                 PlaneA = A;
                 PlaneB = B;
                 ReportProgress("Solving cut/fill ratio (plane offset)…");
-                double CStar = SolveC(Samples, A, B, CutFillRatio, E0, N0, ImportM3, ExportM3);
+                double CStar = SolveC(Used, A, B, CutFillRatio, E0, N0, ImportM3, ExportM3);
 
                 ReportProgress("Computing per-bin targets and volumes…");
                 double BinArea = FieldConstants.BIN_SIZE_M * FieldConstants.BIN_SIZE_M;
@@ -2034,6 +2068,9 @@ namespace AgGradeDesigner.Core.Design
                     }
                     double Zf = A * (S.EastingC - E0) + B * (S.NorthingC - N0) + CStar;
                     S.TargetZ = Zf;
+                    if (S.IsIgnored)
+                        continue;
+
                     double D = S.ZInit - Zf;
                     if (D > 0)
                         VCutM3 += D * BinArea;
@@ -2062,7 +2099,7 @@ namespace AgGradeDesigner.Core.Design
             }
 
             int ValidBins = 0;
-            foreach (bool V in ValidMask)
+            foreach (bool V in UsedMask)
                 if (V) ValidBins++;
             ValidBinCount = ValidBins;
         }
@@ -2088,6 +2125,8 @@ namespace AgGradeDesigner.Core.Design
             public double TargetZ;
             /// <summary>True when the bin lies inside the valid field mask.</summary>
             public bool IsValid;
+            /// <summary>True when the bin is in an ignored area, so the design leaves it out.</summary>
+            public bool IsIgnored;
 
             /// <summary>
             /// Initializes a bin sample with grid indices, elevations, centroid coordinates, and validity.

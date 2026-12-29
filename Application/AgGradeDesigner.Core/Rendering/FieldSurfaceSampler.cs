@@ -833,7 +833,12 @@ namespace AgGradeDesigner.Core.Rendering
             if (BoundaryLatLon == null && Project.HasDesign)
                 BoundaryLatLon = FieldBoundaryResolver.Resolve(Project.Survey, Project.DesignGrid);
 
-            BuildFromSurvey(ResolveGround(Project), Resolution, Progress);
+            _Ignored = Project.Features.Exclusions.ToArray()
+                .Where(Exclusion => Exclusion.IsIgnored && Exclusion.Vertices.Count >= FieldFeatureSet.MIN_EXCLUSION_VERTICES)
+                .Select(Exclusion => BoundaryRingLookup.FromLatLon(Exclusion.Vertices.Select(Corner => (Corner.Latitude, Corner.Longitude)).ToList()))
+                .ToArray();
+            SurveyModel Ground = ResolveGround(Project);
+            BuildFromSurvey(Ground.WithoutIgnored(), Ground, Resolution, Progress);
 
             // intent: existing view stays tied to survey data; proposed uses a continuous design surface overlay (§2.4.14)
             if (Project.HasDesign && Project.DesignGrid != null)
@@ -841,6 +846,55 @@ namespace AgGradeDesigner.Core.Rendering
 
             LeaveExclusionsAlone(ExclusionRings.FromFeatures(Project.Features));
             ApplyFinalBoundaryClip();
+        }
+
+        /// <summary>Areas that count as outside the field, in latitude and longitude.</summary>
+        private BoundaryRingLookup[] _Ignored = Array.Empty<BoundaryRingLookup>();
+
+        /// <summary>True when part of the field is ignored.</summary>
+        public bool HasIgnored => _Ignored.Length > 0;
+
+        /// <summary>
+        /// Tells whether a place is in an area that counts as outside the field.
+        /// </summary>
+        /// <param name="Lat">Latitude in decimal degrees.</param>
+        /// <param name="Lon">Longitude in decimal degrees.</param>
+        /// <returns>True inside an ignored exclusion.</returns>
+        public bool IsIgnored
+            (
+            double Lat,
+            double Lon
+            )
+        {
+            foreach (BoundaryRingLookup Area in _Ignored)
+            {
+                if (Area.IsInside(Lon, Lat))
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Clears the samples in ignored areas. It comes last, because smoothing and filling reach into them.
+        /// </summary>
+        private void ClipIgnored
+            (
+            )
+        {
+            if (!HasIgnored)
+                return;
+
+            Parallel.For(0, SampleHeight, Sy =>
+            {
+                double Lat = MaxLat - ((MaxLat - MinLat) * Sy / Math.Max(1, SampleHeight - 1));
+                for (int Sx = 0; Sx < SampleWidth; Sx++)
+                {
+                    int Idx = (Sy * SampleWidth) + Sx;
+                    if (Valid[Idx] && IsIgnored(Lat, MinLon + ((MaxLon - MinLon) * Sx / Math.Max(1, SampleWidth - 1))))
+                        Valid[Idx] = false;
+                }
+            });
         }
 
         /// <summary>
@@ -893,7 +947,7 @@ namespace AgGradeDesigner.Core.Rendering
             List<GridBinData> Bins = Project.DesignGrid.Bins
                 .Where(Bin => Bin.Valid && Bin.ExistingM != FieldConstants.BIN_NO_DATA_SENTINEL)
                 .ToList();
-            if (Bins.Count < Survey.InteriorPoints.Count * FILLED_GRID_FACTOR)
+            if (Bins.Count < Survey.UsedInteriorPoints.Count * FILLED_GRID_FACTOR)
                 return Survey;
 
             Project.DesignGrid.EnsureCentroidsFromUtm();
@@ -1094,6 +1148,7 @@ namespace AgGradeDesigner.Core.Rendering
             HaulLeveledMinElevation = Source.HaulLeveledMinElevation;
             HaulLeveledMaxElevation = Source.HaulLeveledMaxElevation;
             BoundaryLatLon = Source.BoundaryLatLon;
+            _Ignored = Source._Ignored;
             _RingLookup = Source._RingLookup;
         }
 
@@ -2602,6 +2657,7 @@ namespace AgGradeDesigner.Core.Rendering
             )
         {
             ClipValidToBoundaryLatLon();
+            ClipIgnored();
             RecomputeElevationExtentsFromValid();
             InvalidateContourCache();
             InvalidateColorMapCache();
@@ -3570,6 +3626,8 @@ namespace AgGradeDesigner.Core.Rendering
 
         /// <param name="Survey">Survey model with topology points.</param>
 
+        /// <param name="WholeSurvey">The same points with the ones in ignored areas. They set the extent of the raster.</param>
+
         /// <param name="Resolution">Sample grid resolution per axis.</param>
 
         private void BuildFromSurvey
@@ -3577,6 +3635,8 @@ namespace AgGradeDesigner.Core.Rendering
             (
 
             SurveyModel Survey,
+
+            SurveyModel WholeSurvey,
 
             int Resolution,
 
@@ -3607,7 +3667,7 @@ namespace AgGradeDesigner.Core.Rendering
 
             List<(double X, double Y)>? BoundaryRing = BuildBoundaryRing(Survey);
 
-            ComputeExtent(BoundaryRing, null, Survey, out double ExtMinLat, out double ExtMaxLat, out double ExtMinLon, out double ExtMaxLon);
+            ComputeExtent(BoundaryRing, null, WholeSurvey, out double ExtMinLat, out double ExtMaxLat, out double ExtMinLon, out double ExtMaxLon);
 
             MinLat = ExtMinLat;
 
@@ -4146,6 +4206,9 @@ namespace AgGradeDesigner.Core.Rendering
         public bool IsInsideValidRegion(double Lat, double Lon)
         {
             if (Lat < MinLat || Lat > MaxLat || Lon < MinLon || Lon > MaxLon)
+                return false;
+
+            if (IsIgnored(Lat, Lon))
                 return false;
 
             if (BoundaryLatLon != null && BoundaryLatLon.Count >= MIN_BOUNDARY_VERTEX_COUNT)
@@ -4943,11 +5006,11 @@ namespace AgGradeDesigner.Core.Rendering
 
             {
 
-                foreach (TopologyPoint Pt in Project.Survey!.InteriorPoints)
+                foreach (TopologyPoint Pt in Project.Survey!.UsedInteriorPoints)
 
                     IncludeElevation(Pt.ExistingElevation, ref VMin, ref VMax);
 
-                foreach (TopologyPoint Pt in Project.Survey.BoundaryPoints)
+                foreach (TopologyPoint Pt in Project.Survey.UsedBoundaryPoints)
 
                     IncludeElevation(Pt.ExistingElevation, ref VMin, ref VMax);
 

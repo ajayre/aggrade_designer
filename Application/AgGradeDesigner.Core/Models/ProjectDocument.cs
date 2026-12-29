@@ -1,3 +1,4 @@
+using AgGradeDesigner.Core.Ai.SurfaceTools;
 using AgGradeDesigner.Core.Design;
 using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Haul;
@@ -33,6 +34,14 @@ namespace AgGradeDesigner.Core.Models
         /// <summary>Supported AgDesign schema version string.</summary>
         public const string SCHEMA_VERSION = "1.0";
 
+        private SurveyModel? _Survey;
+        private DesignGrid? _DesignGrid;
+        private HaulData? _HaulData;
+        private FieldFeatureSet _Features = new FieldFeatureSet();
+
+        /// <summary>Exclusions that are ignored. The survey, the design and the haul plan all leave out the same ones.</summary>
+        private ExclusionRings _Ignored = ExclusionRings.None;
+
         /// <summary>UTC timestamp when the project was first created.</summary>
         public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
 
@@ -40,7 +49,15 @@ namespace AgGradeDesigner.Core.Models
         public DateTime ModifiedUtc { get; set; } = DateTime.UtcNow;
 
         /// <summary>Loaded survey points and benchmarks, or null when no survey is present.</summary>
-        public SurveyModel? Survey { get; set; }
+        public SurveyModel? Survey
+        {
+            get => _Survey;
+            set
+            {
+                _Survey = value;
+                _Survey?.SetIgnored(_Ignored);
+            }
+        }
 
         /// <summary>Original format of the survey data embedded in or linked from the project.</summary>
         public SurveySourceFormat SurveySourceFormat { get; set; } = SurveySourceFormat.None;
@@ -60,19 +77,44 @@ namespace AgGradeDesigner.Core.Models
         public DesignParameters? ShownDesign => DesignInputs ?? DesignParameters;
 
         /// <summary>Computed design grid, or null before a design is computed.</summary>
-        public DesignGrid? DesignGrid { get; set; }
+        public DesignGrid? DesignGrid
+        {
+            get => _DesignGrid;
+            set
+            {
+                _DesignGrid = value;
+                if (_DesignGrid != null && !_DesignGrid.Ignored.Equals(_Ignored))
+                    _DesignGrid.MarkIgnored(_Ignored);
+            }
+        }
 
         /// <summary>Haul-planning parameters owned by the open project.</summary>
         public HaulSettings HaulSettings { get; set; } = new HaulSettings();
 
         /// <summary>Computed haul-planning results, or null before haul is generated.</summary>
-        public HaulData? HaulData { get; set; }
+        public HaulData? HaulData
+        {
+            get => _HaulData;
+            set
+            {
+                _HaulData = value;
+                _HaulData?.SetIgnored(_Ignored);
+            }
+        }
 
         /// <summary>Water settings and persisted existing/proposed water layer caches.</summary>
         public WaterLayerState Water { get; set; } = new WaterLayerState();
 
         /// <summary>Wells and roads placed on the field.</summary>
-        public FieldFeatureSet Features { get; set; } = new FieldFeatureSet();
+        public FieldFeatureSet Features
+        {
+            get => _Features;
+            set
+            {
+                _Features = value;
+                ApplyIgnoredAreas();
+            }
+        }
 
         /// <summary>Slice lines for cross sections.</summary>
         public SliceSet Slices { get; set; } = new SliceSet();
@@ -140,6 +182,29 @@ namespace AgGradeDesigner.Core.Models
                 return;
 
             ImportedName = System.IO.Path.GetFileNameWithoutExtension(ImportPath);
+        }
+
+        /// <summary>
+        /// Leaves the ignored exclusions out of the survey, the design and the haul plan, and puts back the ones that are
+        /// no longer ignored. Call it when an exclusion is added, moved, deleted, or its Ignore box is changed.
+        /// The design becomes a new grid, so everything worked out from the old one is worked out again.
+        /// </summary>
+        /// <returns>True when the ground that counts has changed.</returns>
+        public bool ApplyIgnoredAreas
+            (
+            )
+        {
+            ExclusionRings Now = ExclusionRings.FromFeatures(_Features).Ignored;
+            if (Now.Equals(_Ignored))
+                return false;
+
+            _Ignored = Now;
+            _Survey?.SetIgnored(Now);
+            _HaulData?.SetIgnored(Now);
+            if (_DesignGrid != null)
+                DesignGrid = DesignGridCloner.Clone(_DesignGrid);
+
+            return true;
         }
 
         /// <summary>

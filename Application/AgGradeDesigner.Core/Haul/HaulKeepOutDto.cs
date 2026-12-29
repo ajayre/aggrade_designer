@@ -10,5 +10,8 @@ namespace AgGradeDesigner.Core.Haul
 
         /// <summary>Northing of each corner.</summary>
         public List<double> Y { get; set; } = new List<double>();
+
+        /// <summary>True when the area was left out of the field altogether.</summary>
+        public bool IsIgnored { get; set; }
     }
 }

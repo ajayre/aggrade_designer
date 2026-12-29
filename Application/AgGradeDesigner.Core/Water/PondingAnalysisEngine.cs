@@ -40,6 +40,7 @@ namespace AgGradeDesigner.Core.Water
             Progress?.Report(WaterConstants.PROGRESS_START_PERCENT);
             RunPondingModel(
                 Grid.Dem,
+                Grid.Ignored,
                 Grid.Rows,
                 Grid.Cols,
                 Grid.CellSizeM,
@@ -540,6 +541,7 @@ namespace AgGradeDesigner.Core.Water
         private static void RunPondingModel
             (
             float[,] Dem,
+            bool[,]? Ignored,
             int Rows,
             int Cols,
             double CellSizeM,
@@ -567,7 +569,7 @@ namespace AgGradeDesigner.Core.Water
 
             Progress?.Report(WaterConstants.PROGRESS_DEM_READY_PERCENT);
             double CellArea = CellSizeM * CellSizeM;
-            double[] DepthInSink = ComputeDepthInSinkFromDem(DemFlat, Valid, Rows, Cols);
+            double[] DepthInSink = ComputeDepthInSinkFromDem(DemFlat, Valid, Ignored, Rows, Cols);
             D8Result D8 = ComputeD8Receiver(DemFlat, Valid, Rows, Cols, CellSizeM, CellSizeM);
 
             double Curve = Math.Clamp(CurveNumber, WaterConstants.MIN_SCS_CURVE_NUMBER, WaterConstants.MAX_SCS_CURVE_NUMBER);
@@ -691,11 +693,12 @@ namespace AgGradeDesigner.Core.Water
             (
             double[] Dem,
             bool[] Valid,
+            bool[,]? Ignored,
             int Rows,
             int Cols
             )
         {
-            double[] Filled = PriorityFloodFill(Dem, Valid, Rows, Cols);
+            double[] Filled = PriorityFloodFill(Dem, Valid, Ignored, Rows, Cols);
             double[] Depth = new double[Dem.Length];
             for (Int32 Index = 0; Index < Depth.Length; Index++)
                 Depth[Index] = Valid[Index] ? Math.Max(Filled[Index] - Dem[Index], 0.0) : 0.0;
@@ -707,12 +710,14 @@ namespace AgGradeDesigner.Core.Water
         /// Marks the cells without data that lie outside the field, as opposed to gaps enclosed by it.
         /// </summary>
         /// <param name="Valid">True for each cell with an elevation.</param>
+        /// <param name="Ignored">Cells in ignored areas, or null for none.</param>
         /// <param name="Rows">Grid row count.</param>
         /// <param name="Cols">Grid column count.</param>
-        /// <returns>True for each cell without data that is joined to the grid border by other such cells.</returns>
+        /// <returns>True for each cell without data that is joined to the grid border or an ignored area by other such cells.</returns>
         private static bool[] FindOutsideCells
             (
             bool[] Valid,
+            bool[,]? Ignored,
             int Rows,
             int Cols
             )
@@ -743,6 +748,16 @@ namespace AgGradeDesigner.Core.Water
             {
                 Visit(0, Col);
                 Visit(Rows - 1, Col);
+            }
+
+            // An ignored area is outside the field even when field surrounds it.
+            for (Int32 Row = 0; (Ignored != null) && (Row < Rows); Row++)
+            {
+                for (Int32 Col = 0; Col < Cols; Col++)
+                {
+                    if (Ignored[Row, Col])
+                        Visit(Row, Col);
+                }
             }
 
             // Water crosses cell corners, so two field cells that meet at a corner close a gap: spread by sides only.
@@ -796,6 +811,7 @@ namespace AgGradeDesigner.Core.Water
             (
             double[] Dem,
             bool[] Valid,
+            bool[,]? Ignored,
             int Rows,
             int Cols
             )
@@ -805,7 +821,7 @@ namespace AgGradeDesigner.Core.Water
             PriorityQueue<(int Row, int Col), double> Queue = new PriorityQueue<(int Row, int Col), double>();
 
             // intent: water can leave at any edge of the field, not only where the field touches the grid rectangle
-            bool[] Outside = FindOutsideCells(Valid, Rows, Cols);
+            bool[] Outside = FindOutsideCells(Valid, Ignored, Rows, Cols);
             for (Int32 Row = 0; Row < Rows; Row++)
             {
                 for (Int32 Col = 0; Col < Cols; Col++)

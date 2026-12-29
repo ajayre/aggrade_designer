@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using System.Text;
 
 using AgGradeDesigner.Core;
+using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.IO;
 using AgGradeDesigner.Core.Models;
@@ -193,6 +194,7 @@ namespace AgGradeDesigner.Core.Survey
             SurveyModel Copy = new SurveyModel();
             Copy.MasterAbsoluteElevationM = MasterAbsoluteElevationM;
             Copy.LoadedFileFormat = LoadedFileFormat;
+            Copy.SetIgnored(Ignored);
             foreach (TopologyPoint Pt in InteriorPoints)
             {
                 Copy.InteriorPoints.Add(new TopologyPoint
@@ -218,6 +220,79 @@ namespace AgGradeDesigner.Core.Survey
                 Copy.Benchmarks.Add(new Benchmark(Bm.Location.Latitude, Bm.Location.Longitude, Bm.Name, Bm.Elevation));
             }
             return Copy;
+        }
+
+        /// <summary>Areas that count as outside the field. The points in them stay in the survey.</summary>
+        public ExclusionRings Ignored { get; private set; } = ExclusionRings.None;
+
+        /// <summary>Points outside the ignored areas, and the number of points in the survey when they were picked.</summary>
+        private (int Interior, int Boundary, List<TopologyPoint> InteriorUsed, List<TopologyPoint> BoundaryUsed)? _Used;
+
+        /// <summary>Interior points that are not in an ignored area. Use these for heights.</summary>
+        public IReadOnlyList<TopologyPoint> UsedInteriorPoints => PickUsed().Interior;
+
+        /// <summary>
+        /// Boundary points that are not in an ignored area. Use these for heights. The outline of the field needs all of them.
+        /// </summary>
+        public IReadOnlyList<TopologyPoint> UsedBoundaryPoints => PickUsed().Boundary;
+
+        /// <summary>
+        /// Sets the areas that count as outside the field.
+        /// </summary>
+        /// <param name="Areas">Outlines of the ignored areas.</param>
+        public void SetIgnored
+            (
+            ExclusionRings Areas
+            )
+        {
+            Ignored = Areas;
+            _Used = null;
+        }
+
+        /// <summary>
+        /// Gives the survey without the points in ignored areas.
+        /// </summary>
+        /// <returns>This survey when nothing is ignored, otherwise one that shares the other points.</returns>
+        public SurveyModel WithoutIgnored
+            (
+            )
+        {
+            if (Ignored.Rings.Count == 0)
+                return this;
+
+            SurveyModel Used = new SurveyModel();
+            Used.InteriorPoints.AddRange(UsedInteriorPoints);
+            Used.BoundaryPoints.AddRange(UsedBoundaryPoints);
+            return Used;
+        }
+
+        /// <summary>
+        /// Picks the points outside the ignored areas. The answer is kept, because the views ask for it on every frame.
+        /// </summary>
+        /// <returns>Interior and boundary points.</returns>
+        private (List<TopologyPoint> Interior, List<TopologyPoint> Boundary) PickUsed
+            (
+            )
+        {
+            ExclusionRings Areas = Ignored;
+            if (Areas.Rings.Count == 0)
+                return (InteriorPoints, BoundaryPoints);
+
+            (int Interior, int Boundary, List<TopologyPoint> InteriorUsed, List<TopologyPoint> BoundaryUsed)? Known = _Used;
+            // An import can add points to the same survey.
+            if (Known == null || Known.Value.Interior != InteriorPoints.Count || Known.Value.Boundary != BoundaryPoints.Count)
+            {
+                bool IsUsed(TopologyPoint Point)
+                {
+                    UTM.UTMCoordinate Place = UTM.FromLatLon(Point.Latitude, Point.Longitude);
+                    return !Areas.Contains(Place.Easting, Place.Northing);
+                }
+
+                Known = (InteriorPoints.Count, BoundaryPoints.Count, InteriorPoints.Where(IsUsed).ToList(), BoundaryPoints.Where(IsUsed).ToList());
+                _Used = Known;
+            }
+
+            return (Known.Value.InteriorUsed, Known.Value.BoundaryUsed);
         }
 
         /// <summary>

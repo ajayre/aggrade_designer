@@ -6,7 +6,7 @@ namespace AgGradeDesigner.Core.Features
     /// <summary>
     /// The outlines of a project's exclusions in project metres, as the haul engine gets them.
     /// It is a copy, so a background thread can use it while the user goes on editing.
-    /// Two are equal when they have the same outlines in the same order.
+    /// Two are equal when they have the same outlines in the same order, and the same ones are ignored.
     /// </summary>
     public sealed class ExclusionRings : IEquatable<ExclusionRings>
     {
@@ -16,20 +16,38 @@ namespace AgGradeDesigner.Core.Features
         /// <summary>From the corner of a bin to its middle, in bins.</summary>
         private const double BIN_MIDDLE = 0.5;
 
+        /// <summary>Rows and columns of places looked at to measure an area.</summary>
+        private const int AREA_STEPS = 400;
+
         /// <summary>One ring of corners for each exclusion.</summary>
         private readonly List<List<(double X, double Y)>> _Rings;
+
+        /// <summary>For each ring, whether its area counts as outside the field.</summary>
+        private readonly List<bool> _IsIgnored;
+
+        /// <summary>No outlines.</summary>
+        static public ExclusionRings None { get; } = new ExclusionRings(Array.Empty<List<(double X, double Y)>>());
 
         /// <summary>
         /// Keeps a set of rings.
         /// </summary>
         /// <param name="Rings">Rings in project metres.</param>
+        /// <param name="IsIgnored">For each ring, whether its area counts as outside the field. Null when none does.</param>
         public ExclusionRings
             (
-            IEnumerable<IEnumerable<(double X, double Y)>> Rings
+            IEnumerable<IEnumerable<(double X, double Y)>> Rings,
+            IEnumerable<bool>? IsIgnored = null
             )
         {
             _Rings = Rings.Select(Ring => Ring.ToList()).ToList();
+            _IsIgnored = IsIgnored?.ToList() ?? _Rings.Select(_ => false).ToList();
+            Ignored = _IsIgnored.TrueForAll(Each => Each)
+                ? this
+                : new ExclusionRings(_Rings.Where((_, Index) => _IsIgnored[Index]), _IsIgnored.Where(Each => Each));
         }
+
+        /// <summary>The outlines whose areas count as outside the field.</summary>
+        public ExclusionRings Ignored { get; }
 
         /// <summary>One ring of corners for each exclusion, in project metres.</summary>
         public IReadOnlyList<List<(double X, double Y)>> Rings => _Rings;
@@ -45,13 +63,62 @@ namespace AgGradeDesigner.Core.Features
             )
         {
             // The views build on background threads, so this reads a copy in case one is added meanwhile.
-            return new ExclusionRings(Features.Exclusions.ToArray()
+            List<ExclusionFeature> Areas = Features.Exclusions.ToArray()
                 .Where(Exclusion => Exclusion.Vertices.Count >= FieldFeatureSet.MIN_EXCLUSION_VERTICES)
-                .Select(Exclusion => Exclusion.Vertices.Select(Vertex =>
+                .ToList();
+            return new ExclusionRings(
+                Areas.Select(Exclusion => Exclusion.Vertices.Select(Vertex =>
                 {
                     UTM.UTMCoordinate Point = UTM.FromLatLon(Vertex.Latitude, Vertex.Longitude);
                     return (Point.Easting, Point.Northing);
-                })));
+                })),
+                Areas.Select(Exclusion => Exclusion.IsIgnored));
+        }
+
+        /// <summary>
+        /// Tells whether an outline is one of these.
+        /// </summary>
+        /// <param name="Ring">Corners in project metres.</param>
+        /// <returns>True when one has the same corners.</returns>
+        public bool HasRing
+            (
+            IReadOnlyList<(double X, double Y)> Ring
+            )
+        {
+            return _Rings.Exists(Each => SameRing(Each, Ring));
+        }
+
+        /// <summary>
+        /// Measures how much of a field is inside the outlines. Areas that overlap count once.
+        /// </summary>
+        /// <param name="Field">Field edge in project metres.</param>
+        /// <returns>Square metres.</returns>
+        public double AreaWithinM2
+            (
+            IReadOnlyList<(double X, double Y)> Field
+            )
+        {
+            if (_Rings.Count == 0)
+                return 0.0;
+
+            double MinX = _Rings.Min(Ring => Ring.Min(Corner => Corner.X));
+            double MinY = _Rings.Min(Ring => Ring.Min(Corner => Corner.Y));
+            double StepX = (_Rings.Max(Ring => Ring.Max(Corner => Corner.X)) - MinX) / AREA_STEPS;
+            double StepY = (_Rings.Max(Ring => Ring.Max(Corner => Corner.Y)) - MinY) / AREA_STEPS;
+            int Inside = 0;
+            Parallel.For(0, AREA_STEPS, Row =>
+            {
+                int Found = 0;
+                for (int Col = 0; Col < AREA_STEPS; Col++)
+                {
+                    double X = MinX + ((Col + BIN_MIDDLE) * StepX);
+                    double Y = MinY + ((Row + BIN_MIDDLE) * StepY);
+                    Found += Contains(X, Y) && BoundaryMask.IsInsideBoundary(X, Y, Field) ? 1 : 0;
+                }
+
+                Interlocked.Add(ref Inside, Found);
+            });
+            return Inside * StepX * StepY;
         }
 
         /// <summary>
@@ -105,6 +172,7 @@ namespace AgGradeDesigner.Core.Features
         {
             return (Other != null) &&
                 (_Rings.Count == Other._Rings.Count) &&
+                _IsIgnored.SequenceEqual(Other._IsIgnored) &&
                 _Rings.Zip(Other._Rings).All(Pair => SameRing(Pair.First, Pair.Second));
         }
 
@@ -140,8 +208,8 @@ namespace AgGradeDesigner.Core.Features
         /// <returns>True when every corner is in the same place.</returns>
         static private bool SameRing
             (
-            List<(double X, double Y)> First,
-            List<(double X, double Y)> Second
+            IReadOnlyList<(double X, double Y)> First,
+            IReadOnlyList<(double X, double Y)> Second
             )
         {
             return (First.Count == Second.Count) &&

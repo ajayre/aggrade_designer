@@ -1276,7 +1276,7 @@ namespace AgGradeDesigner.Rendering
         {
             using SKPaint Paint = new SKPaint { Color = SURVEY_POINT_COLOR, IsAntialias = true, Style = SKPaintStyle.Fill };
             // Plot each interior survey point at its geographic screen position.
-            foreach (TopologyPoint Pt in Survey.InteriorPoints)
+            foreach (TopologyPoint Pt in Survey.UsedInteriorPoints)
             {
                 LatLonToScreen(Pt.Latitude, Pt.Longitude, CentreLat, CentreLon, MetresPerPixel, Viewport, out float X, out float Y);
                 Canvas.DrawCircle(X, Y, SURVEY_POINT_RADIUS, Paint);
@@ -1499,7 +1499,7 @@ namespace AgGradeDesigner.Rendering
         {
             if (Survey.BoundaryPoints.Count >= GeoConstants.MIN_POLYGON_VERTICES)
             {
-                DrawBoundaryRing2D(Canvas, Viewport, BuildOrderedBoundaryLatLon(Survey), CentreLat, CentreLon, MetresPerPixel);
+                DrawBoundaryRing2D(Canvas, Viewport, BuildOrderedBoundaryLatLon(Survey), Surface, CentreLat, CentreLon, MetresPerPixel);
                 return;
             }
 
@@ -1514,6 +1514,7 @@ namespace AgGradeDesigner.Rendering
             SKCanvas Canvas,
             SKRect Viewport,
             IReadOnlyList<(double Lat, double Lon)> Ring,
+            FieldSurfaceSampler Surface,
             double CentreLat,
             double CentreLon,
             double MetresPerPixel
@@ -1533,22 +1534,17 @@ namespace AgGradeDesigner.Rendering
             };
 
             using SKPath Path = new SKPath();
-            bool Started = false;
-            foreach ((double Lat, double Lon) in Ring)
+            foreach (IReadOnlyList<(double Lat, double Lon)> Part in FieldBorder.VisibleParts(Ring, Surface))
             {
-                LatLonToScreen(Lat, Lon, CentreLat, CentreLon, MetresPerPixel, Viewport, out float X, out float Y);
-                if (!Started)
-                {
-                    Path.MoveTo(X, Y);
-                    Started = true;
-                }
-                else
-                {
-                    Path.LineTo(X, Y);
-                }
+                Path.AddPoly(
+                    Part.Select(Corner =>
+                    {
+                        LatLonToScreen(Corner.Lat, Corner.Lon, CentreLat, CentreLon, MetresPerPixel, Viewport, out float X, out float Y);
+                        return new SKPoint(X, Y);
+                    }).ToArray(),
+                    close: !Surface.HasIgnored);
             }
 
-            Path.Close();
             Canvas.DrawPath(Path, Paint);
         }
 
@@ -1612,28 +1608,56 @@ namespace AgGradeDesigner.Rendering
                     StrokeCap = SKStrokeCap.Butt
                 };
 
-                List<(float X, float Y, double Depth)> ScreenRing = new List<(float X, float Y, double Depth)>(Ring.Count);
-                foreach ((double Lat, double Lon) in Ring)
+                foreach (IReadOnlyList<(double Lat, double Lon)> Part in FieldBorder.VisibleParts(Ring, Surface))
                 {
-                    double Elev = FlatPlane
-                        ? Surface.ResolveMinElevation(ContentView)
-                        : Surface.SampleScalar(ContentView, Lat, Lon);
-                    if (double.IsNaN(Elev))
+                    List<(float X, float Y, double Depth)> ScreenLine = new List<(float X, float Y, double Depth)>(Part.Count);
+                    foreach ((double Lat, double Lon) in Part)
                     {
-                        TopologyPoint? Match = Survey.BoundaryPoints.Find(P =>
-                            Math.Abs(P.Latitude - Lat) < BOUNDARY_COORDINATE_EPSILON && Math.Abs(P.Longitude - Lon) < BOUNDARY_COORDINATE_EPSILON);
-                        Elev = Match?.ExistingElevation ?? Surface.ResolveMinElevation(ContentView);
+                        double Elev = BorderElevation(Survey, Surface, ContentView, FlatPlane, Lat, Lon);
+                        Camera.Project(Lat, Lon, Elev, Viewport, FlatPlane, out float X, out float Y, out double Depth);
+                        ScreenLine.Add((X, Y, Depth));
                     }
 
-                    Camera.Project(Lat, Lon, Elev, Viewport, FlatPlane, out float X, out float Y, out double Depth);
-                    ScreenRing.Add((X, Y, Depth));
+                    TopoDepthOverlayDrawer.DrawDepthTestedPolyline3D(Canvas, ScreenLine, TopoDepth, Paint, Closed: false);
                 }
 
-                TopoDepthOverlayDrawer.DrawDepthTestedPolyline3D(Canvas, ScreenRing, TopoDepth, Paint, Closed: true);
                 return;
             }
 
             DrawValidRegionBorder3D(Canvas, Viewport, Surface, ContentView, Camera, FlatPlane, TopoDepth);
+        }
+
+        /// <summary>
+        /// Finds the height to draw the field outline at.
+        /// </summary>
+        /// <param name="Survey">Survey with the outline.</param>
+        /// <param name="Surface">Surface of the view.</param>
+        /// <param name="ContentView">View.</param>
+        /// <param name="FlatPlane">True when the view is drawn flat.</param>
+        /// <param name="Lat">Latitude in decimal degrees.</param>
+        /// <param name="Lon">Longitude in decimal degrees.</param>
+        /// <returns>Height in metres.</returns>
+        static internal double BorderElevation
+            (
+            SurveyModel Survey,
+            FieldSurfaceSampler Surface,
+            FieldContentView ContentView,
+            bool FlatPlane,
+            double Lat,
+            double Lon
+            )
+        {
+            if (FlatPlane)
+                return Surface.ResolveMinElevation(ContentView);
+
+            // Where the outline is cut off at an ignored area there is no survey point to fall back on.
+            double Elev = Surface.HasIgnored ? Surface.SampleScalarPastEdge(ContentView, Lat, Lon) : Surface.SampleScalar(ContentView, Lat, Lon);
+            if (!double.IsNaN(Elev))
+                return Elev;
+
+            TopologyPoint? Match = Survey.BoundaryPoints.Find(P =>
+                Math.Abs(P.Latitude - Lat) < BOUNDARY_COORDINATE_EPSILON && Math.Abs(P.Longitude - Lon) < BOUNDARY_COORDINATE_EPSILON);
+            return Match?.ExistingElevation ?? Surface.ResolveMinElevation(ContentView);
         }
 
         /// <summary>
@@ -2669,7 +2693,7 @@ namespace AgGradeDesigner.Rendering
             using SKPaint Paint = new SKPaint { Color = SURVEY_POINT_COLOR, IsAntialias = true, Style = SKPaintStyle.Fill };
 
             // Project interior points onto the sampled surface elevation in 3D.
-            foreach (TopologyPoint Pt in Survey.InteriorPoints)
+            foreach (TopologyPoint Pt in Survey.UsedInteriorPoints)
             {
                 double Elev = Surface.SampleExisting(Pt.Latitude, Pt.Longitude);
                 if (double.IsNaN(Elev))

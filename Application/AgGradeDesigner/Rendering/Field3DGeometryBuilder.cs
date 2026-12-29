@@ -45,8 +45,6 @@ namespace AgGradeDesigner.Rendering
         private const double MAX_OPACITY_UNIT = 1.0;
         /// <summary>Fraction used when averaging elevations at border segment endpoints.</summary>
         private const double BORDER_ELEVATION_AVERAGE_FRACTION = 0.5;
-        /// <summary>Coordinate tolerance when matching boundary point elevations.</summary>
-        private const double BOUNDARY_COORDINATE_EPSILON = 1e-8;
         /// <summary>Divisor mapping byte colour channels to GPU float range.</summary>
         private const float COLOR_CHANNEL_MAX = 255f;
         /// <summary>Opaque alpha for non-transparent clear colours.</summary>
@@ -1224,39 +1222,17 @@ namespace AgGradeDesigner.Rendering
 
             List<(double Lat, double Lon)> Ring = FieldRenderer.BuildOrderedBoundaryLatLon(Survey);
             SKColor Color = SKColors.Black;
-            for (int I = 0; I < Ring.Count; I++)
+            foreach (IReadOnlyList<(double Lat, double Lon)> Part in FieldBorder.VisibleParts(Ring, Surface))
             {
-                (double Lat0, double Lon0) = Ring[I];
-                (double Lat1, double Lon1) = Ring[(I + 1) % Ring.Count];
-                double Elev0 = SampleBorderElevation(Surface, Survey, ContentView, FlatPlane, Lat0, Lon0);
-                double Elev1 = SampleBorderElevation(Surface, Survey, ContentView, FlatPlane, Lat1, Lon1);
-                AppendLineSegment(LineVertices, ref DepthMin, ref DepthMax, LocalProjection, Camera, Lat0, Lon0, Lat1, Lon1, (Elev0 + Elev1) * BORDER_ELEVATION_AVERAGE_FRACTION, FlatPlane, FlatOverlayZLift, Color);
+                for (int I = 1; I < Part.Count; I++)
+                {
+                    (double Lat0, double Lon0) = Part[I - 1];
+                    (double Lat1, double Lon1) = Part[I];
+                    double Elev0 = FieldRenderer.BorderElevation(Survey, Surface, ContentView, FlatPlane, Lat0, Lon0);
+                    double Elev1 = FieldRenderer.BorderElevation(Survey, Surface, ContentView, FlatPlane, Lat1, Lon1);
+                    AppendLineSegment(LineVertices, ref DepthMin, ref DepthMax, LocalProjection, Camera, Lat0, Lon0, Lat1, Lon1, (Elev0 + Elev1) * BORDER_ELEVATION_AVERAGE_FRACTION, FlatPlane, FlatOverlayZLift, Color);
+                }
             }
-        }
-
-        /// <summary>
-        /// Resolves elevation at a boundary vertex for border line placement.
-        /// </summary>
-        static private double SampleBorderElevation
-            (
-            FieldSurfaceSampler Surface,
-            SurveyModel Survey,
-            FieldContentView ContentView,
-            bool FlatPlane,
-            double Lat,
-            double Lon
-            )
-        {
-            if (FlatPlane)
-                return Surface.ResolveMinElevation(ContentView);
-
-            double Elev = Surface.SampleScalar(ContentView, Lat, Lon);
-            if (!double.IsNaN(Elev))
-                return Elev;
-
-            TopologyPoint? Match = Survey.BoundaryPoints.Find(P =>
-                Math.Abs(P.Latitude - Lat) < BOUNDARY_COORDINATE_EPSILON && Math.Abs(P.Longitude - Lon) < BOUNDARY_COORDINATE_EPSILON);
-            return Match?.ExistingElevation ?? Surface.ResolveMinElevation(ContentView);
         }
 
         /// <summary>

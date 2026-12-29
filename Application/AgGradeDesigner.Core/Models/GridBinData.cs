@@ -23,8 +23,24 @@ namespace AgGradeDesigner.Core.Models
         /// <summary>Longitude of the bin centroid in decimal degrees.</summary>
         public double CentroidLon { get; set; }
 
-        /// <summary>True when the bin lies inside the field boundary and has valid elevations.</summary>
-        public bool Valid { get; set; }
+        /// <summary>True when the bin lies inside the field boundary and has elevations, whether or not it is ignored.</summary>
+        public bool IsInField { get; set; }
+
+        /// <summary>
+        /// True when the bin is inside an exclusion that is ignored. It keeps its elevations for when that is turned off.
+        /// <see cref="DesignGrid.MarkIgnored"/> sets it.
+        /// </summary>
+        public bool IsIgnored { get; set; }
+
+        /// <summary>
+        /// True when the bin counts as part of the field: it is inside the boundary, has elevations, and is not ignored.
+        /// Setting it sets <see cref="IsInField"/>.
+        /// </summary>
+        public bool Valid
+        {
+            get => IsInField && !IsIgnored;
+            set => IsInField = value;
+        }
 
         /// <summary>
         /// True when the design was balanced without this bin, because the scraper cannot work it: it is inside an

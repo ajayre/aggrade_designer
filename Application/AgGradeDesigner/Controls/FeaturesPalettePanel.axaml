@@ -364,6 +364,14 @@
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                         <TextBlock Classes="feature-label" FontWeight="SemiBold" MinWidth="160" Text="{Binding NameText}"/>
                                         <TextBlock Classes="feature-label" MinWidth="150" Text="{Binding SizeText}"/>
+                                        <CheckBox IsChecked="{Binding IsIgnored}"
+                                                  IsVisible="{Binding ShowEditButton}"
+                                                  MinHeight="0"
+                                                  Margin="8,0,0,0"
+                                                  VerticalAlignment="Center"
+                                                  ToolTip.Tip="Takes this area out of the field. Its ground is not shown, and is not used in designs or calculations.">
+                                            <TextBlock Classes="feature-label" Text="Ignore"/>
+                                        </CheckBox>
                                         <Button Classes="feature-edit-button"
                                                 Command="{Binding EditCommand}"
                                                 IsVisible="{Binding ShowEditButton}"

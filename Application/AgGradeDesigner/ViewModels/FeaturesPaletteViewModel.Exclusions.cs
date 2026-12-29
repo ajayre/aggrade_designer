@@ -123,6 +123,31 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
+        /// Takes the area of an exclusion out of the field, or puts it back.
+        /// </summary>
+        /// <param name="Id">Exclusion identifier.</param>
+        /// <param name="IsIgnored">True to take it out.</param>
+        private void SetExclusionIgnored
+            (
+            string Id,
+            bool IsIgnored
+            )
+        {
+            ExclusionFeature? Exclusion = _Project().Features.FindExclusion(Id);
+            if (_Session.IsActive || _IsBusy() || Exclusion == null)
+            {
+                // Shows the box as it was.
+                Reload();
+                return;
+            }
+
+            Exclusion.IsIgnored = IsIgnored;
+            _MarkModified();
+            _ExclusionsMoved();
+            UpdateExclusionFlags();
+        }
+
+        /// <summary>
         /// Rebuilds the Exclusions list from committed exclusions and the unsaved one.
         /// </summary>
         private void RebuildExclusions
@@ -142,7 +167,9 @@ namespace AgGradeDesigner.ViewModels
                     IsLiveEdit: Live,
                     IsAlternate: (Exclusions.Count % 2) == 1,
                     Edit: EditExclusion,
-                    Delete: DeleteExclusionAsync));
+                    Delete: DeleteExclusionAsync,
+                    IsIgnored: Exclusion.IsIgnored,
+                    SetIgnored: SetExclusionIgnored));
             }
 
             if ((_Session.Mode == FeatureEditMode.AddExclusion) && (_Session.EditableVertices.Count > 0))
@@ -155,7 +182,9 @@ namespace AgGradeDesigner.ViewModels
                     IsLiveEdit: true,
                     IsAlternate: (Exclusions.Count % 2) == 1,
                     Edit: _ => { },
-                    Delete: _ => Task.CompletedTask));
+                    Delete: _ => Task.CompletedTask,
+                    IsIgnored: false,
+                    SetIgnored: (_, _) => { }));
             }
         }
 

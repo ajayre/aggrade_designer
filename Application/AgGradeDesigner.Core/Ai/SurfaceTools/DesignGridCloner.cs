@@ -51,11 +51,12 @@ namespace AgGradeDesigner.Core.Ai.SurfaceTools
                     ProposedM = Bin.ProposedM,
                     CentroidLat = Bin.CentroidLat,
                     CentroidLon = Bin.CentroidLon,
-                    Valid = Bin.Valid,
+                    IsInField = Bin.IsInField,
                     IsUnworked = Bin.IsUnworked
                 });
             }
 
+            Copy.MarkIgnored(Source.Ignored);
             return Copy;
         }
 

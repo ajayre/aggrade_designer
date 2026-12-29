@@ -14,6 +14,9 @@ namespace AgGradeDesigner.ViewModels
         /// <summary>Called when the user clicks Delete for this exclusion.</summary>
         private readonly Func<string, Task> _Delete;
 
+        /// <summary>Called when the user changes the Ignore box for this exclusion.</summary>
+        private readonly Action<string, bool> _SetIgnored;
+
         /// <summary>
         /// Creates an exclusion row.
         /// </summary>
@@ -25,6 +28,8 @@ namespace AgGradeDesigner.ViewModels
         /// <param name="IsAlternate">True for the second, fourth, and later stripe.</param>
         /// <param name="Edit">Edit command handler.</param>
         /// <param name="Delete">Delete command handler. It asks the user to confirm.</param>
+        /// <param name="IsIgnored">True when the area counts as outside the field.</param>
+        /// <param name="SetIgnored">Ignore box handler.</param>
         public ExclusionFeatureRowViewModel
             (
             string Id,
@@ -34,7 +39,9 @@ namespace AgGradeDesigner.ViewModels
             bool IsLiveEdit,
             bool IsAlternate,
             Action<string> Edit,
-            Func<string, Task> Delete
+            Func<string, Task> Delete,
+            bool IsIgnored,
+            Action<string, bool> SetIgnored
             )
         {
             this.Id = Id;
@@ -45,6 +52,8 @@ namespace AgGradeDesigner.ViewModels
             _SizeText = SizeText;
             _Edit = Edit;
             _Delete = Delete;
+            _IsIgnored = IsIgnored;
+            _SetIgnored = SetIgnored;
         }
 
         /// <summary>Committed exclusion id, or a draft token.</summary>
@@ -66,6 +75,22 @@ namespace AgGradeDesigner.ViewModels
         /// <summary>Area and number of corners.</summary>
         [ObservableProperty]
         private string _SizeText;
+
+        /// <summary>True when the area counts as outside the field, and none of its ground is used or shown.</summary>
+        [ObservableProperty]
+        private bool _IsIgnored;
+
+        /// <summary>
+        /// Stores a change of the Ignore box.
+        /// </summary>
+        /// <param name="Value">True when the area is now ignored.</param>
+        partial void OnIsIgnoredChanged
+            (
+            bool Value
+            )
+        {
+            _SetIgnored(Id, Value);
+        }
 
         /// <summary>
         /// Starts edit mode for this exclusion.

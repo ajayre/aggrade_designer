@@ -40,6 +40,9 @@ namespace AgGradeDesigner.Core.Slices
         private readonly int _Reach;
         private readonly List<(double X, double Y)>? _Ring;
 
+        // Areas that count as outside the field. The heights around them must not fill them in.
+        private readonly ExclusionRings _Ignored;
+
         private SliceGround
             (
             double CellM,
@@ -49,9 +52,11 @@ namespace AgGradeDesigner.Core.Slices
             double[,] Original,
             double[,]? Current,
             double[,]? Proposed,
-            IReadOnlyList<(double Lat, double Lon)>? Boundary
+            IReadOnlyList<(double Lat, double Lon)>? Boundary,
+            ExclusionRings? Ignored = null
             )
         {
+            _Ignored = Ignored ?? ExclusionRings.None;
             _CellM = CellM;
             _MinX = MinX;
             _MinY = MinY;
@@ -70,7 +75,7 @@ namespace AgGradeDesigner.Core.Slices
                 Known += Cell ? 1 : 0;
 
             _Ring = BoundaryMask.BuildUtmRing(Boundary);
-            double Ratio = AreaM2(_Ring) / (Math.Max(1, Known) * CellM * CellM);
+            double Ratio = (AreaM2(_Ring) - _Ignored.AreaWithinM2(_Ring)) / (Math.Max(1, Known) * CellM * CellM);
             if (Ratio > COARSE_RATIO)
                 _Reach = (int)Math.Ceiling(REACH_SPACINGS * Math.Sqrt(Ratio));
         }
@@ -113,7 +118,8 @@ namespace AgGradeDesigner.Core.Slices
                 Original,
                 null,
                 Proposed,
-                Boundary);
+                Boundary,
+                Design.Ignored);
         }
 
         /// <summary>
@@ -173,15 +179,16 @@ namespace AgGradeDesigner.Core.Slices
             IReadOnlyList<(double Lat, double Lon)> Boundary
             )
         {
-            List<(double X, double Y, double Z)> Points = Survey.InteriorPoints
-                .Concat(Survey.BoundaryPoints)
+            List<(double X, double Y, double Z)> Points = Survey.UsedInteriorPoints
+                .Concat(Survey.UsedBoundaryPoints)
                 .Select(Point =>
                 {
                     UTM.UTMCoordinate Utm = UTM.FromLatLon(Point.Latitude, Point.Longitude);
                     return (Utm.Easting, Utm.Northing, Point.ExistingElevation);
                 })
                 .ToList();
-            double SpacingM = Math.Sqrt(AreaM2(BoundaryMask.BuildUtmRing(Boundary)) / Points.Count);
+            List<(double X, double Y)> Ring = BoundaryMask.BuildUtmRing(Boundary);
+            double SpacingM = Math.Sqrt((AreaM2(Ring) - Survey.Ignored.AreaWithinM2(Ring)) / Points.Count);
             double CellM = Math.Max(FieldConstants.BIN_SIZE_M, SpacingM * SURVEY_CELL_SHARE);
             double MinX = Points.Min(Point => Point.X);
             double MinY = Points.Min(Point => Point.Y);
@@ -199,7 +206,7 @@ namespace AgGradeDesigner.Core.Slices
                 Valid[Row, Col] = true;
             }
 
-            return new SliceGround(CellM, MinX, MinY, Valid, Original, null, null, Boundary);
+            return new SliceGround(CellM, MinX, MinY, Valid, Original, null, null, Boundary, Survey.Ignored);
         }
 
         /// <summary>
@@ -378,6 +385,9 @@ namespace AgGradeDesigner.Core.Slices
             CurrentM = 0.0;
             ProposedM = 0.0;
             double Weight = 0.0;
+            if (_Ignored.Contains(X, Y))
+                return Weight;
+
             double ColAt = ((X - _MinX) / _CellM) - CELL_MIDDLE;
             double RowAt = ((Y - _MinY) / _CellM) - CELL_MIDDLE;
             int Col = (int)Math.Floor(ColAt);

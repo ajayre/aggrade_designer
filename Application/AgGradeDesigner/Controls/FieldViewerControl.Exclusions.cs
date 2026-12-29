@@ -4,6 +4,7 @@ using Avalonia.Media;
 using AgGradeDesigner.Core;
 using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Models;
+using AgGradeDesigner.Core.Rendering;
 
 namespace AgGradeDesigner.Controls
 {
@@ -47,7 +48,7 @@ namespace AgGradeDesigner.Controls
             foreach (ExclusionFeature Exclusion in Features.Exclusions)
             {
                 if (ShowSaved && !string.Equals(Exclusion.Id, EditingId, StringComparison.Ordinal))
-                    DrawExclusion(Context, Exclusion.Vertices, Exclusion.Name, null, ExclusionPen);
+                    DrawExclusion(Context, Exclusion.Vertices, Exclusion.Name, null, ExclusionPen, Exclusion.IsIgnored);
             }
 
             if ((Session == null) || !Session.IsDrawingExclusion || (Session.EditableVertices.Count == 0))
@@ -58,10 +59,11 @@ namespace AgGradeDesigner.Controls
             if ((Session.Mode == FeatureEditMode.AddExclusion) && _HasRoadPreview)
                 Corners.Add(new FeatureVertex(_RoadPreviewLatitude, _RoadPreviewLongitude));
 
-            DrawExclusion(Context, Corners, Session.ExclusionName, ExclusionEditFillBrush, FeatureEditRoadPen);
+            bool IsIgnored = (EditingId != null) && (Features.FindExclusion(EditingId)?.IsIgnored == true);
+            Dictionary<FeatureVertex, double>? HeightsM = DrawExclusion(Context, Corners, Session.ExclusionName, ExclusionEditFillBrush, FeatureEditRoadPen, IsIgnored);
             foreach (DraftVertex Corner in Session.EditableVertices)
             {
-                if (TryProjectExclusion(Corner.Latitude, Corner.Longitude, out Point Screen))
+                if (TryProjectExclusion(new FeatureVertex(Corner.Latitude, Corner.Longitude), HeightsM, out Point Screen))
                     DrawFeatureHandle(Context, Screen, FeatureEditFillBrush);
             }
         }
@@ -74,28 +76,33 @@ namespace AgGradeDesigner.Controls
         /// <param name="Name">Name to write.</param>
         /// <param name="Fill">Fill inside the area, or null for none.</param>
         /// <param name="Outline">Stroke round the area.</param>
-        private void DrawExclusion
+        /// <param name="IsIgnored">True when the area is a hole in the field.</param>
+        /// <returns>Height the outline was drawn at in each place, or null when each place is on the existing ground.</returns>
+        private Dictionary<FeatureVertex, double>? DrawExclusion
             (
             DrawingContext Context,
             IReadOnlyList<FeatureVertex> Corners,
             string Name,
             IBrush? Fill,
-            IPen Outline
+            IPen Outline,
+            bool IsIgnored
             )
         {
             bool IsArea = Corners.Count >= FieldFeatureSet.MIN_EXCLUSION_VERTICES;
             List<Point> Ring = new List<Point>(Corners.Count);
-            foreach (FeatureVertex Corner in ViewMode == ViewMode.ThreeD ? FollowGround(Corners, IsArea) : Corners)
+            IReadOnlyList<FeatureVertex> Path = ViewMode == ViewMode.ThreeD ? FollowGround(Corners, IsArea) : Corners;
+            Dictionary<FeatureVertex, double>? HeightsM = IsIgnored && (ViewMode == ViewMode.ThreeD) ? HeightsOnView(Path, IsArea) : null;
+            foreach (FeatureVertex Corner in Path)
             {
                 // Leaving out a corner would draw a different area, so nothing is drawn.
-                if (!TryProjectExclusion(Corner.Latitude, Corner.Longitude, out Point Screen))
-                    return;
+                if (!TryProjectExclusion(Corner, HeightsM, out Point Screen))
+                    return HeightsM;
 
                 Ring.Add(Screen);
             }
 
             if (Ring.Count < FieldFeatureSet.MIN_ROAD_VERTICES)
-                return;
+                return HeightsM;
 
             PolylineGeometry Shape = new PolylineGeometry(Ring, isFilled: true);
             if (IsArea)
@@ -105,6 +112,32 @@ namespace AgGradeDesigner.Controls
             Context.DrawGeometry(Fill, Outline, Shape);
             if (IsArea)
                 DrawExclusionName(Context, Ring, Name);
+            return HeightsM;
+        }
+
+        /// <summary>
+        /// Finds the heights that put the outline of an ignored area on the surface being viewed.
+        /// </summary>
+        /// <param name="Path">Places along the outline.</param>
+        /// <param name="IsClosed">True when the last place joins the first.</param>
+        /// <returns>Height of each place in metres.</returns>
+        private Dictionary<FeatureVertex, double> HeightsOnView
+            (
+            IReadOnlyList<FeatureVertex> Path,
+            bool IsClosed
+            )
+        {
+            EnsureSurfaceBuiltForFit();
+            double[] HeightM = OutlineHeights.Along(
+                _Surface,
+                ResolveContentView(),
+                Path.Select(Place => (Place.Latitude, Place.Longitude)).ToList(),
+                IsClosed);
+            Dictionary<FeatureVertex, double> Found = new Dictionary<FeatureVertex, double>();
+            for (int Index = 0; Index < HeightM.Length; Index++)
+                Found[Path[Index]] = HeightM[Index];
+
+            return Found;
         }
 
         /// <summary>
@@ -146,23 +179,28 @@ namespace AgGradeDesigner.Controls
         /// <summary>
         /// Projects a place on an outline. In 3D it goes on the existing ground, because that is what stays inside.
         /// The design next to it can be far higher or lower, and a corner on the step between them could land on either.
+        /// An ignored area has no ground inside, so its outline goes on the surface being viewed.
         /// </summary>
-        /// <param name="Latitude">Latitude in decimal degrees.</param>
-        /// <param name="Longitude">Longitude in decimal degrees.</param>
+        /// <param name="Place">Place on the outline.</param>
+        /// <param name="HeightsM">Heights for the outline of an ignored area, or null for the existing ground.</param>
         /// <param name="Screen">Screen position in pixels.</param>
         /// <returns>True when the projection succeeds.</returns>
         private bool TryProjectExclusion
             (
-            double Latitude,
-            double Longitude,
+            FeatureVertex Place,
+            Dictionary<FeatureVertex, double>? HeightsM,
             out Point Screen
             )
         {
+            double Latitude = Place.Latitude;
+            double Longitude = Place.Longitude;
             if ((ViewMode != ViewMode.ThreeD) || (ResolveContentView() == FieldContentView.CutFill))
                 return TryProjectFeature(Latitude, Longitude, out Screen);
 
             EnsureSurfaceBuiltForFit();
-            double HeightM = _Surface.SampleScalarPastEdge(FieldContentView.Existing, Latitude, Longitude);
+            double HeightM = (HeightsM != null) && HeightsM.TryGetValue(Place, out double OnViewM)
+                ? OnViewM
+                : _Surface.SampleScalarPastEdge(FieldContentView.Existing, Latitude, Longitude);
             bool Placed = ProjectToolPointToScreen(Latitude, Longitude, out float ScreenX, out float ScreenY, FlatPlane: false, HeightM);
             Screen = new Point(ScreenX, ScreenY);
             return Placed;

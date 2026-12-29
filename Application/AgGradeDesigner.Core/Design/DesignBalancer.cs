@@ -31,6 +31,9 @@ namespace AgGradeDesigner.Core.Design
 
             DesignGrid Balanced = DesignGridCloner.Clone(Grid);
             List<GridBinData> Bins = GroundBins(Balanced);
+            if (Bins.Count == 0)
+                return Grid;
+
             List<(double EastingM, double NorthingM, double ExistingM)> Ground = Places(Balanced, Bins);
             bool[] Worked = FindReach(Ground.Select(Place => (Place.EastingM, Place.NorthingM)).ToList());
             // A field too small to turn round in still gets a design.

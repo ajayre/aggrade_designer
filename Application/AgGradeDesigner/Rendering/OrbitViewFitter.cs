@@ -121,10 +121,10 @@ namespace AgGradeDesigner.Rendering
 
             if (Project.Survey != null)
             {
-                foreach (TopologyPoint Point in Project.Survey.BoundaryPoints)
+                foreach (TopologyPoint Point in Project.Survey.UsedBoundaryPoints)
                     Points.Add((Point.Latitude, Point.Longitude, Point.ExistingElevation));
 
-                foreach (TopologyPoint Point in Project.Survey.InteriorPoints)
+                foreach (TopologyPoint Point in Project.Survey.UsedInteriorPoints)
                     Points.Add((Point.Latitude, Point.Longitude, Point.ExistingElevation));
             }
 
