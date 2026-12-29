@@ -37,42 +37,12 @@ namespace AgGradeDesigner.ViewModels
                 return;
             }
 
-            bool HydrologyChanged = !PreviousSettings.MatchesHydrologySettings(_Project.Water.Settings);
-            bool DisplayChanged = !PreviousSettings.MatchesDisplaySettings(_Project.Water.Settings);
-            bool CacheMissingOrStale = WaterLayerResolver.IsCacheMissingOrStale(
-                _Project,
-                FieldContentView,
-                GetActiveRouteScrubIndex());
-
-            // intent: display-only edits rebuild the overlay from stored depths when hydrology cache is still valid
-            if (DisplayChanged && !HydrologyChanged && !CacheMissingOrStale)
-            {
+            // Layers for the other surfaces are kept, so redraw them with the new minimum depth.
+            if (!PreviousSettings.MatchesDisplaySettings(_Project.Water.Settings))
                 WaterLayerOverlayRefresh.RefreshProjectCaches(_Project);
-                ApplyWaterLayerAfterSettingsChange();
-                return;
-            }
 
-            if (!CacheMissingOrStale)
-            {
-                ApplyWaterLayerAfterSettingsChange();
-                return;
-            }
-
+            // intent: OK always recalculates and replaces the stored layer, even when the settings are unchanged
             await RunWaterLayerCalculationAsync().ConfigureAwait(true);
-        }
-
-        /// <summary>
-        /// Enables the water toggle when a layer is available and refreshes viewer decorations.
-        /// </summary>
-        private void ApplyWaterLayerAfterSettingsChange
-            (
-            )
-        {
-            RefreshWaterToggleAvailability();
-            if (!WaterToggle && WaterToggleEnabled)
-                WaterToggle = true;
-
-            InvalidateViewerAfterWaterChange();
         }
 
         /// <summary>

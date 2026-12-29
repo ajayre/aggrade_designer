@@ -815,7 +815,6 @@ namespace AgGradeDesigner.Rendering
                 Surface,
                 ContentView,
                 Camera,
-                TopoDepth,
                 RequestedContentView);
 
             if (Display.Benchmarks && Project.Survey != null)
@@ -1078,7 +1077,6 @@ namespace AgGradeDesigner.Rendering
                 Surface,
                 ContentView,
                 Camera,
-                MeshDepthBuffer.AlwaysVisible,
                 RequestedContentView);
 
             if (Display.Benchmarks && Project.Survey != null)
@@ -3014,7 +3012,6 @@ namespace AgGradeDesigner.Rendering
             FieldSurfaceSampler Surface,
             FieldContentView ContentView,
             FieldCamera3D Camera,
-            MeshDepthBuffer TopoDepth,
             FieldContentView? RequestedContentView = null
             )
         {
@@ -3030,15 +3027,15 @@ namespace AgGradeDesigner.Rendering
             if (Entry == null)
                 return;
 
+            // intent: ground that is faded out must not hide water either
             WaterLayerRenderer.Draw3D(
                 Canvas,
                 Viewport,
                 Entry,
-                Project.Water.Settings,
                 Surface,
                 ContentView,
                 Camera,
-                TopoDepth);
+                HiddenByGround: !Display.IsSurfaceHidden);
         }
     }
 }

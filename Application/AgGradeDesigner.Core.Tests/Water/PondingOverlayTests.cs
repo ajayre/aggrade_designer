@@ -8,6 +8,26 @@ namespace AgGradeDesigner.Core.Tests.Water
     public sealed class PondingOverlayTests
     {
         /// <summary>
+        /// Verifies the softened edge of a pond keeps a water colour and never turns black.
+        /// </summary>
+        [Fact]
+        public void BuildSmoothOverlayRgba_SoftenedPondEdge_KeepsWaterColour
+            (
+            )
+        {
+            float[] Depths = Enumerable.Repeat(float.NaN, 49).ToArray();
+            Depths[24] = 0.1f;
+            (byte[] Overlay, _, _) = PondingAnalysisEngine.BuildSmoothOverlayRgba(Depths, 7, 7, new WaterSettings());
+
+            Assert.Contains(Overlay.Where((_, Index) => Index % 4 == 3), Alpha => Alpha > 0);
+            for (Int32 Offset = 0; Offset < Overlay.Length; Offset += 4)
+            {
+                if (Overlay[Offset + 3] > 0)
+                    Assert.True(Overlay[Offset + 2] >= WaterConstants.WATER_OVERLAY_BLUE);
+            }
+        }
+
+        /// <summary>
         /// Verifies cells below the minimum depth threshold are fully transparent.
         /// </summary>
         [Fact]
