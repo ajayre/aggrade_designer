@@ -1,6 +1,7 @@
 using AgGradeDesigner.ViewModels;
 
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 
@@ -14,6 +15,9 @@ namespace AgGradeDesigner.Views
         /// <summary>File name offered when saving, without its extension.</summary>
         private const string SUGGESTED_NAME = "haul animation";
 
+        /// <summary>Whether the spacebar is held, so that its repeats do nothing.</summary>
+        private bool _SpaceHeld;
+
         /// <summary>
         /// Initializes dialog XAML.
         /// </summary>
@@ -22,11 +26,53 @@ namespace AgGradeDesigner.Views
             )
         {
             InitializeComponent();
+
+            // The window sees the key before the control with the focus, which would otherwise be pressed by it.
+            AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
+            AddHandler(KeyUpEvent, OnPreviewKeyUp, RoutingStrategies.Tunnel);
             DataContextChanged += (_, _) =>
             {
                 if (DataContext is HaulAnimationDialogViewModel ViewModel)
                     ViewModel.PickSavePath = PickSavePathAsync;
             };
+        }
+
+        /// <summary>
+        /// Plays or pauses with the spacebar, whichever control has the focus.
+        /// </summary>
+        /// <param name="Sender">This dialog.</param>
+        /// <param name="Args">Key event arguments.</param>
+        private void OnPreviewKeyDown
+            (
+            object? Sender,
+            KeyEventArgs Args
+            )
+        {
+            if ((Args.Key != Key.Space) || (Args.KeyModifiers != KeyModifiers.None))
+                return;
+
+            Args.Handled = true;
+            if (!_SpaceHeld && (DataContext is HaulAnimationDialogViewModel { IsIdle: true } ViewModel))
+                ViewModel.TogglePlayCommand.Execute(null);
+            _SpaceHeld = true;
+        }
+
+        /// <summary>
+        /// Notes that the spacebar was let go.
+        /// </summary>
+        /// <param name="Sender">This dialog.</param>
+        /// <param name="Args">Key event arguments.</param>
+        private void OnPreviewKeyUp
+            (
+            object? Sender,
+            KeyEventArgs Args
+            )
+        {
+            if (Args.Key != Key.Space)
+                return;
+
+            Args.Handled = true;
+            _SpaceHeld = false;
         }
 
         /// <summary>

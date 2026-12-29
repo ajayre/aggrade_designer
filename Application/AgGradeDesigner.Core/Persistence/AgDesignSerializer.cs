@@ -3,9 +3,12 @@ using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 
+using SkiaSharp;
+
 using AgGradeDesigner.Core.Design;
 using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Haul;
+using AgGradeDesigner.Core.Haul.Animation;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Slices;
 using AgGradeDesigner.Core.Survey;
@@ -140,6 +143,10 @@ namespace AgGradeDesigner.Core.Persistence
             if (HaulEl != null)
                 ReadHaul(HaulEl, Project);
 
+            XElement? AnimationEl = Root.Element(Ns + "HaulAnimation");
+            if (AnimationEl != null)
+                Project.HaulAnimation = ReadHaulAnimation(AnimationEl);
+
             XElement? WaterEl = Root.Element(Ns + "Water");
             if (WaterEl != null)
                 ReadWater(WaterEl, Project);
@@ -224,6 +231,8 @@ namespace AgGradeDesigner.Core.Persistence
             Progress?.Report(SAVE_DESIGN_PERCENT);
 
             Root.Add(WriteHaul(Project));
+            if (Project.HaulAnimation != null)
+                Root.Add(WriteHaulAnimation(Project.HaulAnimation));
             Root.Add(WriteWater(Project));
             if ((Project.Features.Wells.Count > 0) ||
                 (Project.Features.Roads.Count > 0) ||
@@ -243,6 +252,74 @@ namespace AgGradeDesigner.Core.Persistence
 
             Root.Add(WriteViewerState(Project.ViewerState));
             return Root;
+        }
+
+        /// <summary>
+        /// Serializes the haul animation settings.
+        /// </summary>
+        /// <param name="Settings">Haul animation settings.</param>
+        /// <returns>HaulAnimation XML element.</returns>
+        static private XElement WriteHaulAnimation
+            (
+            HaulAnimationSettings Settings
+            )
+        {
+            return new XElement(Ns + "HaulAnimation",
+                new XAttribute("threeD", Settings.IsThreeD ? "true" : "false"),
+                new XAttribute("atlasColors", Settings.UseAtlasColors ? "true" : "false"),
+                Attr("cameraDirectionDeg", Settings.CameraDirectionDeg),
+                Attr("cameraHeightDeg", Settings.CameraHeightDeg),
+                new XAttribute("rotating", Settings.IsRotating ? "true" : "false"),
+                Attr("rotationDegPerSecond", Settings.RotationDegPerSecond),
+                Attr("lightDirectionDeg", Settings.LightDirectionDeg),
+                Attr("lightHeightDeg", Settings.LightHeightDeg),
+                Attr("lightIntensity", Settings.LightIntensity),
+                new XAttribute("lightColor", Settings.LightColor.ToString()),
+                Attr("heightExaggeration", Settings.HeightExaggeration),
+                Attr("blockDepth", Settings.BlockDepth),
+                new XAttribute("transparent", Settings.IsTransparent ? "true" : "false"),
+                new XAttribute("backgroundColor", Settings.BackgroundColor.ToString()),
+                new XAttribute("showHaulNumber", Settings.ShowHaulNumber ? "true" : "false"),
+                new XAttribute("showTime", Settings.ShowTime ? "true" : "false"),
+                Attr("lengthSeconds", Settings.LengthSeconds),
+                new XAttribute("holdFinalFrame", Settings.HoldFinalFrame ? "true" : "false"));
+        }
+
+        /// <summary>
+        /// Reads the haul animation settings. Anything missing or unreadable gets its default.
+        /// </summary>
+        /// <param name="El">HaulAnimation XML element.</param>
+        /// <returns>Haul animation settings.</returns>
+        static private HaulAnimationSettings ReadHaulAnimation
+            (
+            XElement El
+            )
+        {
+            HaulAnimationSettings Defaults = new HaulAnimationSettings();
+            double Length = ParseAttrDouble(El, "lengthSeconds", Defaults.LengthSeconds);
+            return new HaulAnimationSettings
+            {
+                IsThreeD = ParseBoolAttr(El, "threeD", Defaults.IsThreeD),
+                UseAtlasColors = ParseBoolAttr(El, "atlasColors", Defaults.UseAtlasColors),
+                CameraDirectionDeg = ParseAttrDouble(El, "cameraDirectionDeg", Defaults.CameraDirectionDeg),
+                CameraHeightDeg = ParseAttrDouble(El, "cameraHeightDeg", Defaults.CameraHeightDeg),
+                IsRotating = ParseBoolAttr(El, "rotating", Defaults.IsRotating),
+                RotationDegPerSecond = ParseAttrDouble(El, "rotationDegPerSecond", Defaults.RotationDegPerSecond),
+                LightDirectionDeg = ParseAttrDouble(El, "lightDirectionDeg", Defaults.LightDirectionDeg),
+                LightHeightDeg = ParseAttrDouble(El, "lightHeightDeg", Defaults.LightHeightDeg),
+                LightIntensity = ParseAttrDouble(El, "lightIntensity", Defaults.LightIntensity),
+                LightColor = SKColor.TryParse(El.Attribute("lightColor")?.Value, out SKColor Light) ? Light : Defaults.LightColor,
+                HeightExaggeration = ParseAttrDouble(El, "heightExaggeration", Defaults.HeightExaggeration),
+                BlockDepth = ParseAttrDouble(El, "blockDepth", Defaults.BlockDepth),
+                IsTransparent = ParseBoolAttr(El, "transparent", Defaults.IsTransparent),
+                BackgroundColor = SKColor.TryParse(El.Attribute("backgroundColor")?.Value, out SKColor Background) ? Background : Defaults.BackgroundColor,
+                ShowHaulNumber = ParseBoolAttr(El, "showHaulNumber", Defaults.ShowHaulNumber),
+                ShowTime = ParseBoolAttr(El, "showTime", Defaults.ShowTime),
+                LengthSeconds = double.IsFinite(Length)
+                    ? Math.Clamp(Length, HaulAnimationSettings.MIN_LENGTH_SECONDS, HaulAnimationSettings.MAX_LENGTH_SECONDS)
+                    : Defaults.LengthSeconds,
+                HoldFinalFrame = ParseBoolAttr(El, "holdFinalFrame", Defaults.HoldFinalFrame)
+            };
         }
 
         /// <summary>

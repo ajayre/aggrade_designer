@@ -19,8 +19,14 @@ namespace AgGradeDesigner.Core.Haul.Animation
         /// <summary>Longest animation, in seconds. Its frames can take 20 MB of disk space per second.</summary>
         public const double MAX_LENGTH_SECONDS = 300.0;
 
+        /// <summary>How long the last frame can be held, in seconds.</summary>
+        public const double HOLD_SECONDS = 3.0;
+
         /// <summary>True for the 3D view, false for the plan view.</summary>
         public bool IsThreeD { get; init; } = true;
+
+        /// <summary>True to color the ground by its elevation like an atlas, false for cut and fill colors.</summary>
+        public bool UseAtlasColors { get; init; }
 
         /// <summary>Compass direction the camera stands in from the field center, in degrees.</summary>
         public double CameraDirectionDeg { get; init; } = 180.0;
@@ -49,6 +55,9 @@ namespace AgGradeDesigner.Core.Haul.Animation
         /// <summary>Height exaggeration, on the same scale as the 3D view.</summary>
         public double HeightExaggeration { get; init; } = 1.0;
 
+        /// <summary>Solid ground added below the lowest elevation of the field, as a part of the field length.</summary>
+        public double BlockDepth { get; init; }
+
         /// <summary>Whether the background is see-through.</summary>
         public bool IsTransparent { get; init; }
 
@@ -61,7 +70,13 @@ namespace AgGradeDesigner.Core.Haul.Animation
         /// <summary>Whether to show the working time so far.</summary>
         public bool ShowTime { get; init; } = true;
 
-        /// <summary>Length of the whole animation, in seconds.</summary>
+        /// <summary>Length of the animation from the first haul to the last, in seconds.</summary>
         public double LengthSeconds { get; init; } = 30.0;
+
+        /// <summary>Whether to hold the last frame at the end.</summary>
+        public bool HoldFinalFrame { get; init; } = true;
+
+        /// <summary>Length of the video with the hold, in seconds.</summary>
+        public double TotalSeconds => LengthSeconds + (HoldFinalFrame ? HOLD_SECONDS : 0.0);
     }
 }

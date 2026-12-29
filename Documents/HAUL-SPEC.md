@@ -59,6 +59,8 @@
 | **0.14.0** | 2026-07-05 | Discrete **route scrub** slider with frame snap; **Left** / **Right** arrow and **Ctrl**+arrow keyboard scrub (**§7.4.31**–**§7.4.37**). |
 | **0.15.0** | 2026-12-26 | **Haul number box** above the **route scrub** slider jumps to a typed haul (**§7.4.39**); **Page Up** / **Page Down**, **Home** / **End**, mouse wheel and **fine slider** scrub (**§7.4.40**–**§7.4.45**). |
 | **0.16.0** | 2026-12-29 | **Animate** button in the **HAUL ROUTE** section and the **haul animation** dialog, with **`.mp4`** and **`.mov`** export (**§7.4.46**–**§7.4.53**). |
+| **0.17.0** | 2026-12-29 | **Haul animation**: solid ground below the field (**§7.4.54**) and hold of the last frame (**§7.4.55**). |
+| **0.18.0** | 2026-12-29 | **Haul animation**: atlas colors (**§7.4.56**); its settings are saved in the project file (**§7.5.7**, **§A.4**). |
 
 **[0.1.2]** This document follows [semantic versioning](https://semver.org/): **MAJOR** = incompatible normative change, **MINOR** = backward-compatible addition, **PATCH** = clarification.
 
@@ -349,7 +351,7 @@
 
 **[7.4.46]** **Animate button (normative)** — the **HAUL ROUTE** section **shall** show an **Animate** button below the sliders. It **shall** open the **haul animation** dialog for the current **haul data**.
 
-**[7.4.47]** **Frames (normative)** — an animation **shall** be **1920 × 1080** at **30** frames per second. It **shall** run from the first step to the last step of the plan, landplane passes included, spread evenly over its length. The ground **shall** use the colors of the **haul cut/fill base map** (**§4.6**). Haul routes **shall not** be drawn.
+**[7.4.47]** **Frames (normative)** — an animation **shall** be **1920 × 1080** at **30** frames per second. It **shall** run from the first step to the last step of the plan, landplane passes included, spread evenly over its length. The ground **shall** use the colors of the **haul cut/fill base map** (**§4.6**) or atlas colors (**§7.4.56**). Haul routes **shall not** be drawn.
 
 **[7.4.48]** **Settings (normative)** — the dialog **shall** offer:
 
@@ -360,19 +362,28 @@
 | **3D** | Light direction and height | **0–359°**, **5–90°** |
 | **3D** | Light intensity and color | **0–200%**, any color |
 | **3D** | Height exaggeration | Same scale as the **3D** view |
+| **3D** | Block height | **0–20%** (**§7.4.54**) |
+| **2D** and **3D** | Ground colors | Cut and fill (default) or atlas |
 | **2D** and **3D** | Background | Any color, or transparent |
 | **2D** and **3D** | Haul number, time | On or off |
 | **2D** and **3D** | Animation length | **1–300 s** |
+| **2D** and **3D** | Hold last frame **3 s** | On (default) or off |
 
 **[7.4.49]** **Camera (normative)** — the camera **shall** always point at the center of the field. The whole field **shall** stay in the frame, at one scale for the whole animation. The light **shall** keep its compass direction while the camera rotates.
 
 **[7.4.50]** **Time label (normative)** — the time **shall** be the working time of the hauls before the one shown, and the time of all the hauls at the last one.
 
-**[7.4.51]** **Preview (normative)** — the dialog **shall** redraw a preview with every setting as soon as one changes, at any moment of the animation, and **shall** be able to play it without generating.
+**[7.4.51]** **Preview (normative)** — the dialog **shall** redraw a preview with every setting as soon as one changes, at any moment of the animation, and **shall** be able to play it without generating. The spacebar **shall** start and stop playing, whichever control has the focus.
 
 **[7.4.52]** **Generate (normative)** — **Generate** **shall** draw every frame in the background, with progress and **Cancel**, and then play the result. **Export** **shall** only be enabled while the result matches the settings.
 
 **[7.4.53]** **Export (normative)** — **`.mp4`** (H.264, from the encoder that is part of Windows) **shall** be offered first, and **`.mov`** (lossless PNG frames) second. A transparent background **shall** only offer **`.mov`**, because H.264 has no transparency. No third-party encoder **shall** be shipped. An existing file **shall** only be replaced once the new one is complete.
+
+**[7.4.54]** **Solid ground (normative)** — in **3D** the field **shall** stand on solid brown ground with a flat bottom, like a block cut out of the planet. Its sides **shall** follow the field edge and take the light. Its bottom **shall** be at the lowest elevation of the starting ground and the design. The block height setting **shall** add ground below that, as a percentage of the longer side of the field, **0%** by default. There **shall not** be a minimum height.
+
+**[7.4.55]** **Hold (normative)** — the hold **shall** be added after the animation length. Nothing **shall** move during it, the camera included.
+
+**[7.4.56]** **Atlas colors (normative)** — atlas colors **shall** show elevation, from green for low ground through yellow to red-brown for high ground. The range **shall** run from the **2nd** to the **98th** percentile of the starting heights, so that a few extreme spots do not use up the colors, and **shall not** change during the animation. Heights outside it **shall** get the end colors. In **2D** they **shall** have light hill shading from the northwest at **45°**.
 
 ### 7.5 Project file persistence (normative)
 
@@ -387,6 +398,8 @@
 **[7.5.5]** **Save** **shall** persist the active field content view in **`ViewerState/FieldContentView/@view`** (**AgGrade Designer Appendix A §A.5.2**) when **Haul** is active, using the value **`Haul`** (**Appendix A §A.3.1**). **Open** **shall** restore a saved **`Haul`** view only when **haul data** is also restored; if **`Haul`** is saved but haul payload is missing or invalid, **Open** **shall** follow **§7.5.4** when haul data is present, otherwise **AgGrade Designer §2.4.10**.
 
 **[7.5.6]** Changes to **haul data** **shall** mark the project **dirty** (**AgGrade Designer §4.4.1**) until the next successful **Save**, consistent with other project-owned data.
+
+**[7.5.7]** The **haul animation** settings (**§7.4.48**) **shall** be saved in the project file (**§A.4**) and restored on **Open**. Closing the dialog with changed settings **shall** mark the project **dirty**. A project where they were never changed **shall not** store them, and **shall** start with the defaults and the height exaggeration of the **3D** view.
 
 ### 7.6 Settings dialog — Haul section (normative)
 
@@ -519,6 +532,10 @@ Metadata, Survey, Design, Haul, ViewerState
 **[A.3.1]** **`ViewerState/FieldContentView/@view`** (**AgGrade Designer §A.5.3**) **shall** accept **`Haul`** in addition to **`Existing`**, **`Proposed`**, and **`CutFill`**.
 
 **[A.3.2]** On **Open**, a saved **`Haul`** value **shall** be honoured only when restored **haul data** is present (**§7.5.5**). When restored **haul data** is present, **Open** **shall** activate the **Haul** field content view per **§7.5.4** regardless of other baseline default-view rules (**AgGrade Designer §2.4.10** case 4).
+
+### A.4 HaulAnimation element
+
+**[A.4.1]** The optional **`HaulAnimation`** child element **shall** hold the **haul animation** settings as attributes: **`threeD`**, **`atlasColors`**, **`cameraDirectionDeg`**, **`cameraHeightDeg`**, **`rotating`**, **`rotationDegPerSecond`**, **`lightDirectionDeg`**, **`lightHeightDeg`**, **`lightIntensity`** (**1** is **100%**), **`lightColor`**, **`heightExaggeration`**, **`blockDepth`** (**1** is the field length), **`transparent`**, **`backgroundColor`**, **`showHaulNumber`**, **`showTime`**, **`lengthSeconds`** and **`holdFinalFrame`**. Colors **shall** be **`#AARRGGBB`**. A missing attribute **shall** get its default.
 
 ---
 

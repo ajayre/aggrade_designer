@@ -277,9 +277,6 @@ namespace AgGradeDesigner.ViewModels
         /// <summary>Stops the haul calculation, or null when none is running.</summary>
         private CancellationTokenSource? _HaulPlanCts;
 
-        /// <summary>Haul animation settings last used.</summary>
-        private HaulAnimationSettings? _HaulAnimationSettings;
-
         /// <summary>Whether a haul calculation is running that can still be cancelled.</summary>
         [ObservableProperty]
         [NotifyCanExecuteChangedFor(nameof(CancelHaulGenerationCommand))]
@@ -452,7 +449,7 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
-        /// Opens the haul animation dialog. Its settings are kept until the program closes.
+        /// Opens the haul animation dialog. Its settings are kept in the project.
         /// </summary>
         [RelayCommand]
         private async Task AnimateHaulAsync
@@ -462,9 +459,15 @@ namespace AgGradeDesigner.ViewModels
             if ((_Project.HaulData is not HaulData Data) || !Data.IsValid)
                 return;
 
-            HaulAnimationSettings Initial = _HaulAnimationSettings
+            HaulAnimationSettings Initial = _Project.HaulAnimation
                 ?? new HaulAnimationSettings { HeightExaggeration = _Project.ViewerState.Display.VerticalExaggeration };
-            _HaulAnimationSettings = await DialogService.ShowHaulAnimationDialogAsync(Data, Initial).ConfigureAwait(true) ?? Initial;
+            HaulAnimationSettings? Chosen = await DialogService.ShowHaulAnimationDialogAsync(Data, Initial).ConfigureAwait(true);
+            if ((Chosen == null) || (Chosen == Initial))
+                return;
+
+            _Project.HaulAnimation = Chosen;
+            _Project.MarkModified();
+            RefreshTitle();
         }
 
         /// <summary>

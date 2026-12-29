@@ -9,6 +9,9 @@ namespace AgGradeDesigner.Core.Haul.Animation
         /// <summary>Middle of a cell, in cells.</summary>
         private const double CELL_MIDDLE = 0.5;
 
+        /// <summary>Part of the field that may lie below the low ground, and above the high ground.</summary>
+        private const double EXTREME_SHARE = 0.02;
+
         /// <summary>Haul plan being animated.</summary>
         private readonly HaulData _Data;
 
@@ -88,6 +91,12 @@ namespace AgGradeDesigner.Core.Haul.Animation
 
         /// <summary>Highest height of the ground and the design, in meters.</summary>
         public double MaxHeightM { get; private set; }
+
+        /// <summary>Height of the low ground in meters, leaving out a few extreme spots such as a ditch.</summary>
+        public double LowGroundM { get; private set; }
+
+        /// <summary>Height of the high ground in meters, leaving out a few extreme spots.</summary>
+        public double HighGroundM { get; private set; }
 
         /// <summary>First and last drawn cell of each row, from the field center in meters.</summary>
         public List<(double East, double North)> Outline { get; } = new List<(double East, double North)>();
@@ -230,6 +239,10 @@ namespace AgGradeDesigner.Core.Haul.Animation
             CenterRow = (MinRow + MaxRow) * CELL_MIDDLE;
             MinHeightM = Low;
             MaxHeightM = High;
+            double[] Sorted = Enumerable.Range(0, Shown.Length).Where(Cell => Shown[Cell]).Select(Cell => _Start[Cell]).Order().ToArray();
+            int Extremes = (int)(Sorted.Length * EXTREME_SHARE);
+            LowGroundM = Sorted[Extremes];
+            HighGroundM = Sorted[Sorted.Length - 1 - Extremes];
             foreach ((int Row, int First, int Last) in Rows)
             {
                 Outline.Add(((First - CenterCol) * CellM, (Row - CenterRow) * CellM));

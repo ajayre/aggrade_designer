@@ -21,6 +21,12 @@ namespace AgGradeDesigner.Core.Haul.Animation
         /// <summary>Relief height at exaggeration 1, as a part of the field size. Same as the 3D view.</summary>
         private const double RELIEF_SHARE = 0.25;
 
+        /// <summary>Cells looked at on each side to find which way the edge of the field faces.</summary>
+        private const int EDGE_REACH = 8;
+
+        /// <summary>Corners of the square between four cell centers.</summary>
+        private const int SQUARE_CORNERS = 4;
+
         /// <summary>Smallest height range used for scaling, in meters.</summary>
         private const double MIN_RELIEF_M = 1e-6;
 
@@ -63,6 +69,12 @@ namespace AgGradeDesigner.Core.Haul.Animation
         /// <summary>Label panel color. Dark and part see-through, so the text reads on any background.</summary>
         private static readonly SKColor LabelPanelColor = new SKColor(0, 0, 0, 150);
 
+        /// <summary>Color of the solid ground below the field.</summary>
+        private static readonly SKColor EarthColor = new SKColor(134, 90, 52);
+
+        /// <summary>Light and relief used for hill shading in the plan view. The relief is low, so the shade does not hide the colors.</summary>
+        private static readonly HaulAnimationSettings PlanLight = new HaulAnimationSettings { HeightExaggeration = 0.4 };
+
         /// <summary>Camera direction that puts north at the top.</summary>
         private const double PLAN_VIEW_DIRECTION_DEG = 180.0;
 
@@ -96,6 +108,27 @@ namespace AgGradeDesigner.Core.Haul.Animation
         /// <summary>Whether the frame being drawn has light and shade.</summary>
         private bool _IsLit;
 
+        /// <summary>Whether the triangles being drawn are the solid ground below the field.</summary>
+        private bool _IsEarth;
+
+        /// <summary>Whether the ground is colored by elevation.</summary>
+        private bool _IsAtlas;
+
+        /// <summary>Height of the bottom of the solid ground, in drawn meters.</summary>
+        private double _EarthBottom;
+
+        /// <summary>Samples down the frame for each drawn meter of height.</summary>
+        private double _SamplesPerUp;
+
+        /// <summary>Nearness to the camera gained with each drawn meter of height.</summary>
+        private double _DepthPerUp;
+
+        /// <summary>East and north parts of the direction of the light.</summary>
+        private (double East, double North) _LightFrom;
+
+        /// <summary>Strength of the direct light.</summary>
+        private double _LightStrength;
+
         /// <summary>
         /// Prepares to draw a haul plan.
         /// </summary>
@@ -124,11 +157,14 @@ namespace AgGradeDesigner.Core.Haul.Animation
             /// <summary>Nearness to the camera, in meters.</summary>
             public float Depth;
 
+            /// <summary>Height from the middle of the relief, in drawn meters.</summary>
+            public float Up;
+
             /// <summary>Direct light on the ground.</summary>
             public float Light;
 
-            /// <summary>Height above the design, in meters.</summary>
-            public float Cut;
+            /// <summary>What the color shows: height above the design in meters, or place in the height range from 0 to 1.</summary>
+            public float ColorValue;
 
             /// <summary>Whether the cell is drawn.</summary>
             public bool Shown;
@@ -154,6 +190,20 @@ namespace AgGradeDesigner.Core.Haul.Animation
             int Height
             )
         {
+            // A relief map needs hill shading, but the plan view has no light settings, so it gets the usual light.
+            if (Settings.UseAtlasColors && !Settings.IsThreeD)
+            {
+                Settings = Settings with
+                {
+                    LightDirectionDeg = PlanLight.LightDirectionDeg,
+                    LightHeightDeg = PlanLight.LightHeightDeg,
+                    LightIntensity = PlanLight.LightIntensity,
+                    LightColor = PlanLight.LightColor,
+                    HeightExaggeration = PlanLight.HeightExaggeration
+                };
+            }
+
+            _IsAtlas = Settings.UseAtlasColors;
             _SampleWidth = Width * SAMPLES;
             _SampleHeight = Height * SAMPLES;
             int SampleCount = _SampleWidth * _SampleHeight;
@@ -169,6 +219,8 @@ namespace AgGradeDesigner.Core.Haul.Animation
 
             int Stride = PlaceVertices(Settings, Heights, Seconds);
             DrawGround(Stride);
+            if (Settings.IsThreeD)
+                DrawEarth(Stride);
 
             SKBitmap Frame = new SKBitmap(Width, Height, SKColorType.Bgra8888, Settings.IsTransparent ? SKAlphaType.Premul : SKAlphaType.Opaque);
             Resolve(Frame, Settings);
@@ -208,7 +260,11 @@ namespace AgGradeDesigner.Core.Haul.Animation
             double RightEast = AheadNorth;
             double RightNorth = -AheadEast;
 
-            double HeightScale = Settings.IsThreeD ? ResolveHeightScale(Settings.HeightExaggeration) : 0.0;
+            // The plan view of the haul map is not lit, so its colors match the haul map.
+            _IsLit = Settings.IsThreeD || Settings.UseAtlasColors;
+            double ShadeScale = _IsLit ? ResolveHeightScale(Settings.HeightExaggeration) : 0.0;
+            double HeightScale = Settings.IsThreeD ? ShadeScale : 0.0;
+            double ColorRange = Math.Max(MIN_RELIEF_M, _Ground.HighGroundM - _Ground.LowGroundM);
             double MiddleHeight = (_Ground.MinHeightM + _Ground.MaxHeightM) / 2.0;
             double HalfRelief = (_Ground.MaxHeightM - _Ground.MinHeightM) / 2.0 * HeightScale;
 
@@ -222,9 +278,15 @@ namespace AgGradeDesigner.Core.Haul.Animation
                 Along = Math.Max(Along, IsTurning ? Radius : Math.Abs((East * AheadEast) + (North * AheadNorth)));
             }
 
+            // The block runs from the bottom of the solid ground to the highest point, and its middle goes in the middle of the frame.
+            _EarthBottom = Settings.IsThreeD ? -HalfRelief - (FieldSizeM() * Settings.BlockDepth) : 0.0;
+            double BlockMiddle = (HalfRelief + _EarthBottom) / 2.0;
+            double HalfBlock = (HalfRelief - _EarthBottom) / 2.0;
             double Scale = FILL_SHARE / 2.0 * Math.Min(
                 _SampleWidth / Across,
-                _SampleHeight / ((Along * SinPitch) + (HalfRelief * CosPitch)));
+                _SampleHeight / ((Along * SinPitch) + (HalfBlock * CosPitch)));
+            _SamplesPerUp = CosPitch * Scale;
+            _DepthPerUp = SinPitch;
             int Stride = Math.Max(1, (int)(1.0 / (Scale * _Ground.CellM)));
 
             double LightTurn = double.DegreesToRadians(Settings.LightDirectionDeg);
@@ -233,6 +295,8 @@ namespace AgGradeDesigner.Core.Haul.Animation
             double LightNorth = Math.Cos(LightTurn) * Math.Cos(LightHeight);
             double LightUp = Math.Sin(LightHeight);
             double Strength = DIRECT_LIGHT * Settings.LightIntensity;
+            _LightFrom = (LightEast, LightNorth);
+            _LightStrength = Strength;
 
             int Width = _Ground.Width;
             for (int Row = 0; Row < _Ground.Height; Row += Stride)
@@ -247,25 +311,27 @@ namespace AgGradeDesigner.Core.Haul.Animation
                         continue;
 
                     double East = (Col - _Ground.CenterCol) * _Ground.CellM;
-                    double Up = (Heights[Cell] - MiddleHeight) * HeightScale;
+                    // A haul can cut a little below the lowest elevation. It must not come out of the bottom of the block.
+                    double Up = Math.Max(_EarthBottom, (Heights[Cell] - MiddleHeight) * HeightScale);
                     double Ahead = (East * AheadEast) + (North * AheadNorth);
                     Point.X = (float)((_SampleWidth / 2.0) + (((East * RightEast) + (North * RightNorth)) * Scale));
-                    Point.Y = (float)((_SampleHeight / 2.0) - (((Ahead * SinPitch) + (Up * CosPitch)) * Scale));
+                    Point.Y = (float)((_SampleHeight / 2.0) - (((Ahead * SinPitch) + ((Up - BlockMiddle) * CosPitch)) * Scale));
                     Point.Depth = (float)((Up * SinPitch) - (Ahead * CosPitch));
-                    Point.Cut = Heights[Cell] - _Ground.Target[Cell];
-                    if (!Settings.IsThreeD)
+                    Point.Up = (float)Up;
+                    Point.ColorValue = Settings.UseAtlasColors
+                        ? (float)((Heights[Cell] - _Ground.LowGroundM) / ColorRange)
+                        : Heights[Cell] - _Ground.Target[Cell];
+                    if (!_IsLit)
                         continue;
 
-                    double SlopeEast = Slope(Heights, Cell, Col, Width, 1, Stride) * HeightScale;
-                    double SlopeNorth = Slope(Heights, Cell, Row, _Ground.Height, Width, Stride) * HeightScale;
+                    double SlopeEast = Slope(Heights, Cell, Col, Width, 1, Stride) * ShadeScale;
+                    double SlopeNorth = Slope(Heights, Cell, Row, _Ground.Height, Width, Stride) * ShadeScale;
                     double Facing = (LightUp - (SlopeEast * LightEast) - (SlopeNorth * LightNorth)) /
                         Math.Sqrt(1.0 + (SlopeEast * SlopeEast) + (SlopeNorth * SlopeNorth));
                     Point.Light = (float)(Math.Max(0.0, Facing) * Strength);
                 }
             }
 
-            // The plan view is not lit, so its colors match the haul map.
-            _IsLit = Settings.IsThreeD;
             return Stride;
         }
 
@@ -282,10 +348,18 @@ namespace AgGradeDesigner.Core.Haul.Animation
             if (Exaggeration <= 0.0)
                 return 1.0;
 
-            double Size = Math.Max(
-                _Ground.Outline.Max(Point => Math.Abs(Point.East)),
-                _Ground.Outline.Max(Point => Math.Abs(Point.North))) * 2.0;
-            return Exaggeration * RELIEF_SHARE * Size / Math.Max(MIN_RELIEF_M, _Ground.MaxHeightM - _Ground.MinHeightM);
+            return Exaggeration * RELIEF_SHARE * FieldSizeM() / Math.Max(MIN_RELIEF_M, _Ground.MaxHeightM - _Ground.MinHeightM);
+        }
+
+        /// <summary>
+        /// Gives the longer side of the field.
+        /// </summary>
+        /// <returns>Length in meters.</returns>
+        private double FieldSizeM
+            (
+            )
+        {
+            return _Ground.Outline.Max(Point => Math.Max(Math.Abs(Point.East), Math.Abs(Point.North))) * 2.0;
         }
 
         /// <summary>
@@ -355,6 +429,154 @@ namespace AgGradeDesigner.Core.Haul.Animation
         }
 
         /// <summary>
+        /// Draws solid ground below the field, as if it were cut out of the planet. Only its sides are drawn,
+        /// because the camera is never low enough to see the bottom.
+        /// </summary>
+        /// <param name="Stride">Cells between the vertices used.</param>
+        private void DrawEarth
+            (
+            int Stride
+            )
+        {
+            _IsEarth = true;
+            int Width = _Ground.Width;
+            for (int Row = 0; Row < _Ground.Height; Row += Stride)
+            {
+                for (int Col = 0; Col < Width; Col += Stride)
+                {
+                    // A side of a square is an edge of the field when there is ground on one side of it only.
+                    bool HasGround = CountCorners(Row, Col, Stride) >= SQUARE_CORNERS - 1;
+                    bool HasGroundSouth = CountCorners(Row - Stride, Col, Stride) >= SQUARE_CORNERS - 1;
+                    bool HasGroundWest = CountCorners(Row, Col - Stride, Stride) >= SQUARE_CORNERS - 1;
+                    if ((HasGround != HasGroundSouth) && IsShown(Row, Col) && IsShown(Row, Col + Stride))
+                        DrawEarthSide(Row, Col, Row, Col + Stride);
+                    if ((HasGround != HasGroundWest) && IsShown(Row, Col) && IsShown(Row + Stride, Col))
+                        DrawEarthSide(Row, Col, Row + Stride, Col);
+
+                    // A square with a corner missing has its edge along the diagonal.
+                    if (CountCorners(Row, Col, Stride) != SQUARE_CORNERS - 1)
+                        continue;
+
+                    if (IsShown(Row, Col) && IsShown(Row + Stride, Col + Stride))
+                        DrawEarthSide(Row, Col, Row + Stride, Col + Stride);
+                    else
+                        DrawEarthSide(Row, Col + Stride, Row + Stride, Col);
+                }
+            }
+
+            _IsEarth = false;
+        }
+
+        /// <summary>
+        /// Counts the drawn corners of a square between four cell centers.
+        /// </summary>
+        /// <param name="Row">Row of its south side.</param>
+        /// <param name="Col">Column of its west side.</param>
+        /// <param name="Stride">Cells between the vertices used.</param>
+        /// <returns>Number of drawn corners.</returns>
+        private int CountCorners
+            (
+            int Row,
+            int Col,
+            int Stride
+            )
+        {
+            return (IsShown(Row, Col) ? 1 : 0) +
+                (IsShown(Row, Col + Stride) ? 1 : 0) +
+                (IsShown(Row + Stride, Col) ? 1 : 0) +
+                (IsShown(Row + Stride, Col + Stride) ? 1 : 0);
+        }
+
+        /// <summary>
+        /// Tells whether a cell is drawn.
+        /// </summary>
+        /// <param name="Row">Row, which may be outside the grid.</param>
+        /// <param name="Col">Column, which may be outside the grid.</param>
+        /// <returns>True for a drawn cell.</returns>
+        private bool IsShown
+            (
+            int Row,
+            int Col
+            )
+        {
+            return (Row >= 0) && (Col >= 0) && (Row < _Ground.Height) && (Col < _Ground.Width) && _Ground.Shown[(Row * _Ground.Width) + Col];
+        }
+
+        /// <summary>
+        /// Draws the solid ground below one piece of the field edge.
+        /// </summary>
+        /// <param name="FirstRow">Row of the first cell.</param>
+        /// <param name="FirstCol">Column of the first cell.</param>
+        /// <param name="SecondRow">Row of the second cell.</param>
+        /// <param name="SecondCol">Column of the second cell.</param>
+        private void DrawEarthSide
+            (
+            int FirstRow,
+            int FirstCol,
+            int SecondRow,
+            int SecondCol
+            )
+        {
+            Vertex FirstTop = _Vertices[(FirstRow * _Ground.Width) + FirstCol];
+            Vertex SecondTop = _Vertices[(SecondRow * _Ground.Width) + SecondCol];
+            FirstTop.Light = EdgeLight(FirstRow, FirstCol);
+            SecondTop.Light = EdgeLight(SecondRow, SecondCol);
+            Vertex FirstBottom = DropToBottom(FirstTop);
+            Vertex SecondBottom = DropToBottom(SecondTop);
+            DrawTriangle(FirstTop, SecondTop, SecondBottom);
+            DrawTriangle(FirstTop, SecondBottom, FirstBottom);
+        }
+
+        /// <summary>
+        /// Moves a point straight down to the bottom of the solid ground.
+        /// </summary>
+        /// <param name="Top">Point on the ground.</param>
+        /// <returns>The point below it.</returns>
+        private Vertex DropToBottom
+            (
+            Vertex Top
+            )
+        {
+            double Drop = Math.Max(0.0, Top.Up - _EarthBottom);
+            Top.Y += (float)(Drop * _SamplesPerUp);
+            Top.Depth -= (float)(Drop * _DepthPerUp);
+            return Top;
+        }
+
+        /// <summary>
+        /// Gives the light on the side of the solid ground. The side faces away from the drawn cells around it,
+        /// which evens out the steps of an edge that does not follow the grid. The light is softer than on the
+        /// ground, so that a side facing away from it still looks brown and not black.
+        /// </summary>
+        /// <param name="Row">Row of a cell on the edge.</param>
+        /// <param name="Col">Column of a cell on the edge.</param>
+        /// <returns>Direct light.</returns>
+        private float EdgeLight
+            (
+            int Row,
+            int Col
+            )
+        {
+            double East = 0.0;
+            double North = 0.0;
+            for (int NorthStep = -EDGE_REACH; NorthStep <= EDGE_REACH; NorthStep++)
+            {
+                for (int EastStep = -EDGE_REACH; EastStep <= EDGE_REACH; EastStep++)
+                {
+                    if (!IsShown(Row + NorthStep, Col + EastStep))
+                        continue;
+
+                    East -= EastStep;
+                    North -= NorthStep;
+                }
+            }
+
+            double Length = Math.Sqrt((East * East) + (North * North));
+            double Facing = Length == 0.0 ? 0.0 : ((East * _LightFrom.East) + (North * _LightFrom.North)) / Length;
+            return (float)((1.0 + Facing) / 2.0 * _LightStrength);
+        }
+
+        /// <summary>
         /// Draws a triangle where it is nearer than what is there.
         /// </summary>
         /// <param name="A">First corner.</param>
@@ -398,25 +620,27 @@ namespace AgGradeDesigner.Core.Haul.Animation
 
                     _Depths[Sample] = Depth;
                     _Colors[Sample] = Shade(
-                        (ShareA * A.Cut) + (ShareB * B.Cut) + (ShareC * C.Cut),
+                        (ShareA * A.ColorValue) + (ShareB * B.ColorValue) + (ShareC * C.ColorValue),
                         (ShareA * A.Light) + (ShareB * B.Light) + (ShareC * C.Light));
                 }
             }
         }
 
         /// <summary>
-        /// Gives the color of the ground, in the colors of the haul map.
+        /// Gives the color of the ground, in the colors of the haul map or an atlas, or of the solid ground below it.
         /// </summary>
-        /// <param name="CutM">Height above the design, in meters.</param>
+        /// <param name="ColorValue">Height above the design in meters, or place in the height range for atlas colors.</param>
         /// <param name="Light">Direct light on the ground.</param>
         /// <returns>Packed solid color.</returns>
         private uint Shade
             (
-            float CutM,
+            float ColorValue,
             float Light
             )
         {
-            SKColor Color = HaulMapRenderer.CutFillColor(CutM);
+            SKColor Color = _IsEarth ? EarthColor
+                : _IsAtlas ? AtlasColorRamp.ColorAt(ColorValue)
+                : HaulMapRenderer.CutFillColor(ColorValue);
             if (!_IsLit)
                 return (uint)Color;
 

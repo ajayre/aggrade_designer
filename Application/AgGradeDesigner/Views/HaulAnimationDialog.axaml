@@ -52,21 +52,27 @@
                 </Border>
             </Viewbox>
             <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" IsEnabled="{Binding IsIdle}">
-                <Button Content="{Binding PlayLabel}" Classes="dialog-button" Command="{Binding TogglePlayCommand}"/>
+                <Button Content="{Binding PlayLabel}" Classes="dialog-button" Command="{Binding TogglePlayCommand}" ToolTip.Tip="Spacebar"/>
                 <Slider Grid.Column="1" Minimum="0" Maximum="1" SmallChange="0.01" LargeChange="0.1" Value="{Binding Position}" VerticalAlignment="Center"/>
                 <TextBlock Grid.Column="2" Text="{Binding PositionLabel}" Classes="setting"/>
             </Grid>
         </Grid>
 
         <ScrollViewer Grid.Row="0" Grid.Column="1" IsEnabled="{Binding IsIdle}">
-            <StackPanel Spacing="6" Margin="0,0,14,0">
+            <StackPanel Spacing="4" Margin="0,0,14,0">
                 <TextBlock Text="VIEW" Classes="section-header"/>
                 <StackPanel Orientation="Horizontal" Spacing="24">
                     <RadioButton GroupName="View" Content="3D" IsChecked="{Binding IsThreeD}"/>
                     <RadioButton GroupName="View" Content="2D" IsChecked="{Binding IsTwoD}"/>
                 </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="24">
+                    <RadioButton GroupName="Colors" Content="Cut and fill colors" IsChecked="{Binding UseCutFillColors}"
+                                 ToolTip.Tip="Colors show the cut or fill left to do."/>
+                    <RadioButton GroupName="Colors" Content="Atlas colors" IsChecked="{Binding UseAtlasColors}"
+                                 ToolTip.Tip="Colors show elevation, from green for low to red-brown for high."/>
+                </StackPanel>
 
-                <StackPanel Spacing="6" IsVisible="{Binding IsThreeD}">
+                <StackPanel Spacing="4" IsVisible="{Binding IsThreeD}">
                     <TextBlock Text="CAMERA" Classes="section-header"/>
                     <Grid Classes="setting" ColumnDefinitions="110,*,64" ToolTip.Tip="Where the camera stands. It always points at the center of the field.">
                         <TextBlock Text="Direction" Classes="setting"/>
@@ -115,17 +121,21 @@
                         <Slider Minimum="0" Maximum="3" TickFrequency="0.1" SmallChange="0.1" LargeChange="0.5" Value="{Binding HeightExaggeration}"/>
                         <TextBlock Grid.Column="2" Text="{Binding HeightExaggerationLabel}" Classes="value"/>
                     </Grid>
+                    <Grid Classes="setting" ColumnDefinitions="110,*,64" ToolTip.Tip="Ground below the field. 0% ends at the lowest elevation. More goes deeper, in percent of the field length.">
+                        <TextBlock Text="Block height" Classes="setting"/>
+                        <Slider Minimum="0" Maximum="20" TickFrequency="0.5" SmallChange="0.5" LargeChange="2" Value="{Binding BlockDepth}"/>
+                        <TextBlock Grid.Column="2" Text="{Binding BlockDepthLabel}" Classes="value"/>
+                    </Grid>
                 </StackPanel>
 
                 <TextBlock Text="BACKGROUND" Classes="section-header"/>
                 <StackPanel Orientation="Horizontal" Spacing="24">
-                    <RadioButton GroupName="Background" Content="Color" IsChecked="{Binding HasBackgroundColor}"/>
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <RadioButton GroupName="Background" Content="Color" IsChecked="{Binding HasBackgroundColor}"/>
+                        <ColorPicker Color="{Binding BackgroundColor}" IsAlphaEnabled="False" IsAlphaVisible="False" IsEnabled="{Binding HasBackgroundColor}"/>
+                    </StackPanel>
                     <RadioButton GroupName="Background" Content="Transparent" IsChecked="{Binding IsTransparent}"/>
                 </StackPanel>
-                <Grid Classes="setting" ColumnDefinitions="110,*,64" IsVisible="{Binding HasBackgroundColor}">
-                    <TextBlock Text="Color" Classes="setting"/>
-                    <ColorPicker Grid.Column="1" Color="{Binding BackgroundColor}" IsAlphaEnabled="False" IsAlphaVisible="False" HorizontalAlignment="Left"/>
-                </Grid>
                 <TextBlock Text="{Binding FormatNote}" IsVisible="{Binding IsTransparent}" TextWrapping="Wrap"
                            Foreground="{StaticResource AgTextSecondaryBrush}"/>
 
@@ -137,9 +147,11 @@
                 </StackPanel>
 
                 <TextBlock Text="LENGTH" Classes="section-header"/>
-                <Grid ColumnDefinitions="110,150" ColumnSpacing="8">
+                <Grid ColumnDefinitions="Auto,120,*" ColumnSpacing="10">
                     <TextBlock Text="Seconds" Classes="setting"/>
                     <NumericUpDown Grid.Column="1" Minimum="1" Maximum="300" Increment="5" FormatString="0.#" Value="{Binding LengthSeconds}"/>
+                    <CheckBox Grid.Column="2" Content="Hold last frame 3 s" IsChecked="{Binding HoldFinalFrame}"
+                              ToolTip.Tip="Adds 3 seconds at the end where nothing moves."/>
                 </Grid>
             </StackPanel>
         </ScrollViewer>

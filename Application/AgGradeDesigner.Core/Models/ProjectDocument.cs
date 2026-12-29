@@ -2,6 +2,7 @@ using AgGradeDesigner.Core.Ai.SurfaceTools;
 using AgGradeDesigner.Core.Design;
 using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Haul;
+using AgGradeDesigner.Core.Haul.Animation;
 using AgGradeDesigner.Core.Slices;
 using AgGradeDesigner.Core.Survey;
 using AgGradeDesigner.Core.Water;
@@ -98,6 +99,9 @@ namespace AgGradeDesigner.Core.Models
 
         /// <summary>Haul-planning parameters owned by the open project.</summary>
         public HaulSettings HaulSettings { get; set; } = new HaulSettings();
+
+        /// <summary>Haul animation settings, or null when no animation has been set up.</summary>
+        public HaulAnimationSettings? HaulAnimation { get; set; }
 
         /// <summary>Computed haul-planning results, or null before haul is generated.</summary>
         public HaulData? HaulData
@@ -266,6 +270,7 @@ namespace AgGradeDesigner.Core.Models
             DesignGrid = null;
             FinishedGround = null;
             HaulSettings = new HaulSettings();
+            HaulAnimation = null;
             HaulData = null;
             Water = new WaterLayerState();
             Features = new FieldFeatureSet();

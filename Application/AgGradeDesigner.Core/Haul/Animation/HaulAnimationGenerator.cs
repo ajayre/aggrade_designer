@@ -83,6 +83,9 @@ namespace AgGradeDesigner.Core.Haul.Animation
                         Clip.Append(Png);
                 }
 
+                if (Settings.HoldFinalFrame)
+                    Clip.RepeatLast((int)Math.Round(HaulAnimationSettings.HOLD_SECONDS * HaulAnimationTimeline.FRAMES_PER_SECOND));
+
                 return Clip;
             }
             catch

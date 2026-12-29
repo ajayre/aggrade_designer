@@ -32,7 +32,7 @@ namespace AgGradeDesigner.ViewModels
         /// <summary>Screen resolution of a frame, where one frame pixel is one drawing unit.</summary>
         private const double FRAME_DPI = 96.0;
 
-        /// <summary>Light intensity values per 1.0 of the animation settings.</summary>
+        /// <summary>Percent per 1.0 of the animation settings.</summary>
         private const double PERCENT = 100.0;
 
         /// <summary>Height scale shown when the height exaggeration is 0. Same as the 3D view.</summary>
@@ -41,9 +41,9 @@ namespace AgGradeDesigner.ViewModels
         /// <summary>Settings used to draw, which start a new preview when they change.</summary>
         private static readonly HashSet<string> SettingNames = new HashSet<string>
         {
-            nameof(IsThreeD), nameof(CameraDirectionDeg), nameof(CameraHeightDeg), nameof(IsRotating), nameof(RotationSpeed),
-            nameof(LightDirectionDeg), nameof(LightHeightDeg), nameof(LightIntensity), nameof(LightColor), nameof(HeightExaggeration),
-            nameof(IsTransparent), nameof(BackgroundColor), nameof(ShowHaulNumber), nameof(ShowTime), nameof(LengthSeconds)
+            nameof(IsThreeD), nameof(UseAtlasColors), nameof(CameraDirectionDeg), nameof(CameraHeightDeg), nameof(IsRotating), nameof(RotationSpeed),
+            nameof(LightDirectionDeg), nameof(LightHeightDeg), nameof(LightIntensity), nameof(LightColor), nameof(HeightExaggeration), nameof(BlockDepth),
+            nameof(IsTransparent), nameof(BackgroundColor), nameof(ShowHaulNumber), nameof(ShowTime), nameof(LengthSeconds), nameof(HoldFinalFrame)
         };
 
         /// <summary>Haul plan being animated.</summary>
@@ -93,6 +93,7 @@ namespace AgGradeDesigner.ViewModels
             _Data = Data;
             _Timeline = new HaulAnimationTimeline(Data);
             _IsThreeD = Initial.IsThreeD;
+            _UseAtlasColors = Initial.UseAtlasColors;
             _CameraDirectionDeg = Initial.CameraDirectionDeg;
             _CameraHeightDeg = Initial.CameraHeightDeg;
             _IsRotating = Initial.IsRotating;
@@ -102,11 +103,13 @@ namespace AgGradeDesigner.ViewModels
             _LightIntensity = Initial.LightIntensity * PERCENT;
             _LightColor = ToAvalonia(Initial.LightColor);
             _HeightExaggeration = Initial.HeightExaggeration;
+            _BlockDepth = Initial.BlockDepth * PERCENT;
             _IsTransparent = Initial.IsTransparent;
             _BackgroundColor = ToAvalonia(Initial.BackgroundColor);
             _ShowHaulNumber = Initial.ShowHaulNumber;
             _ShowTime = Initial.ShowTime;
             _LengthSeconds = (decimal)Initial.LengthSeconds;
+            _HoldFinalFrame = Initial.HoldFinalFrame;
 
             _PlayTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.0 / HaulAnimationTimeline.FRAMES_PER_SECOND) };
             _PlayTimer.Tick += (_, _) => AdvancePlayback();
@@ -126,6 +129,18 @@ namespace AgGradeDesigner.ViewModels
         {
             get => !IsThreeD;
             set => IsThreeD = !value;
+        }
+
+        /// <summary>Whether to color the ground by its elevation.</summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(UseCutFillColors))]
+        private bool _UseAtlasColors;
+
+        /// <summary>Whether to color the ground by the cut or fill left.</summary>
+        public bool UseCutFillColors
+        {
+            get => !UseAtlasColors;
+            set => UseAtlasColors = !value;
         }
 
         /// <summary>Compass direction the camera stands in, in degrees.</summary>
@@ -179,6 +194,11 @@ namespace AgGradeDesigner.ViewModels
         [NotifyPropertyChangedFor(nameof(HeightExaggerationLabel))]
         private double _HeightExaggeration;
 
+        /// <summary>Solid ground below the lowest elevation, in percent of the field length.</summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(BlockDepthLabel))]
+        private double _BlockDepth;
+
         /// <summary>Whether the background is see-through.</summary>
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(HasBackgroundColor))]
@@ -209,7 +229,12 @@ namespace AgGradeDesigner.ViewModels
         [NotifyPropertyChangedFor(nameof(PositionLabel))]
         private decimal? _LengthSeconds;
 
-        /// <summary>Part of the animation gone by, from 0 to 1.</summary>
+        /// <summary>Whether to hold the last frame at the end.</summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(PositionLabel))]
+        private bool _HoldFinalFrame;
+
+        /// <summary>Part of the animation gone by, from 0 to 1. The hold at the end counts too.</summary>
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(PositionLabel))]
         private double _Position;
@@ -271,11 +296,14 @@ namespace AgGradeDesigner.ViewModels
         /// <summary>Height exaggeration, worded like the 3D view's.</summary>
         public string HeightExaggerationLabel => (HeightExaggeration + UNEXAGGERATED).ToString("F1", CultureInfo.InvariantCulture) + "×";
 
+        /// <summary>Solid ground below the lowest elevation, in percent of the field length.</summary>
+        public string BlockDepthLabel => BlockDepth.ToString("0.#", CultureInfo.InvariantCulture) + "%";
+
         /// <summary>Caption of the play button.</summary>
         public string PlayLabel => IsPlaying ? "Pause" : "Play";
 
         /// <summary>Time on display and whole length.</summary>
-        public string PositionLabel => $"{FormatClock(Position * UsedLengthSeconds)} / {FormatClock(UsedLengthSeconds)}";
+        public string PositionLabel => $"{FormatClock(Position * ToSettings().TotalSeconds)} / {FormatClock(ToSettings().TotalSeconds)}";
 
         /// <summary>Says which video format the background allows.</summary>
         public string FormatNote => IsTransparent
@@ -299,6 +327,7 @@ namespace AgGradeDesigner.ViewModels
             return new HaulAnimationSettings
             {
                 IsThreeD = IsThreeD,
+                UseAtlasColors = UseAtlasColors,
                 CameraDirectionDeg = CameraDirectionDeg,
                 CameraHeightDeg = CameraHeightDeg,
                 IsRotating = IsRotating,
@@ -308,11 +337,13 @@ namespace AgGradeDesigner.ViewModels
                 LightIntensity = LightIntensity / PERCENT,
                 LightColor = ToSkia(LightColor),
                 HeightExaggeration = HeightExaggeration,
+                BlockDepth = BlockDepth / PERCENT,
                 IsTransparent = IsTransparent,
                 BackgroundColor = ToSkia(BackgroundColor),
                 ShowHaulNumber = ShowHaulNumber,
                 ShowTime = ShowTime,
-                LengthSeconds = UsedLengthSeconds
+                LengthSeconds = UsedLengthSeconds,
+                HoldFinalFrame = HoldFinalFrame
             };
         }
 
@@ -509,7 +540,7 @@ namespace AgGradeDesigner.ViewModels
             (
             )
         {
-            double Gone = _PlayClock.Elapsed.TotalSeconds / UsedLengthSeconds;
+            double Gone = _PlayClock.Elapsed.TotalSeconds / ToSettings().TotalSeconds;
             _PlayClock.Restart();
             Position = (Position + Gone) % 1.0;
         }
@@ -581,12 +612,14 @@ namespace AgGradeDesigner.ViewModels
 
             _PreviewGround ??= new HaulAnimationGround(_Data);
             _PreviewRenderer ??= new HaulAnimationRenderer(_PreviewGround, _Timeline);
-            int Step = _Timeline.StepAt(Fraction);
+            // During the hold everything stands still, the camera too.
+            double Seconds = Math.Min(Fraction * Settings.TotalSeconds, Settings.LengthSeconds);
+            int Step = _Timeline.StepAt(Seconds / Settings.LengthSeconds);
             return _PreviewRenderer.Render(
                 Settings,
                 _PreviewGround.HeightsAt(Step),
                 Step,
-                Fraction * Settings.LengthSeconds,
+                Seconds,
                 PREVIEW_WIDTH,
                 PREVIEW_HEIGHT);
         }

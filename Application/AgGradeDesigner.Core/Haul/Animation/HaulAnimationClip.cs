@@ -84,6 +84,19 @@ namespace AgGradeDesigner.Core.Haul.Animation
         }
 
         /// <summary>
+        /// Shows the last frame again. The repeats take no more space in the temporary file.
+        /// </summary>
+        /// <param name="Times">Number of repeats.</param>
+        public void RepeatLast
+            (
+            int Times
+            )
+        {
+            lock (_Gate)
+                _Frames.AddRange(Enumerable.Repeat(_Frames[^1], Times));
+        }
+
+        /// <summary>
         /// Reads the PNG picture of a frame.
         /// </summary>
         /// <param name="Frame">Frame, from 0.</param>
