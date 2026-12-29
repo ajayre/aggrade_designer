@@ -1,7 +1,7 @@
 namespace AgGradeDesigner.Core.Export
 {
     /// <summary>
-    /// Result of pre-export validation for an <c>.agcontrol</c> write (EXPORT-SPEC Phase 2).
+    /// Result of pre-export validation for an <c>.agfield</c> write (EXPORT-SPEC Phase 2).
     /// </summary>
     public sealed class AgControlExportValidationResult
     {

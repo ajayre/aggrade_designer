@@ -341,7 +341,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
         }
 
         /// <summary>
-        /// The AgGrade Control file holds every haul and its route.
+        /// The AgGrade Field file holds every haul and its route.
         /// </summary>
         /// <param name="Project">Project with the plan.</param>
         /// <param name="Result">Engine result.</param>
@@ -351,7 +351,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             HaulBuilder.HaulBuilderResult Result
             )
         {
-            string ControlPath = TempFile.Path(".agcontrol");
+            string ControlPath = TempFile.Path(".agfield");
             try
             {
                 AgControlExporter.Export(ControlPath, Project);

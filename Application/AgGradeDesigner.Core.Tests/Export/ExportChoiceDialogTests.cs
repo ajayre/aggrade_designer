@@ -61,10 +61,10 @@ namespace AgGradeDesigner.Core.Tests.Export
         }
 
         /// <summary>
-        /// Verifies the cut sheet button picks the PDF.
+        /// Verifies the cut sheet button picks the PDF, and the other systems button the generic files.
         /// </summary>
         [Fact]
-        public async Task CutSheetButton_PicksCutSheet
+        public async Task CutSheetAndOtherSystemsButtons_PickTheirFiles
             (
             )
         {
@@ -73,6 +73,9 @@ namespace AgGradeDesigner.Core.Tests.Export
                 Assert.Equal(
                     new[] { ExportChoiceViewModel.ExportKind.CutSheet },
                     await PressButtonsAsync(new ExportChoiceViewModel { HasDesign = true }, "Cut sheet"));
+                Assert.Equal(
+                    new[] { ExportChoiceViewModel.ExportKind.Generic },
+                    await PressButtonsAsync(new ExportChoiceViewModel { HasDesign = true }, "Other systems"));
                 return true;
             });
         }

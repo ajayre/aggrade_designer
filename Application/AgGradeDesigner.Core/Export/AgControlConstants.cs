@@ -1,15 +1,15 @@
 namespace AgGradeDesigner.Core.Export
 {
     /// <summary>
-    /// Named constants for the <c>.agcontrol</c> SQLite export format (EXPORT-SPEC §5, Appendix A).
+    /// Named constants for the <c>.agfield</c> SQLite export format (EXPORT-SPEC §5, Appendix A).
     /// </summary>
     static public class AgControlConstants
     {
         /// <summary>File extension including the leading dot.</summary>
-        public const string FILE_EXTENSION = ".agcontrol";
+        public const string FILE_EXTENSION = ".agfield";
 
         /// <summary>Default suggested file name for an unsaved export.</summary>
-        public const string DEFAULT_FILE_NAME = "field.agcontrol";
+        public const string DEFAULT_FILE_NAME = "field.agfield";
 
         /// <summary>Progress percent reported when export validation completes.</summary>
         public const int PROGRESS_VALIDATED_PERCENT = 5;
@@ -36,8 +36,8 @@ namespace AgGradeDesigner.Core.Export
         public const int PROGRESS_COMPLETE_PERCENT = 100;
 
         /// <summary>
-        /// SQLite <c>PRAGMA user_version</c> for Designer→Control export databases
-        /// (Control legacy field DBs use 1). Version 3 added the exclusion tables.
+        /// SQLite <c>PRAGMA user_version</c> for Designer→AgGrade Field export databases
+        /// (AgGrade Field legacy field DBs use 1). Version 3 added the exclusion tables.
         /// </summary>
         public const int USER_VERSION = 3;
 

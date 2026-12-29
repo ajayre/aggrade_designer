@@ -5,13 +5,13 @@ using AgGradeDesigner.Core.Models;
 namespace AgGradeDesigner.Core.Export
 {
     /// <summary>
-    /// Validates a project before writing an <c>.agcontrol</c> file (EXPORT-SPEC §7.1, Phase 2).
+    /// Validates a project before writing an <c>.agfield</c> file (EXPORT-SPEC §7.1, Phase 2).
     /// </summary>
     static public class AgControlExportValidator
     {
         /// <summary>User-facing error when no proposed surface is present.</summary>
         public const string ERROR_NO_PROPOSED_SURFACE =
-            "Export to AgGrade Control requires a proposed surface. Create a design first.";
+            "Export to AgGrade Field requires a proposed surface. Create a design first.";
 
         /// <summary>User-facing error when the design grid has no valid bins.</summary>
         public const string ERROR_NO_VALID_BINS =
@@ -46,7 +46,7 @@ namespace AgGradeDesigner.Core.Export
             "The exclusions have changed since the haul was planned. Generate the haul again to plan around them.";
 
         /// <summary>
-        /// Validates whether the project can be exported to <c>.agcontrol</c>.
+        /// Validates whether the project can be exported to <c>.agfield</c>.
         /// </summary>
         /// <param name="Project">Active project document.</param>
         /// <returns>Validation result with errors and warnings.</returns>

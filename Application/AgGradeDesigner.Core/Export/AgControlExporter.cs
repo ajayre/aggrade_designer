@@ -12,13 +12,13 @@ using AgGradeDesigner.Core.Survey;
 namespace AgGradeDesigner.Core.Export
 {
     /// <summary>
-    /// Writes an AgGrade Control <c>.agcontrol</c> SQLite database from a Designer project
+    /// Writes an AgGrade Field <c>.agfield</c> SQLite database from a Designer project
     /// (EXPORT-SPEC §5–§7, Appendix A).
     /// </summary>
     static public class AgControlExporter
     {
         /// <summary>
-        /// Returns whether <c>.agcontrol</c> export is allowed for the project
+        /// Returns whether <c>.agfield</c> export is allowed for the project
         /// (requires a proposed surface / design grid — EXPORT-SPEC §7.1).
         /// </summary>
         /// <param name="Project">Active project document.</param>
@@ -35,7 +35,7 @@ namespace AgGradeDesigner.Core.Export
         /// Builds the default suggested file name for an export save dialog (§7.1.5).
         /// </summary>
         /// <param name="Project">Active project document.</param>
-        /// <returns>File name including the <c>.agcontrol</c> extension.</returns>
+        /// <returns>File name including the <c>.agfield</c> extension.</returns>
         static public string SuggestFileName
             (
             ProjectDocument Project
@@ -55,7 +55,7 @@ namespace AgGradeDesigner.Core.Export
         }
 
         /// <summary>
-        /// Ensures <paramref name="FilePath"/> ends with the <c>.agcontrol</c> extension.
+        /// Ensures <paramref name="FilePath"/> ends with the <c>.agfield</c> extension.
         /// </summary>
         /// <param name="FilePath">User-selected or constructed path.</param>
         /// <returns>Path with the correct extension.</returns>
@@ -74,9 +74,9 @@ namespace AgGradeDesigner.Core.Export
         }
 
         /// <summary>
-        /// Exports the project to a new <c>.agcontrol</c> SQLite file at <paramref name="FilePath"/>.
+        /// Exports the project to a new <c>.agfield</c> SQLite file at <paramref name="FilePath"/>.
         /// </summary>
-        /// <param name="FilePath">Destination path (typically ending in <c>.agcontrol</c>).</param>
+        /// <param name="FilePath">Destination path (typically ending in <c>.agfield</c>).</param>
         /// <param name="Project">Project supplying design, optional haul, and survey benchmarks.</param>
         /// <param name="Progress">Optional 0–100 progress reporter.</param>
         /// <returns>Validation result that was applied (always valid when this method returns).</returns>
@@ -116,7 +116,7 @@ namespace AgGradeDesigner.Core.Export
             {
                 DataSource = ResolvedPath,
                 Mode = SqliteOpenMode.ReadWriteCreate,
-                // intent: avoid pooled handles keeping the .agcontrol file locked after export
+                // intent: avoid pooled handles keeping the .agfield file locked after export
                 Pooling = false
             };
 
@@ -254,7 +254,7 @@ namespace AgGradeDesigner.Core.Export
         }
 
         /// <summary>
-        /// Writes Control-familiar <c>Data</c> keys plus Designer provenance (EXPORT-SPEC §6.3, §6.5.3).
+        /// Writes AgGrade Field-familiar <c>Data</c> keys plus Designer provenance (EXPORT-SPEC §6.3, §6.5.3).
         /// </summary>
         /// <param name="Connection">Open SQLite connection.</param>
         /// <param name="Transaction">Active write transaction.</param>
@@ -827,7 +827,7 @@ namespace AgGradeDesigner.Core.Export
             FieldFeatureSet Features
             )
         {
-            // The tables keep the first name of the feature, because the file format is shared with AgGrade Control.
+            // The tables keep the first name of the feature, because the file format is shared with AgGrade Field.
             for (int Index = 0; Index < Features.Exclusions.Count; Index++)
             {
                 ExclusionFeature Exclusion = Features.Exclusions[Index];

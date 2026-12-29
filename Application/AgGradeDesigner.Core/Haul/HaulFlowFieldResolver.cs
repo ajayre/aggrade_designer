@@ -1,7 +1,7 @@
 namespace AgGradeDesigner.Core.Haul
 {
     /// <summary>
-    /// Reads the flow arrows of a haul plan for the views and AgGrade Control.
+    /// Reads the flow arrows of a haul plan for the views and AgGrade Field.
     /// </summary>
     public static class HaulFlowFieldResolver
     {

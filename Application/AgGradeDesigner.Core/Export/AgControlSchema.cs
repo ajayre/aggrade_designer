@@ -1,7 +1,7 @@
 namespace AgGradeDesigner.Core.Export
 {
     /// <summary>
-    /// SQLite DDL for the <c>.agcontrol</c> export schema (EXPORT-SPEC Appendix A).
+    /// SQLite DDL for the <c>.agfield</c> export schema (EXPORT-SPEC Appendix A).
     /// </summary>
     static public class AgControlSchema
     {

@@ -33,7 +33,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         /// </summary>
         /// <param name="Project">Project with a design.</param>
         /// <returns>Ground, with the roads and pads when they can be built.</returns>
-        static private CutSheetSurface FindGround
+        static internal CutSheetSurface FindGround
             (
             ProjectDocument Project
             )
@@ -58,7 +58,7 @@ namespace AgGradeDesigner.Core.Export.CutSheet
         /// </summary>
         /// <param name="Project">Project.</param>
         /// <returns>True when there is something to build.</returns>
-        static private bool HasFeaturesInField
+        static internal bool HasFeaturesInField
             (
             ProjectDocument Project
             )

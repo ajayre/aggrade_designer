@@ -22,9 +22,12 @@
             <Button Content="Design as .agd" Classes="sidebar-button"
                     IsEnabled="{Binding HasDesign}"
                     Command="{Binding ExportDesignCommand}"/>
-            <Button Content="AgGrade Control (.agcontrol)" Classes="sidebar-button"
+            <Button Content="AgGrade Field (.agfield)" Classes="sidebar-button"
                     IsEnabled="{Binding HasDesign}"
                     Command="{Binding ExportAgControlCommand}"/>
+            <Button Content="Other systems: LandXML, CSV, GeoJSON (.zip)" Classes="sidebar-button"
+                    IsEnabled="{Binding HasDesign}"
+                    Command="{Binding ExportGenericCommand}"/>
             <Button Content="Cut sheet (.pdf)" Classes="sidebar-button"
                     IsEnabled="{Binding HasDesign}"
                     Command="{Binding ExportCutSheetCommand}"/>

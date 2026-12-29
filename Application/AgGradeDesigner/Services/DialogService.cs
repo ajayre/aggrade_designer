@@ -1,3 +1,4 @@
+using AgGradeDesigner.Core.Export.Generic;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Lidar;
 using AgGradeDesigner.Core.Models;
@@ -123,6 +124,26 @@ namespace AgGradeDesigner.Services
             Views.CutSheetDialog Dialog = new Views.CutSheetDialog { DataContext = Vm };
             await Dialog.ShowDialog(Owner);
             return Vm.Confirmed ? Vm : null;
+        }
+
+        /// <summary>
+        /// Asks how to write the generic export.
+        /// </summary>
+        /// <param name="HasHaul">Whether there is a haul plan to offer.</param>
+        /// <returns>The choices, or null when cancelled.</returns>
+        static public async Task<GenericExportOptions?> ShowGenericExportDialogAsync
+            (
+            bool HasHaul
+            )
+        {
+            Window? Owner = GetOwner();
+            if (Owner == null)
+                return null;
+
+            GenericExportDialogViewModel Vm = new GenericExportDialogViewModel(HasHaul);
+            Views.GenericExportDialog Dialog = new Views.GenericExportDialog { DataContext = Vm };
+            await Dialog.ShowDialog(Owner);
+            return Vm.Confirmed ? Vm.ToOptions() : null;
         }
 
         /// <summary>

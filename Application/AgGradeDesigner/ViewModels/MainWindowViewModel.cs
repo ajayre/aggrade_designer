@@ -12,6 +12,7 @@ using AgGradeDesigner.Core.Color;
 using AgGradeDesigner.Core.Design;
 using AgGradeDesigner.Core.Export;
 using AgGradeDesigner.Core.Export.CutSheet;
+using AgGradeDesigner.Core.Export.Generic;
 using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Haul;
@@ -2877,6 +2878,10 @@ namespace AgGradeDesigner.ViewModels
                 {
                     await ExportAgControlAsync();
                 }
+                else if (Kind == ExportChoiceViewModel.ExportKind.Generic)
+                {
+                    await ExportGenericAsync();
+                }
                 else if (Kind == ExportChoiceViewModel.ExportKind.CutSheet)
                 {
                     await ExportCutSheetAsync();
@@ -2917,7 +2922,7 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
-        /// Validates, prompts for a path, and writes an <c>.agcontrol</c> file with progress (§7.1).
+        /// Validates, prompts for a path, and writes an <c>.agfield</c> file with progress (§7.1).
         /// </summary>
         private async Task ExportAgControlAsync
             (
@@ -2933,7 +2938,7 @@ namespace AgGradeDesigner.ViewModels
 
             string SuggestedName = AgControlExporter.SuggestFileName(_Project);
             string? Path = await DialogService.PickSaveFileAsync(
-                "Export AgGrade Control",
+                "Export AgGrade Field",
                 SuggestedName,
                 "*" + AgControlConstants.FILE_EXTENSION);
             if (Path == null)
@@ -2951,19 +2956,19 @@ namespace AgGradeDesigner.ViewModels
                     return;
             }
 
-            BeginViewerBusy("Exporting AgGrade Control…", AgControlConstants.PROGRESS_VALIDATED_PERCENT);
+            BeginViewerBusy("Exporting AgGrade Field…", AgControlConstants.PROGRESS_VALIDATED_PERCENT);
             await YieldUiAsync().ConfigureAwait(true);
             try
             {
                 IProgress<int> Progress = CreateViewerProgressReporter(
-                    "Exporting AgGrade Control…",
+                    "Exporting AgGrade Field…",
                     0,
                     AgControlConstants.PROGRESS_COMPLETE_PERCENT);
 
                 AgControlExportValidationResult Result = await Task.Run(
                     () => AgControlExporter.Export(Path, _Project, Progress)).ConfigureAwait(true);
 
-                SetViewerBusyProgress(AgControlConstants.PROGRESS_COMPLETE_PERCENT, "Exporting AgGrade Control…");
+                SetViewerBusyProgress(AgControlConstants.PROGRESS_COMPLETE_PERCENT, "Exporting AgGrade Field…");
 
                 string SuccessMessage = "Exported to:" + Environment.NewLine + Path;
                 string Warnings = Result.FormatWarnings();
@@ -2976,6 +2981,43 @@ namespace AgGradeDesigner.ViewModels
             {
                 EndViewerBusy();
             }
+        }
+
+        /// <summary>
+        /// Asks for the level of detail and a path, and writes files that others can convert for their own systems.
+        /// </summary>
+        private async Task ExportGenericAsync
+            (
+            )
+        {
+            GenericExportOptions? Options = await DialogService.ShowGenericExportDialogAsync(_Project.HasHaulData);
+            if (Options == null)
+                return;
+
+            string? Path = await PickExportPathAsync(
+                "Export for Other Systems",
+                GenericExporter.SuggestFileName(_Project),
+                GenericExporter.FILE_EXTENSION);
+            if (Path == null)
+                return;
+
+            BeginViewerBusy("Exporting for other systems…");
+            await YieldUiAsync().ConfigureAwait(true);
+            IReadOnlyList<string> Notes;
+            try
+            {
+                ProjectDocument Project = _Project;
+                Notes = await Task.Run(() => GenericExporter.Export(Path, Project, Options, DateTime.Now)).ConfigureAwait(true);
+            }
+            finally
+            {
+                EndViewerBusy();
+            }
+
+            string Message = "Exported to:" + Environment.NewLine + Path;
+            foreach (string Note in Notes)
+                Message += Environment.NewLine + Environment.NewLine + Note;
+            await DialogService.ShowMessageAsync("Export complete", Message);
         }
 
         /// <summary>

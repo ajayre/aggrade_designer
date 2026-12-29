@@ -1,0 +1,36 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AgGradeDesigner.ViewModels"
+        x:Class="AgGradeDesigner.Views.GenericExportDialog"
+        x:DataType="vm:GenericExportDialogViewModel"
+        Title="Export for Other Systems"
+        Width="440"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource AgBackgroundBrush}"
+        CanResize="False">
+    <Border Padding="20,20,20,16">
+        <StackPanel Spacing="12">
+            <TextBlock Text="Writes a .zip of LandXML, CSV and GeoJSON files that can be converted for other systems. Files inside explain the formats to people and to AI agents."
+                       TextWrapping="Wrap"
+                       Foreground="{StaticResource AgTextSecondaryBrush}"/>
+            <Grid ColumnDefinitions="*,120" RowDefinitions="Auto,Auto" RowSpacing="8" ColumnSpacing="8">
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="LandXML accuracy (ft)" VerticalAlignment="Center"
+                           Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding ToleranceOptions}" SelectedItem="{Binding ToleranceFt}"
+                          HorizontalAlignment="Stretch"
+                          ToolTip.Tip="A larger number makes smaller files."/>
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="CSV point spacing (ft)" VerticalAlignment="Center"
+                           Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding SpacingOptions}" SelectedItem="{Binding SpacingFt}"
+                          HorizontalAlignment="Stretch"
+                          ToolTip.Tip="A larger number makes a smaller file."/>
+            </Grid>
+            <CheckBox Content="Include haul routes" IsChecked="{Binding IncludeHaulRoutes}" IsVisible="{Binding HasHaul}"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Content="Cancel" Classes="dialog-button" IsCancel="True" Command="{Binding CancelCommand}"/>
+                <Button Content="Export" Classes="dialog-button primary" IsDefault="True" Command="{Binding ExportCommand}"/>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

@@ -18,6 +18,7 @@ namespace AgGradeDesigner.ViewModels
             SurveyMultiplane,
             DesignAgd,
             AgControl,
+            Generic,
             CutSheet,
             HaulSurfaceObj,
             HaulSurfaceGeoTiff,
@@ -77,11 +78,11 @@ namespace AgGradeDesigner.ViewModels
         public string ViewJpegLabel => IsThreeD ? "3D view as .jpg" : "2D view as .jpg";
 
         /// <summary>
-        /// Helper text explaining why AgGrade Control export is disabled, or empty when enabled.
+        /// Helper text explaining why AgGrade Field export is disabled, or empty when enabled.
         /// </summary>
         public string AgControlDisabledHint => HasDesign
             ? string.Empty
-            : "AgGrade Control and cut sheet exports require a proposed surface (create a design first).";
+            : "AgGrade Field, other system and cut sheet exports require a proposed surface (create a design first).";
 
         /// <summary>
         /// Whether the user confirmed an export kind selection.
@@ -150,15 +151,28 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
-        /// Selects AgGrade Control <c>.agcontrol</c> export and closes the dialog.
+        /// Selects AgGrade Field <c>.agfield</c> export and closes the dialog.
         /// </summary>
         [RelayCommand]
         private void ExportAgControl
             (
             )
         {
-            // Select Control SQLite export; enabled only when a proposed surface exists (§7.1).
+            // Select AgGrade Field SQLite export; enabled only when a proposed surface exists (§7.1).
             SelectedKind = ExportKind.AgControl;
+            Confirmed = true;
+            CloseToken++;
+        }
+
+        /// <summary>
+        /// Selects the generic files for other systems and closes the dialog.
+        /// </summary>
+        [RelayCommand]
+        private void ExportGeneric
+            (
+            )
+        {
+            SelectedKind = ExportKind.Generic;
             Confirmed = true;
             CloseToken++;
         }

@@ -612,7 +612,7 @@ namespace AgGradeDesigner.Core.Haul
         /// Names what the machine does on the way to a route point.
         /// </summary>
         /// <param name="Point">Route point.</param>
-        /// <returns>Action text used by the views and AgGrade Control.</returns>
+        /// <returns>Action text used by the views and AgGrade Field.</returns>
         private static string ActionText
             (
             RoutePoint Point

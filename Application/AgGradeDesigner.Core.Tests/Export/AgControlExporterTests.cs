@@ -13,7 +13,7 @@ using AgGradeDesigner.Core.Tests.TestFixtures;
 namespace AgGradeDesigner.Core.Tests.Export
 {
     /// <summary>
-    /// Unit tests for <see cref="AgControlExporter"/> <c>.agcontrol</c> SQLite export (EXPORT-SPEC Phase 1–2).
+    /// Unit tests for <see cref="AgControlExporter"/> <c>.agfield</c> SQLite export (EXPORT-SPEC Phase 1–2).
     /// </summary>
     public sealed class AgControlExporterTests
     {
@@ -518,7 +518,7 @@ namespace AgGradeDesigner.Core.Tests.Export
         }
 
         /// <summary>
-        /// Opens a read-only connection to an exported <c>.agcontrol</c> file.
+        /// Opens a read-only connection to an exported <c>.agfield</c> file.
         /// </summary>
         /// <param name="Path">Database path.</param>
         /// <returns>Open connection.</returns>
