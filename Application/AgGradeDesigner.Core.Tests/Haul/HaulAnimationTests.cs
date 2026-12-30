@@ -1,11 +1,14 @@
 using System.Buffers.Binary;
+using System.Net;
 using System.Text;
 
 using AgGradeDesigner.Core.Features;
+using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Haul.Animation;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Persistence;
+using AgGradeDesigner.Core.Units;
 
 using SkiaSharp;
 
@@ -18,6 +21,8 @@ namespace AgGradeDesigner.Core.Tests.Haul
     {
         private const double SAME_HEIGHT_M = 0.0001;
         private const int SIZE = 20;
+        private const double MAP_EAST = 700000.0;
+        private const double MAP_NORTH = 4035000.0;
         private const int FRAME_WIDTH = 320;
         private const int FRAME_HEIGHT = 180;
 
@@ -69,13 +74,41 @@ namespace AgGradeDesigner.Core.Tests.Haul
             )
         {
             HaulAnimationTimeline Timeline = new HaulAnimationTimeline(MakePlan());
-            Assert.Equal(0, Timeline.StepAt(0.0));
-            Assert.Equal(3, Timeline.StepAt(1.0));
+            Assert.Equal(0, Timeline.StepAt(0.0, OmitLandplane: false));
+            Assert.Equal(3, Timeline.StepAt(1.0, OmitLandplane: false));
             Assert.Equal("Haul 1/4", Timeline.HaulLabel(0));
             Assert.Equal("Time 0.00 h", Timeline.TimeLabel(0));
             Assert.Equal("Time 1.00 h", Timeline.TimeLabel(1));
             Assert.Equal("Time 4.00 h", Timeline.TimeLabel(3));
+            Assert.Equal("Cut 0 CY", Timeline.CutLabel(0));
+            Assert.Equal("Cut 500 CY", Timeline.CutLabel(1));
+            Assert.Equal("Cut 2,000 CY", Timeline.CutLabel(3));
+            Assert.Equal("Cut 1,529 m³", new HaulAnimationTimeline(MakePlan(), DisplayUnitSystem.Metric).CutLabel(3));
             Assert.Equal(300, HaulAnimationTimeline.FrameCount(10.0));
+        }
+
+        /// <summary>
+        /// Without the landplane passes the animation ends at the last haul, with all the hauls done.
+        /// </summary>
+        [Fact]
+        public void Landplane_CanBeLeftOut
+            (
+            )
+        {
+            HaulData Data = MakePlan();
+            Assert.False(new HaulAnimationTimeline(Data).HasLandplane);
+
+            LandplanePass Pass = new LandplanePass { Direction = "E", Change = new HaulPassDto { Cells = new[] { 50 }, ChangeM = new[] { 0.2f } }, CloseShare = 1.0 };
+            Data.Landplane = new LandplaneResult { LengthFt = 60.0, WidthFt = 10.0, Passes = new[] { Pass, Pass }, CloseShareBefore = 0.5, FillFirst = Array.Empty<FillSpot>() };
+            HaulAnimationTimeline Timeline = new HaulAnimationTimeline(Data);
+            Assert.True(Timeline.HasLandplane);
+            Assert.Equal("Plane 2/2", Timeline.HaulLabel(Timeline.StepAt(1.0, OmitLandplane: false)));
+
+            int Last = Timeline.StepAt(1.0, OmitLandplane: true);
+            Assert.Equal("Haul 4/4", Timeline.HaulLabel(Last));
+            Assert.Equal("Cut 2,000 CY", Timeline.CutLabel(Last));
+            HaulAnimationGround Ground = new HaulAnimationGround(Data);
+            Assert.Equal(Data.Grid.Existing[2, 10], Ground.HeightsAt(Last)[50], 0.0001);
         }
 
         /// <summary>
@@ -108,7 +141,9 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 Plain with { LightColor = SKColors.Red },
                 Plain with { HeightExaggeration = 3.0 },
                 Plain with { ShowHaulNumber = true },
-                Plain with { ShowTime = true }
+                Plain with { ShowTime = true },
+                Plain with { ShowCut = true },
+                Plain with { ShowNorthArrow = true }
             })
             {
                 using SKBitmap Frame = Draw(Changed, 0.0);
@@ -229,7 +264,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             string Folder = Directory.CreateTempSubdirectory("AgGradeAnimationTest").FullName;
             try
             {
-                using HaulAnimationClip Clip = HaulAnimationGenerator.Generate(MakePlan(), new HaulAnimationSettings { LengthSeconds = 1.0 }, null, CancellationToken.None);
+                using HaulAnimationClip Clip = HaulAnimationGenerator.Generate(MakePlan(), new HaulAnimationSettings { LengthSeconds = 1.0 }, DisplayUnitSystem.Imperial, null, null, null, CancellationToken.None);
                 // One second of hauls, then the last frame for three seconds.
                 Assert.Equal(4 * HaulAnimationTimeline.FRAMES_PER_SECOND, Clip.FrameCount);
                 Assert.Equal(Clip.ReadPng(HaulAnimationTimeline.FRAMES_PER_SECOND - 1), Clip.ReadPng(Clip.FrameCount - 1));
@@ -260,6 +295,87 @@ namespace AgGradeDesigner.Core.Tests.Haul
         }
 
         /// <summary>
+        /// The logo is in the top right corner with a white outline, so a green one can be seen on green land.
+        /// </summary>
+        [Fact]
+        public void Logo_StandsOutOnAnyBackground
+            (
+            )
+        {
+            SKColor LogoColor = new SKColor(55, 130, 45);
+            using SKBitmap Picture = new SKBitmap(200, 100);
+            Picture.Erase(LogoColor);
+            using SKImage Image = SKImage.FromBitmap(Picture);
+            using SKData Png = Image.Encode(SKEncodedImageFormat.Png, 100);
+            HaulData Data = MakePlan();
+            HaulAnimationGround Ground = new HaulAnimationGround(Data);
+            HaulAnimationRenderer Renderer = new HaulAnimationRenderer(Ground, new HaulAnimationTimeline(Data)) { Logo = new HaulAnimationLogo(Png.ToArray()) };
+
+            // Counts the pixels in the top right corner that match a color. The frame is large enough for a whole pixel of outline.
+            const int WIDTH = 1280;
+            const int HEIGHT = 720;
+            const int CORNER = 150;
+            int Count(SKColor Background, bool ShowLogo, Func<SKColor, bool> Matches)
+            {
+                HaulAnimationSettings Settings = new HaulAnimationSettings { IsThreeD = false, ShowLogo = ShowLogo, BackgroundColor = Background };
+                using SKBitmap Frame = Renderer.Render(Settings, Ground.HeightsAt(0), 0, 0.0, WIDTH, HEIGHT);
+                return Enumerable.Range(WIDTH - CORNER, CORNER).SelectMany(X => Enumerable.Range(0, CORNER).Select(Y => Frame.GetPixel(X, Y))).Count(Matches);
+            }
+
+            static bool IsWhite(SKColor Color) => (Color.Red > 220) && (Color.Green > 220) && (Color.Blue > 220);
+            Assert.True(Count(SKColors.White, true, Color => !IsWhite(Color)) > 5000);
+            Assert.Equal(0, Count(SKColors.White, false, Color => !IsWhite(Color)));
+            Assert.True(Count(LogoColor, true, IsWhite) > 200);
+            Assert.Equal(0, Count(LogoColor, false, IsWhite));
+        }
+
+        /// <summary>
+        /// The satellite imagery is centered on the field with north up, turns with the camera, and is only shown when asked for.
+        /// </summary>
+        [Fact]
+        public async Task SatelliteImagery_IsPlacedAroundTheField
+            (
+            )
+        {
+            HaulData Data = MakePlanOnTheMap();
+            HaulAnimationGround Ground = new HaulAnimationGround(Data);
+            UTM.ToLatLon(15, true, MAP_EAST + SIZE, MAP_NORTH + SIZE, out double Lat, out double Lon);
+            SatelliteTileService Tiles = new SatelliteTileService(new HttpClient(new QuarterTiles(Lat, Lon)));
+            using HaulAnimationImagery Imagery = await HaulAnimationImagery.LoadAsync(Data, Tiles, CancellationToken.None);
+            HaulAnimationRenderer Renderer = new HaulAnimationRenderer(Ground, new HaulAnimationTimeline(Data)) { Imagery = Imagery };
+
+            SKColor[] Corners(HaulAnimationSettings Settings)
+            {
+                using SKBitmap Frame = Renderer.Render(Settings, Ground.HeightsAt(0), 0, 0.0, FRAME_WIDTH, FRAME_HEIGHT);
+                return new[] { Frame.GetPixel(10, 10), Frame.GetPixel(FRAME_WIDTH - 10, 10), Frame.GetPixel(10, FRAME_HEIGHT - 10), Frame.GetPixel(FRAME_WIDTH - 10, FRAME_HEIGHT - 10) };
+            }
+
+            // Northwest red, northeast lime, southwest blue, southeast yellow.
+            HaulAnimationSettings Plan = new HaulAnimationSettings { IsThreeD = false, ShowSatellite = true, ShowHaulNumber = false, ShowTime = false };
+            Assert.Equal(new[] { SKColors.Red, SKColors.Lime, SKColors.Blue }, Corners(Plan).Take(3));
+            Assert.All(Corners(Plan with { ShowSatellite = false }), Color => Assert.Equal(SKColors.White, Color));
+
+            // From the north, south is at the top and west is on the right.
+            HaulAnimationSettings FromNorth = Plan with { IsThreeD = true, CameraDirectionDeg = 0.0, CameraHeightDeg = 60.0 };
+            SKColor[] Turned = Corners(FromNorth);
+            Assert.True((Turned[0].Red > 200) && (Turned[0].Green > 200) && (Turned[0].Blue < 50), Turned[0].ToString());
+            Assert.True((Turned[1].Blue > 200) && (Turned[1].Red < 50), Turned[1].ToString());
+            Assert.True((Turned[2].Green > 200) && (Turned[2].Red < 50), Turned[2].ToString());
+        }
+
+        /// <summary>
+        /// A failed download is reported, because a video without its imagery is not what was asked for.
+        /// </summary>
+        [Fact]
+        public async Task SatelliteImagery_ReportsAFailedDownload
+            (
+            )
+        {
+            SatelliteTileService Tiles = new SatelliteTileService(new HttpClient(new QuarterTiles(null, null)));
+            await Assert.ThrowsAsync<IOException>(() => HaulAnimationImagery.LoadAsync(MakePlanOnTheMap(), Tiles, CancellationToken.None));
+        }
+
+        /// <summary>
         /// Every setting comes back from the project file, and a project without an animation gets none.
         /// </summary>
         [Fact]
@@ -283,8 +399,13 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 BlockDepth = 0.055,
                 IsTransparent = true,
                 BackgroundColor = new SKColor(4, 5, 6),
+                ShowSatellite = true,
                 ShowHaulNumber = false,
                 ShowTime = false,
+                ShowCut = true,
+                ShowNorthArrow = true,
+                ShowLogo = true,
+                OmitLandplane = true,
                 LengthSeconds = 12.5,
                 HoldFinalFrame = false
             };
@@ -360,6 +481,80 @@ namespace AgGradeDesigner.Core.Tests.Haul
         }
 
         /// <summary>
+        /// Makes the usual plan at a real place in Arkansas.
+        /// </summary>
+        /// <returns>Haul plan.</returns>
+        private static HaulData MakePlanOnTheMap
+            (
+            )
+        {
+            HaulData Data = MakePlan();
+            HaulGrid Grid = Data.Payload.Grid!;
+            Data.Payload.Grid = new HaulGrid(Grid.GridSizeM, SIZE, SIZE, MAP_EAST, MAP_NORTH, 15, true, Grid.Existing, Grid.Target, Grid.Valid);
+            return Data;
+        }
+
+        /// <summary>
+        /// Stands in for the tile server. It gives the land in each direction from a point its own color.
+        /// </summary>
+        private sealed class QuarterTiles : HttpMessageHandler
+        {
+            private readonly double? _Lat;
+            private readonly double? _Lon;
+
+            /// <summary>
+            /// Sets the point between the four colors.
+            /// </summary>
+            /// <param name="Lat">Latitude, or null for a server that is down.</param>
+            /// <param name="Lon">Longitude, or null for a server that is down.</param>
+            public QuarterTiles
+                (
+                double? Lat,
+                double? Lon
+                )
+            {
+                _Lat = Lat;
+                _Lon = Lon;
+            }
+
+            /// <inheritdoc/>
+            protected override Task<HttpResponseMessage> SendAsync
+                (
+                HttpRequestMessage Request,
+                CancellationToken Token
+                )
+            {
+                if ((_Lat == null) || (_Lon == null))
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+
+                // The address ends in zoom, row, column.
+                int[] Tile = Request.RequestUri!.Segments.TakeLast(3).Select(Part => int.Parse(Part.TrimEnd('/'))).ToArray();
+                WebMercator.LatLonToWorldPixel(_Lon.Value, _Lat.Value, Tile[0], out double X, out double Y);
+                float West = (float)Math.Clamp(X - (Tile[2] * 256.0), 0.0, 256.0);
+                float North = (float)Math.Clamp(Y - (Tile[1] * 256.0), 0.0, 256.0);
+                using SKBitmap Picture = new SKBitmap(256, 256);
+                using (SKCanvas Canvas = new SKCanvas(Picture))
+                {
+                    foreach ((SKRect Area, SKColor Color) in new[]
+                    {
+                        (new SKRect(0f, 0f, West, North), SKColors.Red),
+                        (new SKRect(West, 0f, 256f, North), SKColors.Lime),
+                        (new SKRect(0f, North, West, 256f), SKColors.Blue),
+                        (new SKRect(West, North, 256f, 256f), SKColors.Yellow)
+                    })
+                    {
+                        using SKPaint Paint = new SKPaint { Color = Color };
+                        Canvas.DrawRect(Area, Paint);
+                    }
+                }
+
+                using SKImage Image = SKImage.FromBitmap(Picture);
+                using SKData Png = Image.Encode(SKEncodedImageFormat.Png, 100);
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Png.ToArray()) });
+            }
+        }
+
+        /// <summary>
         /// Makes a plan of four one-hour hauls on uneven ground, with one cell that has no survey points.
         /// </summary>
         /// <param name="Relief">How uneven the ground is, where 1 is usual.</param>
@@ -387,7 +582,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             for (int Haul = 0; Haul < 4; Haul++)
             {
                 Data.Payload.OrderedPasses.Add(new HaulPassDto { Cells = new[] { Haul, 150 + Haul }, ChangeM = new[] { -0.1f, 0.1f } });
-                Data.Payload.CutFillPairs.Add(new HaulCutFillPairDto { RouteTimeSeconds = 3600.0 });
+                Data.Payload.CutFillPairs.Add(new HaulCutFillPairDto { RouteTimeSeconds = 3600.0, LoadBcy = 500.0 });
             }
 
             return Data;

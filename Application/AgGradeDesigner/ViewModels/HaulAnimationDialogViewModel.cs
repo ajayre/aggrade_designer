@@ -2,8 +2,11 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 
+using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Haul.Animation;
+using AgGradeDesigner.Core.Units;
+using AgGradeDesigner.Services;
 
 using Avalonia;
 using Avalonia.Media;
@@ -43,14 +46,24 @@ namespace AgGradeDesigner.ViewModels
         {
             nameof(IsThreeD), nameof(UseAtlasColors), nameof(CameraDirectionDeg), nameof(CameraHeightDeg), nameof(IsRotating), nameof(RotationSpeed),
             nameof(LightDirectionDeg), nameof(LightHeightDeg), nameof(LightIntensity), nameof(LightColor), nameof(HeightExaggeration), nameof(BlockDepth),
-            nameof(IsTransparent), nameof(BackgroundColor), nameof(ShowHaulNumber), nameof(ShowTime), nameof(LengthSeconds), nameof(HoldFinalFrame)
+            nameof(IsTransparent), nameof(BackgroundColor), nameof(ShowSatellite), nameof(ShowHaulNumber), nameof(ShowTime), nameof(ShowCut), nameof(ShowNorthArrow), nameof(ShowLogo), nameof(OmitLandplane), nameof(LengthSeconds), nameof(HoldFinalFrame)
         };
+
+        /// <summary>Satellite tile downloads. Shared by all dialogs, so opening one again does not download again.</summary>
+        private static readonly SatelliteTileService SatelliteTiles = new SatelliteTileService();
+
+        /// <summary>AgGrade logo, read the first time a frame needs it.</summary>
+        private static readonly Lazy<HaulAnimationLogo?> Logo = new Lazy<HaulAnimationLogo?>(
+            () => CutSheetAssetLoader.ReadLogo() is byte[] Png ? new HaulAnimationLogo(Png) : null);
 
         /// <summary>Haul plan being animated.</summary>
         private readonly HaulData _Data;
 
         /// <summary>Steps and labels of the plan.</summary>
         private readonly HaulAnimationTimeline _Timeline;
+
+        /// <summary>Units of the volume label.</summary>
+        private readonly DisplayUnitSystem _Units = UserSettingsService.Instance.ActiveDisplayUnitsSettings.System;
 
         /// <summary>Moves the playback on.</summary>
         private readonly DispatcherTimer _PlayTimer;
@@ -66,6 +79,15 @@ namespace AgGradeDesigner.ViewModels
 
         /// <summary>Generated animation, if there is one.</summary>
         private HaulAnimationClip? _Clip;
+
+        /// <summary>Satellite imagery, once it has been downloaded.</summary>
+        private HaulAnimationImagery? _Imagery;
+
+        /// <summary>Download of the satellite imagery, once it has been started.</summary>
+        private Task<HaulAnimationImagery>? _ImageryTask;
+
+        /// <summary>Stops the download of the satellite imagery when the dialog closes.</summary>
+        private readonly CancellationTokenSource _ImageryCts = new CancellationTokenSource();
 
         /// <summary>Stops the generation or export under way.</summary>
         private CancellationTokenSource? _WorkCts;
@@ -91,7 +113,7 @@ namespace AgGradeDesigner.ViewModels
             )
         {
             _Data = Data;
-            _Timeline = new HaulAnimationTimeline(Data);
+            _Timeline = new HaulAnimationTimeline(Data, _Units);
             _IsThreeD = Initial.IsThreeD;
             _UseAtlasColors = Initial.UseAtlasColors;
             _CameraDirectionDeg = Initial.CameraDirectionDeg;
@@ -106,14 +128,21 @@ namespace AgGradeDesigner.ViewModels
             _BlockDepth = Initial.BlockDepth * PERCENT;
             _IsTransparent = Initial.IsTransparent;
             _BackgroundColor = ToAvalonia(Initial.BackgroundColor);
+            _ShowSatellite = Initial.ShowSatellite;
             _ShowHaulNumber = Initial.ShowHaulNumber;
             _ShowTime = Initial.ShowTime;
+            _ShowCut = Initial.ShowCut;
+            _ShowNorthArrow = Initial.ShowNorthArrow;
+            _ShowLogo = Initial.ShowLogo;
+            _OmitLandplane = Initial.OmitLandplane;
             _LengthSeconds = (decimal)Initial.LengthSeconds;
             _HoldFinalFrame = Initial.HoldFinalFrame;
 
             _PlayTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.0 / HaulAnimationTimeline.FRAMES_PER_SECOND) };
             _PlayTimer.Tick += (_, _) => AdvancePlayback();
             RequestFrame();
+            if (ShowSatellite)
+                _ = ShowImageryAsync();
         }
 
         /// <summary>Asks the user where to save the video. Receives the allowed extensions and returns the path, or null.</summary>
@@ -216,6 +245,10 @@ namespace AgGradeDesigner.ViewModels
         [ObservableProperty]
         private Color _BackgroundColor;
 
+        /// <summary>Whether to show satellite imagery on the ground around the field.</summary>
+        [ObservableProperty]
+        private bool _ShowSatellite;
+
         /// <summary>Whether to show the haul number.</summary>
         [ObservableProperty]
         private bool _ShowHaulNumber;
@@ -223,6 +256,22 @@ namespace AgGradeDesigner.ViewModels
         /// <summary>Whether to show the working time.</summary>
         [ObservableProperty]
         private bool _ShowTime;
+
+        /// <summary>Whether to show the volume cut so far.</summary>
+        [ObservableProperty]
+        private bool _ShowCut;
+
+        /// <summary>Whether to show which way is north.</summary>
+        [ObservableProperty]
+        private bool _ShowNorthArrow;
+
+        /// <summary>Whether to show the AgGrade logo.</summary>
+        [ObservableProperty]
+        private bool _ShowLogo;
+
+        /// <summary>Whether to end at the last haul, without the landplane passes.</summary>
+        [ObservableProperty]
+        private bool _OmitLandplane;
 
         /// <summary>Animation length in seconds. Null while its box is empty.</summary>
         [ObservableProperty]
@@ -266,8 +315,11 @@ namespace AgGradeDesigner.ViewModels
         /// <summary>Whether the settings can be changed.</summary>
         public bool IsIdle => !IsBusy;
 
-        /// <summary>Whether the plan has times to show.</summary>
+        /// <summary>Whether the plan has times and volumes to show.</summary>
         public bool HasTime => _Timeline.HasTime;
+
+        /// <summary>Whether the plan has landplane passes.</summary>
+        public bool HasLandplane => _Timeline.HasLandplane;
 
         /// <summary>Whether the generated animation still matches the settings.</summary>
         public bool HasCurrentClip => (_Clip != null) && (_Clip.Settings == ToSettings());
@@ -340,8 +392,13 @@ namespace AgGradeDesigner.ViewModels
                 BlockDepth = BlockDepth / PERCENT,
                 IsTransparent = IsTransparent,
                 BackgroundColor = ToSkia(BackgroundColor),
+                ShowSatellite = ShowSatellite,
                 ShowHaulNumber = ShowHaulNumber,
                 ShowTime = ShowTime,
+                ShowCut = ShowCut,
+                ShowNorthArrow = ShowNorthArrow,
+                ShowLogo = ShowLogo,
+                OmitLandplane = OmitLandplane,
                 LengthSeconds = UsedLengthSeconds,
                 HoldFinalFrame = HoldFinalFrame
             };
@@ -357,10 +414,8 @@ namespace AgGradeDesigner.ViewModels
             _Closed = true;
             IsPlaying = false;
             _WorkCts?.Cancel();
-
-            // An export still reading the animation disposes it when it stops.
-            if (!IsBusy)
-                DropClip();
+            _ImageryCts.Cancel();
+            ReleaseWhenIdle();
         }
 
         /// <inheritdoc/>
@@ -376,6 +431,8 @@ namespace AgGradeDesigner.ViewModels
             StatusText = string.Empty;
             NotifyClipChanged();
             RequestFrame();
+            if ((e.PropertyName == nameof(ShowSatellite)) && ShowSatellite)
+                _ = ShowImageryAsync();
         }
 
         /// <summary>
@@ -431,9 +488,14 @@ namespace AgGradeDesigner.ViewModels
         {
             HaulAnimationSettings Settings = ToSettings();
             IsPlaying = false;
+            if (Settings.ShowSatellite && (_Imagery == null))
+                _ = ShowImageryAsync();
+            Task<HaulAnimationImagery>? Loading = Settings.ShowSatellite ? LoadImageryAsync() : null;
             bool Finished = await RunWorkAsync("Generating", (Progress, Token) =>
             {
-                HaulAnimationClip Made = HaulAnimationGenerator.Generate(_Data, Settings, Progress, Token);
+                // Without its imagery the video would not be what was asked for, so a failed download stops here.
+                HaulAnimationImagery? Imagery = Loading?.WaitAsync(Token).GetAwaiter().GetResult();
+                HaulAnimationClip Made = HaulAnimationGenerator.Generate(_Data, Settings, _Units, Imagery, Logo.Value, Progress, Token);
                 _Clip?.Dispose();
                 _Clip = Made;
             });
@@ -528,8 +590,7 @@ namespace AgGradeDesigner.ViewModels
             {
                 _WorkCts = null;
                 IsBusy = false;
-                if (_Closed)
-                    DropClip();
+                ReleaseWhenIdle();
             }
         }
 
@@ -572,8 +633,9 @@ namespace AgGradeDesigner.ViewModels
                     _FrameWanted = false;
                     HaulAnimationSettings Settings = ToSettings();
                     HaulAnimationClip? Clip = HasCurrentClip ? _Clip : null;
+                    HaulAnimationImagery? Imagery = _Imagery;
                     double Fraction = Position;
-                    using SKBitmap Drawn = await Task.Run(() => MakeFrame(Settings, Clip, Fraction));
+                    using SKBitmap Drawn = await Task.Run(() => MakeFrame(Settings, Clip, Imagery, Fraction));
                     if (!_Closed)
                         ShowFrame(Drawn);
                 }
@@ -590,6 +652,7 @@ namespace AgGradeDesigner.ViewModels
             finally
             {
                 _FramePumpRunning = false;
+                ReleaseWhenIdle();
             }
         }
 
@@ -598,12 +661,14 @@ namespace AgGradeDesigner.ViewModels
         /// </summary>
         /// <param name="Settings">Animation settings.</param>
         /// <param name="Clip">Generated animation, or null.</param>
+        /// <param name="Imagery">Satellite imagery, or null while there is none.</param>
         /// <param name="Fraction">Part of the animation gone by.</param>
         /// <returns>The frame. The caller disposes it.</returns>
         private SKBitmap MakeFrame
             (
             HaulAnimationSettings Settings,
             HaulAnimationClip? Clip,
+            HaulAnimationImagery? Imagery,
             double Fraction
             )
         {
@@ -611,10 +676,11 @@ namespace AgGradeDesigner.ViewModels
                 return Clip.ReadFrame((int)Math.Round(Fraction * (Clip.FrameCount - 1)));
 
             _PreviewGround ??= new HaulAnimationGround(_Data);
-            _PreviewRenderer ??= new HaulAnimationRenderer(_PreviewGround, _Timeline);
+            _PreviewRenderer ??= new HaulAnimationRenderer(_PreviewGround, _Timeline) { Logo = Logo.Value };
+            _PreviewRenderer.Imagery = Imagery;
             // During the hold everything stands still, the camera too.
             double Seconds = Math.Min(Fraction * Settings.TotalSeconds, Settings.LengthSeconds);
-            int Step = _Timeline.StepAt(Seconds / Settings.LengthSeconds);
+            int Step = _Timeline.StepAt(Seconds / Settings.LengthSeconds, Settings.OmitLandplane);
             return _PreviewRenderer.Render(
                 Settings,
                 _PreviewGround.HeightsAt(Step),
@@ -657,6 +723,71 @@ namespace AgGradeDesigner.ViewModels
             OnPropertyChanged(nameof(HasCurrentClip));
             OnPropertyChanged(nameof(ViewTitle));
             ExportCommand.NotifyCanExecuteChanged();
+        }
+
+        /// <summary>
+        /// Starts the download of the satellite imagery, unless it is under way or done. A failed one is tried again.
+        /// </summary>
+        /// <returns>The download.</returns>
+        private Task<HaulAnimationImagery> LoadImageryAsync
+            (
+            )
+        {
+            if ((_ImageryTask == null) || _ImageryTask.IsFaulted || _ImageryTask.IsCanceled)
+                _ImageryTask = HaulAnimationImagery.LoadAsync(_Data, SatelliteTiles, _ImageryCts.Token);
+
+            return _ImageryTask;
+        }
+
+        /// <summary>
+        /// Puts the satellite imagery in the preview once it has been downloaded.
+        /// </summary>
+        private async Task ShowImageryAsync
+            (
+            )
+        {
+            const string LOADING = "Downloading satellite imagery…";
+            if (_Imagery != null)
+                return;
+
+            StatusText = LOADING;
+            try
+            {
+                HaulAnimationImagery Loaded = await LoadImageryAsync();
+                if (_Closed)
+                {
+                    Loaded.Dispose();
+                    return;
+                }
+
+                _Imagery = Loaded;
+                if (StatusText == LOADING)
+                    StatusText = string.Empty;
+                RequestFrame();
+            }
+            catch (OperationCanceledException)
+            {
+                // The dialog has closed.
+            }
+            catch (Exception Error)
+            {
+                StatusText = Error.Message;
+            }
+        }
+
+        /// <summary>
+        /// Releases the generated animation and the imagery once the dialog has closed and nothing reads them any more.
+        /// </summary>
+        private void ReleaseWhenIdle
+            (
+            )
+        {
+            if (!_Closed || IsBusy || _FramePumpRunning)
+                return;
+
+            DropClip();
+            _Imagery?.Dispose();
+            _Imagery = null;
         }
 
         /// <summary>

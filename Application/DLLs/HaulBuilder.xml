@@ -228,6 +228,9 @@
             The field edge, wells and keep-out areas are all in this one map.
             </summary>
         </member>
+        <member name="F:HaulBuilder.Clearance.BEYOND_SPACINGS">
+            <summary>The field is taken to reach this many survey spacings past the last survey points.</summary>
+        </member>
         <member name="F:HaulBuilder.Clearance.SMALLEST_HOLE_M2">
             <summary>A gap in the survey smaller than this is missing data. A bigger one is something to stay out of.</summary>
         </member>
@@ -245,6 +248,9 @@
         </member>
         <member name="M:HaulBuilder.Clearance.ToEdge(System.Double,System.Double)">
             <summary>Metres from a place in the field to its edge.</summary>
+        </member>
+        <member name="M:HaulBuilder.Clearance.Outlines">
+            <summary>The outer edge of each part of the field, going round with the field on the left.</summary>
         </member>
         <member name="M:HaulBuilder.Clearance.Park(HaulBuilder.PivotArm,System.Double)">
             <summary>Takes the room beside the pivot arm out of the map, with the arm at one bearing.</summary>
@@ -488,11 +494,42 @@
         <member name="M:HaulBuilder.Dubins.Moves(HaulBuilder.Drive)">
             <summary>The three moves of a drive: direction and length.</summary>
         </member>
+        <member name="T:HaulBuilder.FieldEdges">
+            <summary>
+            Finds the straight stretches of the field edge and rules a few lanes along each.
+            Lanes that meet an edge at a slant stop short of it, because the machine needs room to get on and off, and
+            that leaves a strip nobody can work. Lanes that run along the edge reach it.
+            They are only more lanes to choose from. The planner uses them where they are the cheapest way to move dirt.
+            </summary>
+        </member>
+        <member name="F:HaulBuilder.FieldEdges.LANES">
+            <summary>Lanes along each edge. Together they are about as wide as the strip slanting lanes cannot reach.</summary>
+        </member>
+        <member name="F:HaulBuilder.FieldEdges.SHORTEST_IN_MACHINES">
+            <summary>The shortest stretch worth lanes, in machine lengths: one to get on, one to work, one to get off.</summary>
+        </member>
+        <member name="F:HaulBuilder.FieldEdges.STRAY_M">
+            <summary>How far the real edge may stray from the straight line that stands in for it.</summary>
+        </member>
+        <member name="F:HaulBuilder.FieldEdges.MAP_BEYOND_SPACINGS">
+            <summary>The map of the field reaches this many survey spacings past the edge the blade works to.</summary>
+        </member>
+        <member name="M:HaulBuilder.FieldEdges.Fit(System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double}})">
+            <summary>
+            The straight line that lies closest to a stretch of edge, by its middle, heading and half length.
+            The corners at its ends are often rounded, so joining them would give a line that leans.
+            </summary>
+        </member>
+        <member name="M:HaulBuilder.FieldEdges.Split(System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double}},System.Int32,System.Int32,System.Collections.Generic.List{System.Int32})">
+            <summary>
+            Adds the fewest corners that keep a line near where it was, from one place up to another, without the last.
+            </summary>
+        </member>
         <member name="T:HaulBuilder.FieldLanes">
             <summary>
             The field ruled into straight lanes one blade wide, lying side by side.
-            Open field is ruled square with its longest edges, in both directions. Each road and pad has its own
-            lanes, at its own angle. Every lane is cut into short stations that know which survey points they cover.
+            Open field is ruled square with its longest edges, in both directions. Edges that run at another
+            angle have a few lanes of their own beside them, and so has each road and pad. Every lane is cut into short stations that know which survey points they cover.
             </summary>
         </member>
         <member name="F:HaulBuilder.FieldLanes.STATION">
@@ -510,6 +547,9 @@
         </member>
         <member name="F:HaulBuilder.FieldLanes.OFF_LINE_M">
             <summary>Keeps survey points from landing exactly on the line between two lanes.</summary>
+        </member>
+        <member name="F:HaulBuilder.FieldLanes.SAME_LINE_M">
+            <summary>An edge this close to the line between two lanes, all the way along, needs no lanes of its own.</summary>
         </member>
         <member name="P:HaulBuilder.FieldLanes.Reachable">
             <summary>Survey points that some lane can really work: it can be driven onto before them and off after them.</summary>
@@ -605,6 +645,9 @@
         </member>
         <member name="P:HaulBuilder.FieldLanes.LaneSet.Pitch">
             <summary>Distance between lane centres. Never more than the blade.</summary>
+        </member>
+        <member name="M:HaulBuilder.FieldLanes.LaneSet.RunsAlong(HaulBuilder.LaneGuide,HaulBuilder.Machine)">
+            <summary>True when the outside of an edge's lanes lies on the line between two of these lanes already.</summary>
         </member>
         <member name="T:HaulBuilder.Ground">
             <summary>
@@ -1320,6 +1363,11 @@
         </member>
         <member name="M:HaulBuilder.HaulPlanner.Entry(HaulBuilder.Run@)">
             <summary>Where the machine must be, and facing, one machine length before a run.</summary>
+        </member>
+        <member name="M:HaulBuilder.HaulPlanner.CanGradeBack(HaulBuilder.Run@,System.Collections.Generic.List{HaulBuilder.Run})">
+            <summary>
+            True when the machine, having graded back over a dump, can go on to grade back over the one before it.
+            </summary>
         </member>
         <member name="M:HaulBuilder.HaulPlanner.CanTurn(HaulBuilder.Run@)">
             <summary>True when the machine can turn round past the end of a run and come back over it.</summary>

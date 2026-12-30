@@ -4,7 +4,7 @@
         x:Class="AgGradeDesigner.Views.HaulAnimationDialog"
         x:DataType="vm:HaulAnimationDialogViewModel"
         Title="Animate Hauls"
-        Width="1240"
+        Width="1320"
         Height="840"
         MinWidth="900"
         MinHeight="560"
@@ -31,7 +31,7 @@
             <Setter Property="Margin" Value="0,-10"/>
         </Style>
     </Window.Styles>
-    <Grid RowDefinitions="*,Auto" ColumnDefinitions="*,370" Margin="16" RowSpacing="12" ColumnSpacing="16">
+    <Grid RowDefinitions="*,Auto" ColumnDefinitions="*,450" Margin="16" RowSpacing="12" ColumnSpacing="16">
 
         <Grid Grid.Row="0" Grid.Column="0" RowDefinitions="Auto,*,Auto" RowSpacing="8">
             <TextBlock Text="{Binding ViewTitle}" Classes="section-header"/>
@@ -59,20 +59,18 @@
         </Grid>
 
         <ScrollViewer Grid.Row="0" Grid.Column="1" IsEnabled="{Binding IsIdle}">
-            <StackPanel Spacing="4" Margin="0,0,14,0">
+            <StackPanel Spacing="2" Margin="0,0,14,0">
                 <TextBlock Text="VIEW" Classes="section-header"/>
-                <StackPanel Orientation="Horizontal" Spacing="24">
+                <StackPanel Orientation="Horizontal" Spacing="16">
                     <RadioButton GroupName="View" Content="3D" IsChecked="{Binding IsThreeD}"/>
-                    <RadioButton GroupName="View" Content="2D" IsChecked="{Binding IsTwoD}"/>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="24">
+                    <RadioButton GroupName="View" Content="2D" IsChecked="{Binding IsTwoD}" Margin="0,0,16,0"/>
                     <RadioButton GroupName="Colors" Content="Cut and fill colors" IsChecked="{Binding UseCutFillColors}"
                                  ToolTip.Tip="Colors show the cut or fill left to do."/>
                     <RadioButton GroupName="Colors" Content="Atlas colors" IsChecked="{Binding UseAtlasColors}"
                                  ToolTip.Tip="Colors show elevation, from green for low to red-brown for high."/>
                 </StackPanel>
 
-                <StackPanel Spacing="4" IsVisible="{Binding IsThreeD}">
+                <StackPanel Spacing="2" IsVisible="{Binding IsThreeD}">
                     <TextBlock Text="CAMERA" Classes="section-header"/>
                     <Grid Classes="setting" ColumnDefinitions="110,*,64" ToolTip.Tip="Where the camera stands. It always points at the center of the field.">
                         <TextBlock Text="Direction" Classes="setting"/>
@@ -129,22 +127,28 @@
                 </StackPanel>
 
                 <TextBlock Text="BACKGROUND" Classes="section-header"/>
-                <StackPanel Orientation="Horizontal" Spacing="24">
+                <StackPanel Orientation="Horizontal" Spacing="16">
                     <StackPanel Orientation="Horizontal" Spacing="10">
                         <RadioButton GroupName="Background" Content="Color" IsChecked="{Binding HasBackgroundColor}"/>
                         <ColorPicker Color="{Binding BackgroundColor}" IsAlphaEnabled="False" IsAlphaVisible="False" IsEnabled="{Binding HasBackgroundColor}"/>
                     </StackPanel>
                     <RadioButton GroupName="Background" Content="Transparent" IsChecked="{Binding IsTransparent}"/>
+                    <CheckBox Content="Satellite imagery" IsChecked="{Binding ShowSatellite}"
+                              ToolTip.Tip="Shows the land around the field, over the background. Needs the internet the first time."/>
                 </StackPanel>
                 <TextBlock Text="{Binding FormatNote}" IsVisible="{Binding IsTransparent}" TextWrapping="Wrap"
                            Foreground="{StaticResource AgTextSecondaryBrush}"/>
 
                 <TextBlock Text="LABELS" Classes="section-header"/>
-                <StackPanel Orientation="Horizontal" Spacing="24">
+                <StackPanel Orientation="Horizontal" Spacing="16">
                     <CheckBox Content="Haul number" IsChecked="{Binding ShowHaulNumber}"/>
                     <CheckBox Content="Time" IsChecked="{Binding ShowTime}" IsEnabled="{Binding HasTime}"
                               ToolTip.Tip="Working time up to the haul on display."/>
+                    <CheckBox Content="Cut volume" IsChecked="{Binding ShowCut}" IsEnabled="{Binding HasTime}"
+                              ToolTip.Tip="Volume cut up to the haul on display."/>
+                    <CheckBox Content="North arrow" IsChecked="{Binding ShowNorthArrow}"/>
                 </StackPanel>
+                <CheckBox Content="AgGrade logo" IsChecked="{Binding ShowLogo}"/>
 
                 <TextBlock Text="LENGTH" Classes="section-header"/>
                 <Grid ColumnDefinitions="Auto,120,*" ColumnSpacing="10">
@@ -153,6 +157,8 @@
                     <CheckBox Grid.Column="2" Content="Hold last frame 3 s" IsChecked="{Binding HoldFinalFrame}"
                               ToolTip.Tip="Adds 3 seconds at the end where nothing moves."/>
                 </Grid>
+                <CheckBox Content="Omit landplane passes" IsChecked="{Binding OmitLandplane}" IsEnabled="{Binding HasLandplane}"
+                          ToolTip.Tip="Ends the animation at the last haul."/>
             </StackPanel>
         </ScrollViewer>
 

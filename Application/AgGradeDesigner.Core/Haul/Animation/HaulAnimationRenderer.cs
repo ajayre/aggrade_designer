@@ -1,3 +1,5 @@
+using AgGradeDesigner.Core.Export.CutSheet;
+
 using SkiaSharp;
 
 namespace AgGradeDesigner.Core.Haul.Animation
@@ -66,6 +68,30 @@ namespace AgGradeDesigner.Core.Haul.Animation
         /// <summary>Line height of the labels, as a part of the text height.</summary>
         private const float LINE_SPACING = 1.35f;
 
+        /// <summary>Radius of the north arrow panel, as a part of the frame height.</summary>
+        private const float ARROW_PANEL_SHARE = 0.075f;
+
+        /// <summary>Tip of the north arrow, as a part of the panel radius from its center.</summary>
+        private const double ARROW_TIP = 0.42;
+
+        /// <summary>Middle of the letter N beyond the tip, as a part of the panel radius.</summary>
+        private const float ARROW_LETTER_GAP = 0.3f;
+
+        /// <summary>Height of the letter N, as a part of the panel radius.</summary>
+        private const float ARROW_LETTER_SIZE = 0.44f;
+
+        /// <summary>Height of a capital letter, as a part of the text height.</summary>
+        private const float CAPITAL_SHARE = 0.7f;
+
+        /// <summary>Least depth of the north arrow on the frame, so that it can still be read with a low camera.</summary>
+        private const double MIN_ARROW_TILT = 0.35;
+
+        /// <summary>Color of the shaded half of the north arrow.</summary>
+        private static readonly SKColor ArrowShadeColor = new SKColor(150, 150, 150);
+
+        /// <summary>Text height of the imagery credit, as a part of the frame height.</summary>
+        private const float CREDIT_SHARE = 0.016f;
+
         /// <summary>Label panel color. Dark and part see-through, so the text reads on any background.</summary>
         private static readonly SKColor LabelPanelColor = new SKColor(0, 0, 0, 150);
 
@@ -129,6 +155,21 @@ namespace AgGradeDesigner.Core.Haul.Animation
         /// <summary>Strength of the direct light.</summary>
         private double _LightStrength;
 
+        /// <summary>Compass direction the camera of the frame stands in, in radians.</summary>
+        private double _ViewTurn;
+
+        /// <summary>Depth of flat ground on the frame: 1 from straight above, less from the side.</summary>
+        private double _ViewTilt;
+
+        /// <summary>Places meters east and north of the field center, at the bottom of the block, on the frame.</summary>
+        private SKMatrix _GroundToFrame;
+
+        /// <summary>Frame pixels in a meter.</summary>
+        private double _PixelsPerMeter;
+
+        /// <summary>Direct light on flat ground.</summary>
+        private float _FlatLight;
+
         /// <summary>
         /// Prepares to draw a haul plan.
         /// </summary>
@@ -144,6 +185,12 @@ namespace AgGradeDesigner.Core.Haul.Animation
             _Timeline = Timeline;
             _Vertices = new Vertex[Ground.Width * Ground.Height];
         }
+
+        /// <summary>Satellite imagery for frames that show it, or null while there is none.</summary>
+        public HaulAnimationImagery? Imagery { get; set; }
+
+        /// <summary>Logo for frames that show it, or null when there is none.</summary>
+        public HaulAnimationLogo? Logo { get; init; }
 
         /// <summary>One cell center as it appears on the frame.</summary>
         private struct Vertex
@@ -223,8 +270,16 @@ namespace AgGradeDesigner.Core.Haul.Animation
                 DrawEarth(Stride);
 
             SKBitmap Frame = new SKBitmap(Width, Height, SKColorType.Bgra8888, Settings.IsTransparent ? SKAlphaType.Premul : SKAlphaType.Opaque);
-            Resolve(Frame, Settings);
+            HaulAnimationImagery? Shown = Settings.ShowSatellite ? Imagery : null;
+            using (SKBitmap? Land = Shown == null ? null : DrawLand(Shown, Settings, Width, Height))
+                Resolve(Frame, Settings, Land);
+            if (Shown != null)
+                DrawCredit(Frame);
             DrawLabels(Frame, Settings, Step);
+            if (Settings.ShowNorthArrow)
+                DrawNorthArrow(Frame);
+            if (Settings.ShowLogo)
+                Logo?.Draw(Frame);
             return Frame;
         }
 
@@ -253,6 +308,8 @@ namespace AgGradeDesigner.Core.Haul.Animation
                 : HaulAnimationSettings.MAX_CAMERA_HEIGHT_DEG);
             double SinPitch = Math.Sin(Pitch);
             double CosPitch = Math.Cos(Pitch);
+            _ViewTurn = Turn;
+            _ViewTilt = SinPitch;
 
             // The camera looks from its direction towards the center.
             double AheadEast = -Math.Sin(Turn);
@@ -279,13 +336,24 @@ namespace AgGradeDesigner.Core.Haul.Animation
             }
 
             // The block runs from the bottom of the solid ground to the highest point, and its middle goes in the middle of the frame.
-            _EarthBottom = Settings.IsThreeD ? -HalfRelief - (FieldSizeM() * Settings.BlockDepth) : 0.0;
+            _EarthBottom = Settings.IsThreeD ? -HalfRelief - (_Ground.SizeM * Settings.BlockDepth) : 0.0;
             double BlockMiddle = (HalfRelief + _EarthBottom) / 2.0;
             double HalfBlock = (HalfRelief - _EarthBottom) / 2.0;
             double Scale = FILL_SHARE / 2.0 * Math.Min(
                 _SampleWidth / Across,
                 _SampleHeight / ((Along * SinPitch) + (HalfBlock * CosPitch)));
             _SamplesPerUp = CosPitch * Scale;
+            _PixelsPerMeter = Scale / SAMPLES;
+            _GroundToFrame = new SKMatrix(
+                (float)(RightEast * _PixelsPerMeter),
+                (float)(RightNorth * _PixelsPerMeter),
+                _SampleWidth / 2f / SAMPLES,
+                (float)(-AheadEast * SinPitch * _PixelsPerMeter),
+                (float)(-AheadNorth * SinPitch * _PixelsPerMeter),
+                (float)((_SampleHeight / 2.0 / SAMPLES) - ((_EarthBottom - BlockMiddle) * CosPitch * _PixelsPerMeter)),
+                0f,
+                0f,
+                1f);
             _DepthPerUp = SinPitch;
             int Stride = Math.Max(1, (int)(1.0 / (Scale * _Ground.CellM)));
 
@@ -297,6 +365,7 @@ namespace AgGradeDesigner.Core.Haul.Animation
             double Strength = DIRECT_LIGHT * Settings.LightIntensity;
             _LightFrom = (LightEast, LightNorth);
             _LightStrength = Strength;
+            _FlatLight = (float)(LightUp * Strength);
 
             int Width = _Ground.Width;
             for (int Row = 0; Row < _Ground.Height; Row += Stride)
@@ -348,18 +417,7 @@ namespace AgGradeDesigner.Core.Haul.Animation
             if (Exaggeration <= 0.0)
                 return 1.0;
 
-            return Exaggeration * RELIEF_SHARE * FieldSizeM() / Math.Max(MIN_RELIEF_M, _Ground.MaxHeightM - _Ground.MinHeightM);
-        }
-
-        /// <summary>
-        /// Gives the longer side of the field.
-        /// </summary>
-        /// <returns>Length in meters.</returns>
-        private double FieldSizeM
-            (
-            )
-        {
-            return _Ground.Outline.Max(Point => Math.Max(Math.Abs(Point.East), Math.Abs(Point.North))) * 2.0;
+            return Exaggeration * RELIEF_SHARE * _Ground.SizeM / Math.Max(MIN_RELIEF_M, _Ground.MaxHeightM - _Ground.MinHeightM);
         }
 
         /// <summary>
@@ -651,16 +709,66 @@ namespace AgGradeDesigner.Core.Haul.Animation
         }
 
         /// <summary>
+        /// Draws the satellite imagery that lies under the block. The camera is always above it, so the block hides it wherever they meet.
+        /// </summary>
+        /// <param name="Shown">Satellite imagery.</param>
+        /// <param name="Settings">Animation settings.</param>
+        /// <param name="Width">Frame width in pixels.</param>
+        /// <param name="Height">Frame height in pixels.</param>
+        /// <returns>The background with the imagery. The caller disposes it.</returns>
+        private SKBitmap DrawLand
+            (
+            HaulAnimationImagery Shown,
+            HaulAnimationSettings Settings,
+            int Width,
+            int Height
+            )
+        {
+            SKBitmap Land = new SKBitmap(Width, Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+            using SKCanvas Canvas = new SKCanvas(Land);
+            Canvas.Clear(Settings.IsTransparent ? SKColors.Transparent : Settings.BackgroundColor);
+
+            // The plan view has no light settings, so its photo stays as it is.
+            (float Red, float Green, float Blue) Light = Settings.IsThreeD
+                ? (SHADE_LIGHT + (_FlatLight * _LightColor.Red), SHADE_LIGHT + (_FlatLight * _LightColor.Green), SHADE_LIGHT + (_FlatLight * _LightColor.Blue))
+                : (1f, 1f, 1f);
+            Shown.Draw(Canvas, _GroundToFrame, 1.0 / _PixelsPerMeter, _ViewTilt, Light);
+            return Land;
+        }
+
+        /// <summary>
+        /// Names the owners of the imagery in the bottom right corner, as their terms ask.
+        /// </summary>
+        /// <param name="Frame">Frame to draw on.</param>
+        private static void DrawCredit
+            (
+            SKBitmap Frame
+            )
+        {
+            float Size = Frame.Height * CREDIT_SHARE;
+            using SKCanvas Canvas = new SKCanvas(Frame);
+            using SKFont Font = new SKFont(LabelTypeface, Size) { Subpixel = true };
+            using SKPaint Paint = new SKPaint { Color = LabelPanelColor, IsAntialias = true };
+            float Width = Font.MeasureText(CutSheetAerial.CREDIT);
+            Canvas.DrawRect(Frame.Width - Width - (Size * 1.2f), Frame.Height - (Size * 1.5f), Width + (Size * 1.2f), Size * 1.5f, Paint);
+            Paint.Color = SKColors.White;
+            Canvas.DrawText(CutSheetAerial.CREDIT, Frame.Width - (Size * 0.6f), Frame.Height - (Size * 0.45f), SKTextAlign.Right, Font, Paint);
+        }
+
+        /// <summary>
         /// Averages the samples into pixels, over the background.
         /// </summary>
         /// <param name="Frame">Frame that receives the pixels.</param>
         /// <param name="Settings">Animation settings.</param>
+        /// <param name="Land">Background with satellite imagery, or null for the plain one.</param>
         private unsafe void Resolve
             (
             SKBitmap Frame,
-            HaulAnimationSettings Settings
+            HaulAnimationSettings Settings,
+            SKBitmap? Land
             )
         {
+            uint* LandPixels = Land == null ? null : (uint*)Land.GetPixels();
             uint Empty = Settings.IsTransparent ? 0u : (uint)Settings.BackgroundColor.WithAlpha(byte.MaxValue);
             uint* Pixels = (uint*)Frame.GetPixels();
             for (int Y = 0; Y < Frame.Height; Y++)
@@ -668,6 +776,9 @@ namespace AgGradeDesigner.Core.Haul.Animation
                 uint* Line = Pixels + ((long)Y * (Frame.RowBytes / sizeof(uint)));
                 for (int X = 0; X < Frame.Width; X++)
                 {
+                    if (LandPixels != null)
+                        Empty = LandPixels[(Y * Frame.Width) + X];
+
                     int First = (Y * SAMPLES * _SampleWidth) + (X * SAMPLES);
                     uint Alpha = 0;
                     uint Red = 0;
@@ -693,7 +804,7 @@ namespace AgGradeDesigner.Core.Haul.Animation
         }
 
         /// <summary>
-        /// Draws the haul number and the time in the bottom left corner.
+        /// Draws the haul number, the time and the volume in the bottom left corner.
         /// </summary>
         /// <param name="Frame">Frame to draw on.</param>
         /// <param name="Settings">Animation settings.</param>
@@ -716,7 +827,7 @@ namespace AgGradeDesigner.Core.Haul.Animation
             using SKPaint Paint = new SKPaint { Color = LabelPanelColor, IsAntialias = true };
 
             // The panel is as wide as its longest text, so it does not change size as the numbers grow.
-            float TextWidth = Lines.Concat(LabelLines(Settings, _Timeline.LastStep)).Concat(LabelLines(Settings, _Timeline.LastHaulStep))
+            float TextWidth = Lines.Concat(LabelLines(Settings, _Timeline.LastStep(Settings.OmitLandplane))).Concat(LabelLines(Settings, _Timeline.LastHaulStep))
                 .Max(Line => Font.MeasureText(Line));
             float PanelHeight = (Lines.Count * Size * LINE_SPACING) + Padding;
             float Top = Frame.Height - Size - PanelHeight;
@@ -744,7 +855,64 @@ namespace AgGradeDesigner.Core.Haul.Animation
                 Lines.Add(_Timeline.HaulLabel(Step));
             if (Settings.ShowTime && _Timeline.HasTime)
                 Lines.Add(_Timeline.TimeLabel(Step));
+            if (Settings.ShowCut && _Timeline.HasTime)
+                Lines.Add(_Timeline.CutLabel(Step));
             return Lines;
+        }
+
+        /// <summary>
+        /// Draws the north arrow in the bottom right corner. It lies flat like the field, so it turns with the camera.
+        /// </summary>
+        /// <param name="Frame">Frame to draw on.</param>
+        private void DrawNorthArrow
+            (
+            SKBitmap Frame
+            )
+        {
+            float Radius = Frame.Height * ARROW_PANEL_SHARE;
+            float Margin = Frame.Height * TEXT_SHARE;
+            SKPoint Center = new SKPoint(Frame.Width - Margin - Radius, Frame.Height - Margin - Radius);
+            double Tilt = Math.Max(MIN_ARROW_TILT, _ViewTilt);
+
+            // Places a point given towards north and east, in parts of the panel radius.
+            SKPoint Place(double North, double East)
+            {
+                double Right = (North * Math.Sin(_ViewTurn)) - (East * Math.Cos(_ViewTurn));
+                double Ahead = (-North * Math.Cos(_ViewTurn)) - (East * Math.Sin(_ViewTurn));
+                return new SKPoint(Center.X + (float)(Right * Radius), Center.Y - (float)(Ahead * Tilt * Radius));
+            }
+
+            using SKCanvas Canvas = new SKCanvas(Frame);
+            using SKPaint Paint = new SKPaint { Color = LabelPanelColor, IsAntialias = true };
+            Canvas.DrawCircle(Center, Radius, Paint);
+
+            SKPoint Tip = Place(ARROW_TIP, 0.0);
+            SKPoint Notch = Place(-0.38, 0.0);
+            foreach ((double Side, SKColor Color) in new[] { (-0.3, SKColors.White), (0.3, ArrowShadeColor) })
+            {
+                using SKPathBuilder Half = new SKPathBuilder();
+                Half.MoveTo(Tip);
+                Half.LineTo(Place(-0.6, Side));
+                Half.LineTo(Notch);
+                Half.Close();
+                using SKPath Shape = Half.Detach();
+                Paint.Color = Color;
+                Canvas.DrawPath(Shape, Paint);
+            }
+
+            // The letter stands upright just beyond the tip.
+            SKPoint Out = Tip - Center;
+            float Reach = 1f + (ARROW_LETTER_GAP * Radius / Out.Length);
+            float LetterSize = Radius * ARROW_LETTER_SIZE;
+            using SKFont Font = new SKFont(LabelTypeface, LetterSize) { Embolden = true };
+            Paint.Color = SKColors.White;
+            Canvas.DrawText(
+                "N",
+                Center.X + (Out.X * Reach),
+                Center.Y + (Out.Y * Reach) + (LetterSize * CAPITAL_SHARE / 2f),
+                SKTextAlign.Center,
+                Font,
+                Paint);
         }
     }
 }

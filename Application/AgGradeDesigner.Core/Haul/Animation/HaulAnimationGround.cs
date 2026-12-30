@@ -101,6 +101,9 @@ namespace AgGradeDesigner.Core.Haul.Animation
         /// <summary>First and last drawn cell of each row, from the field center in meters.</summary>
         public List<(double East, double North)> Outline { get; } = new List<(double East, double North)>();
 
+        /// <summary>Longer side of the field in meters.</summary>
+        public double SizeM => Outline.Max(Point => Math.Max(Math.Abs(Point.East), Math.Abs(Point.North))) * 2.0;
+
         /// <summary>
         /// Gives the ground at a step.
         /// </summary>

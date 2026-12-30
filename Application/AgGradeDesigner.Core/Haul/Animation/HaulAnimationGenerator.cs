@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 
+using AgGradeDesigner.Core.Units;
+
 using SkiaSharp;
 
 namespace AgGradeDesigner.Core.Haul.Animation
@@ -32,6 +34,9 @@ namespace AgGradeDesigner.Core.Haul.Animation
         /// </summary>
         /// <param name="Data">Haul plan.</param>
         /// <param name="Settings">Animation settings.</param>
+        /// <param name="Units">Units of the volume label.</param>
+        /// <param name="Imagery">Satellite imagery, or null when the settings do not show it.</param>
+        /// <param name="Logo">Logo, or null when there is none.</param>
         /// <param name="Progress">Receives the part done, from 0 to 1.</param>
         /// <param name="Token">Stops the work.</param>
         /// <returns>The animation. The caller disposes it.</returns>
@@ -39,11 +44,14 @@ namespace AgGradeDesigner.Core.Haul.Animation
             (
             HaulData Data,
             HaulAnimationSettings Settings,
+            DisplayUnitSystem Units,
+            HaulAnimationImagery? Imagery,
+            HaulAnimationLogo? Logo,
             IProgress<double>? Progress,
             CancellationToken Token
             )
         {
-            HaulAnimationTimeline Timeline = new HaulAnimationTimeline(Data);
+            HaulAnimationTimeline Timeline = new HaulAnimationTimeline(Data, Units);
             HaulAnimationGround Ground = new HaulAnimationGround(Data);
             ConcurrentBag<HaulAnimationRenderer> Renderers = new ConcurrentBag<HaulAnimationRenderer>();
             int FrameCount = HaulAnimationTimeline.FrameCount(Settings.LengthSeconds);
@@ -60,7 +68,7 @@ namespace AgGradeDesigner.Core.Haul.Animation
                     (int Step, float[] Heights)[] Grounds = new (int Step, float[] Heights)[Batch.Length];
                     for (int Index = 0; Index < Batch.Length; Index++)
                     {
-                        int Step = Timeline.StepAt(Batch[Index] / (double)(FrameCount - 1));
+                        int Step = Timeline.StepAt(Batch[Index] / (double)(FrameCount - 1), Settings.OmitLandplane);
                         Grounds[Index] = (Index > 0) && (Grounds[Index - 1].Step == Step)
                             ? Grounds[Index - 1]
                             : (Step, Ground.HeightsAt(Step));
@@ -70,7 +78,7 @@ namespace AgGradeDesigner.Core.Haul.Animation
                     Parallel.For(0, Batch.Length, Options, Index =>
                     {
                         if (!Renderers.TryTake(out HaulAnimationRenderer? Renderer))
-                            Renderer = new HaulAnimationRenderer(Ground, Timeline);
+                            Renderer = new HaulAnimationRenderer(Ground, Timeline) { Imagery = Imagery, Logo = Logo };
 
                         double Seconds = Batch[Index] / (double)HaulAnimationTimeline.FRAMES_PER_SECOND;
                         using (SKBitmap Frame = Renderer.Render(Settings, Grounds[Index].Heights, Grounds[Index].Step, Seconds, FRAME_WIDTH, FRAME_HEIGHT))

@@ -279,8 +279,13 @@ namespace AgGradeDesigner.Core.Persistence
                 Attr("blockDepth", Settings.BlockDepth),
                 new XAttribute("transparent", Settings.IsTransparent ? "true" : "false"),
                 new XAttribute("backgroundColor", Settings.BackgroundColor.ToString()),
+                new XAttribute("showSatellite", Settings.ShowSatellite ? "true" : "false"),
                 new XAttribute("showHaulNumber", Settings.ShowHaulNumber ? "true" : "false"),
                 new XAttribute("showTime", Settings.ShowTime ? "true" : "false"),
+                new XAttribute("showCut", Settings.ShowCut ? "true" : "false"),
+                new XAttribute("showNorthArrow", Settings.ShowNorthArrow ? "true" : "false"),
+                new XAttribute("showLogo", Settings.ShowLogo ? "true" : "false"),
+                new XAttribute("omitLandplane", Settings.OmitLandplane ? "true" : "false"),
                 Attr("lengthSeconds", Settings.LengthSeconds),
                 new XAttribute("holdFinalFrame", Settings.HoldFinalFrame ? "true" : "false"));
         }
@@ -313,8 +318,13 @@ namespace AgGradeDesigner.Core.Persistence
                 BlockDepth = ParseAttrDouble(El, "blockDepth", Defaults.BlockDepth),
                 IsTransparent = ParseBoolAttr(El, "transparent", Defaults.IsTransparent),
                 BackgroundColor = SKColor.TryParse(El.Attribute("backgroundColor")?.Value, out SKColor Background) ? Background : Defaults.BackgroundColor,
+                ShowSatellite = ParseBoolAttr(El, "showSatellite", Defaults.ShowSatellite),
                 ShowHaulNumber = ParseBoolAttr(El, "showHaulNumber", Defaults.ShowHaulNumber),
                 ShowTime = ParseBoolAttr(El, "showTime", Defaults.ShowTime),
+                ShowCut = ParseBoolAttr(El, "showCut", Defaults.ShowCut),
+                ShowNorthArrow = ParseBoolAttr(El, "showNorthArrow", Defaults.ShowNorthArrow),
+                ShowLogo = ParseBoolAttr(El, "showLogo", Defaults.ShowLogo),
+                OmitLandplane = ParseBoolAttr(El, "omitLandplane", Defaults.OmitLandplane),
                 LengthSeconds = double.IsFinite(Length)
                     ? Math.Clamp(Length, HaulAnimationSettings.MIN_LENGTH_SECONDS, HaulAnimationSettings.MAX_LENGTH_SECONDS)
                     : Defaults.LengthSeconds,

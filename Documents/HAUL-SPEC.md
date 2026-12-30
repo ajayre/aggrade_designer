@@ -61,6 +61,9 @@
 | **0.16.0** | 2026-12-29 | **Animate** button in the **HAUL ROUTE** section and the **haul animation** dialog, with **`.mp4`** and **`.mov`** export (**§7.4.46**–**§7.4.53**). |
 | **0.17.0** | 2026-12-29 | **Haul animation**: solid ground below the field (**§7.4.54**) and hold of the last frame (**§7.4.55**). |
 | **0.18.0** | 2026-12-29 | **Haul animation**: atlas colors (**§7.4.56**); its settings are saved in the project file (**§7.5.7**, **§A.4**). |
+| **0.19.0** | 2026-12-29 | **Haul animation**: cut volume label (**§7.4.57**), north arrow (**§7.4.58**) and an option to omit the landplane passes. |
+| **0.20.0** | 2026-12-29 | **Haul animation**: satellite imagery on the ground below the block (**§7.4.59**). |
+| **0.21.0** | 2026-12-29 | **Haul animation**: AgGrade logo (**§7.4.60**). |
 
 **[0.1.2]** This document follows [semantic versioning](https://semver.org/): **MAJOR** = incompatible normative change, **MINOR** = backward-compatible addition, **PATCH** = clarification.
 
@@ -351,7 +354,7 @@
 
 **[7.4.46]** **Animate button (normative)** — the **HAUL ROUTE** section **shall** show an **Animate** button below the sliders. It **shall** open the **haul animation** dialog for the current **haul data**.
 
-**[7.4.47]** **Frames (normative)** — an animation **shall** be **1920 × 1080** at **30** frames per second. It **shall** run from the first step to the last step of the plan, landplane passes included, spread evenly over its length. The ground **shall** use the colors of the **haul cut/fill base map** (**§4.6**) or atlas colors (**§7.4.56**). Haul routes **shall not** be drawn.
+**[7.4.47]** **Frames (normative)** — an animation **shall** be **1920 × 1080** at **30** frames per second. It **shall** run from the first step to the last step of the plan, landplane passes included unless they are omitted, spread evenly over its length. The ground **shall** use the colors of the **haul cut/fill base map** (**§4.6**) or atlas colors (**§7.4.56**). Haul routes **shall not** be drawn.
 
 **[7.4.48]** **Settings (normative)** — the dialog **shall** offer:
 
@@ -365,7 +368,10 @@
 | **3D** | Block height | **0–20%** (**§7.4.54**) |
 | **2D** and **3D** | Ground colors | Cut and fill (default) or atlas |
 | **2D** and **3D** | Background | Any color, or transparent |
-| **2D** and **3D** | Haul number, time | On or off |
+| **2D** and **3D** | Satellite imagery (**§7.4.59**) | On or off (default) |
+| **2D** and **3D** | Haul number, time | On (default) or off |
+| **2D** and **3D** | Cut volume (**§7.4.57**), north arrow (**§7.4.58**), AgGrade logo (**§7.4.60**) | On or off (default) |
+| **2D** and **3D** | Omit landplane passes | On or off (default) |
 | **2D** and **3D** | Animation length | **1–300 s** |
 | **2D** and **3D** | Hold last frame **3 s** | On (default) or off |
 
@@ -384,6 +390,14 @@
 **[7.4.55]** **Hold (normative)** — the hold **shall** be added after the animation length. Nothing **shall** move during it, the camera included.
 
 **[7.4.56]** **Atlas colors (normative)** — atlas colors **shall** show elevation, from green for low ground through yellow to red-brown for high ground. The range **shall** run from the **2nd** to the **98th** percentile of the starting heights, so that a few extreme spots do not use up the colors, and **shall not** change during the animation. Heights outside it **shall** get the end colors. In **2D** they **shall** have light hill shading from the northwest at **45°**.
+
+**[7.4.57]** **Cut volume label (normative)** — the volume **shall** be the bank volume cut by the hauls before the one shown, and by all the hauls at the last one, in whole **CY** or **m³** by the user's units.
+
+**[7.4.58]** **North arrow (normative)** — the arrow **shall** be drawn in the bottom right corner, lying flat like the field and pointing to north on the field as it is seen, so it turns with a rotating camera.
+
+**[7.4.59]** **Satellite imagery (normative)** — the imagery **shall** lie flat at the bottom of the block, in its true place around the field, over the background. In **3D** it **shall** take the light like flat ground. It **shall** be the same Esri imagery as in the main view, with its credit in the bottom right corner. The dialog **shall** say when it is downloading or has failed, and **Generate** **shall** stop with a message rather than leave it out.
+
+**[7.4.60]** **AgGrade logo (normative)** — the logo **shall** be drawn in the top right corner in its own colors with a white outline, so that it can be seen on a white background, on any other background and on satellite imagery.
 
 ### 7.5 Project file persistence (normative)
 
@@ -535,7 +549,7 @@ Metadata, Survey, Design, Haul, ViewerState
 
 ### A.4 HaulAnimation element
 
-**[A.4.1]** The optional **`HaulAnimation`** child element **shall** hold the **haul animation** settings as attributes: **`threeD`**, **`atlasColors`**, **`cameraDirectionDeg`**, **`cameraHeightDeg`**, **`rotating`**, **`rotationDegPerSecond`**, **`lightDirectionDeg`**, **`lightHeightDeg`**, **`lightIntensity`** (**1** is **100%**), **`lightColor`**, **`heightExaggeration`**, **`blockDepth`** (**1** is the field length), **`transparent`**, **`backgroundColor`**, **`showHaulNumber`**, **`showTime`**, **`lengthSeconds`** and **`holdFinalFrame`**. Colors **shall** be **`#AARRGGBB`**. A missing attribute **shall** get its default.
+**[A.4.1]** The optional **`HaulAnimation`** child element **shall** hold the **haul animation** settings as attributes: **`threeD`**, **`atlasColors`**, **`cameraDirectionDeg`**, **`cameraHeightDeg`**, **`rotating`**, **`rotationDegPerSecond`**, **`lightDirectionDeg`**, **`lightHeightDeg`**, **`lightIntensity`** (**1** is **100%**), **`lightColor`**, **`heightExaggeration`**, **`blockDepth`** (**1** is the field length), **`transparent`**, **`backgroundColor`**, **`showSatellite`**, **`showHaulNumber`**, **`showTime`**, **`showCut`**, **`showNorthArrow`**, **`showLogo`**, **`omitLandplane`**, **`lengthSeconds`** and **`holdFinalFrame`**. Colors **shall** be **`#AARRGGBB`**. A missing attribute **shall** get its default.
 
 ---
 

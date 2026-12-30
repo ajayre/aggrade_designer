@@ -16,7 +16,7 @@ namespace AgGradeDesigner.Core.Haul.Animation
         /// <summary>Shortest animation, in seconds.</summary>
         public const double MIN_LENGTH_SECONDS = 1.0;
 
-        /// <summary>Longest animation, in seconds. Its frames can take 20 MB of disk space per second.</summary>
+        /// <summary>Longest animation, in seconds. Its frames can take 25 MB of disk space per second, or 80 MB with satellite imagery.</summary>
         public const double MAX_LENGTH_SECONDS = 300.0;
 
         /// <summary>How long the last frame can be held, in seconds.</summary>
@@ -64,11 +64,26 @@ namespace AgGradeDesigner.Core.Haul.Animation
         /// <summary>Background color when it is not see-through.</summary>
         public SKColor BackgroundColor { get; init; } = SKColors.White;
 
+        /// <summary>Whether to show satellite imagery on the ground around the field, over the background.</summary>
+        public bool ShowSatellite { get; init; }
+
         /// <summary>Whether to show the haul number.</summary>
         public bool ShowHaulNumber { get; init; } = true;
 
         /// <summary>Whether to show the working time so far.</summary>
         public bool ShowTime { get; init; } = true;
+
+        /// <summary>Whether to show the volume cut so far.</summary>
+        public bool ShowCut { get; init; }
+
+        /// <summary>Whether to show which way is north.</summary>
+        public bool ShowNorthArrow { get; init; }
+
+        /// <summary>Whether to show the AgGrade logo.</summary>
+        public bool ShowLogo { get; init; }
+
+        /// <summary>Whether to end the animation at the last haul, without the landplane passes.</summary>
+        public bool OmitLandplane { get; init; }
 
         /// <summary>Length of the animation from the first haul to the last, in seconds.</summary>
         public double LengthSeconds { get; init; } = 30.0;

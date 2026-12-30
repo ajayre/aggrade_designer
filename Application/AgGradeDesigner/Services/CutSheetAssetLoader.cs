@@ -28,8 +28,19 @@ namespace AgGradeDesigner.Services
                 RegularFont = Read(FONT_FOLDER + "Inter-Regular.ttf"),
                 SemiBoldFont = Read(FONT_FOLDER + "Inter-SemiBold.ttf"),
                 BoldFont = Read(FONT_FOLDER + "Inter-Bold.ttf"),
-                LogoPng = Read(LOGO)
+                LogoPng = ReadLogo()
             };
+        }
+
+        /// <summary>
+        /// Reads the AgGrade logo.
+        /// </summary>
+        /// <returns>PNG picture with a see-through background, or null when it is missing.</returns>
+        static public byte[]? ReadLogo
+            (
+            )
+        {
+            return Read(LOGO);
         }
 
         /// <summary>
