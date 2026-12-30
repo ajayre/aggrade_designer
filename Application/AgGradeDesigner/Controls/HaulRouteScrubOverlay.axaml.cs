@@ -83,6 +83,7 @@ namespace AgGradeDesigner.Controls
         {
             InitializeComponent();
             TickCanvas.SizeChanged += (_, _) => ScheduleRedrawTickMarks();
+            RainCanvas.SizeChanged += (_, _) => RedrawRainStrip();
             DataContextChanged += OnDataContextChanged;
             PropertyChanged += OnOverlayPropertyChanged;
             WirePointerDiagnostics();
@@ -496,6 +497,33 @@ namespace AgGradeDesigner.Controls
 
             SyncSliderFromViewModel();
             ScheduleRedrawTickMarks();
+            RedrawRainStrip();
+        }
+
+        /// <summary>
+        /// Colors the strip beside the slider by the water a storm would trap. It lines up with the tick marks.
+        /// </summary>
+        private void RedrawRainStrip
+            (
+            )
+        {
+            RainCanvas.Children.Clear();
+            double Height = RainCanvas.Bounds.Height;
+            if (_ViewModel == null || Height <= 0)
+                return;
+
+            double StepHeight = Height / Math.Max(1, _ViewModel.RouteScrubMaximum + 1);
+            foreach (RainStripPart Part in _ViewModel.RainStrip)
+            {
+                Rectangle Block = new Rectangle
+                {
+                    Width = RainCanvas.Width,
+                    Height = (Part.ToStep - Part.FromStep) * StepHeight,
+                    Fill = Part.Color,
+                };
+                Canvas.SetBottom(Block, Part.FromStep * StepHeight);
+                RainCanvas.Children.Add(Block);
+            }
         }
 
         /// <summary>
@@ -532,6 +560,9 @@ namespace AgGradeDesigner.Controls
             {
                 SyncSliderFromViewModel();
             }
+
+            if (Args.PropertyName is nameof(MainWindowViewModel.RainStrip) or nameof(MainWindowViewModel.RouteScrubMaximum))
+                RedrawRainStrip();
 
             if (Args.PropertyName is nameof(MainWindowViewModel.HaulFrameCacheTicks) or
                 nameof(MainWindowViewModel.HaulFrameCacheRevision) or

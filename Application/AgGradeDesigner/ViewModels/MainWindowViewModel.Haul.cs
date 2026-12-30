@@ -719,6 +719,8 @@ namespace AgGradeDesigner.ViewModels
             else
                 InvalidateViewerVisual?.Invoke();
 
+            // It takes seconds on a large field, so nothing waits for it.
+            _ = RefreshRainRiskAsync();
             ViewerLifecycleDiagnostics.Write(
                 "HaulView.Activate.Done",
                 FormatViewerLifecycleState($"generated={Generated}"));
@@ -1066,6 +1068,7 @@ namespace AgGradeDesigner.ViewModels
             )
         {
             _HaulFrameProgressCts?.Cancel();
+            ClearRainRisk();
             _HaulScrubController.Clear();
             HaulFramePngBytes = null;
             HaulRouteOverlayPngBytes = null;
@@ -1490,6 +1493,7 @@ namespace AgGradeDesigner.ViewModels
             HaulData? Data = _Project.HaulData;
             RefreshPivotStops(Data?.Payload.Pivot, StepIndex);
             RefreshFillSpots(Data, StepIndex);
+            RefreshRainStep(StepIndex);
             if (Data?.Landplane is not LandplaneResult Landplane || Data.LandplanePassAt(StepIndex) is not int Number)
             {
                 ShowLandplanePass = false;

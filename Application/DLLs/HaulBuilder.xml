@@ -551,6 +551,12 @@
         <member name="F:HaulBuilder.FieldLanes.SAME_LINE_M">
             <summary>An edge this close to the line between two lanes, all the way along, needs no lanes of its own.</summary>
         </member>
+        <member name="F:HaulBuilder.FieldLanes.LEAST_CHANGE_M">
+            <summary>A smaller change than this in what rain adds to the worth of a point is not worth measuring again for.</summary>
+        </member>
+        <member name="F:HaulBuilder.FieldLanes._CutForRain">
+            <summary>What rain adds to the worth of cutting and filling each point.</summary>
+        </member>
         <member name="P:HaulBuilder.FieldLanes.Reachable">
             <summary>Survey points that some lane can really work: it can be driven onto before them and off after them.</summary>
         </member>
@@ -610,6 +616,9 @@
         </member>
         <member name="M:HaulBuilder.FieldLanes.Measure(HaulBuilder.DirtGuide)">
             <summary>Measures every station again.</summary>
+        </member>
+        <member name="M:HaulBuilder.FieldLanes.Measure(HaulBuilder.Hollows)">
+            <summary>Takes over what the hollows add to the worth of each point, and measures the stations where that has changed.</summary>
         </member>
         <member name="M:HaulBuilder.FieldLanes.Drive(System.Int32,System.Int32,System.Int32,System.Boolean,System.Double)">
             <summary>
@@ -682,6 +691,9 @@
             While it is set, <see cref="P:HaulBuilder.Ground.Delta"/> is measured from that lower height.
             </summary>
         </member>
+        <member name="P:HaulBuilder.Ground.Surveyed">
+            <summary>Surveyed height of each point, in metres. It never changes.</summary>
+        </member>
         <member name="P:HaulBuilder.Ground.Touched">
             <summary>Points changed since the step limit last looked.</summary>
         </member>
@@ -732,7 +744,7 @@
         <member name="M:HaulBuilder.Ground.FillLeft(System.Double,System.Double,System.Boolean[])">
             <summary>Bank yards needed to raise everything below the design by more than the tolerance.</summary>
         </member>
-        <member name="M:HaulBuilder.Ground.FillIn(System.Double[],System.Double[],System.Double[],System.Double)">
+        <member name="M:HaulBuilder.Ground.FillIn(System.Double[],System.Double[],System.Double[],System.Double[],System.Double)">
             <summary>Puts a fine even grid over a coarse survey, weighting the nearest points by distance.</summary>
         </member>
         <member name="T:HaulBuilder.PointIndex">
@@ -1195,6 +1207,9 @@
         <member name="F:HaulBuilder.HaulPlanner.LEAST_LOADS_PER_STOP">
             <summary>The pivot arm is only moved when at least this many full loads are waiting on it.</summary>
         </member>
+        <member name="F:HaulBuilder.HaulPlanner.HOLLOW_LOOKS">
+            <summary>Looks for hollows that would hold rain over the whole job, and the fewest hauls between two of them.</summary>
+        </member>
         <member name="F:HaulBuilder.HaulPlanner.PLACES_TRIED">
             <summary>Places tried for the pivot arm each time it has to move.</summary>
         </member>
@@ -1411,6 +1426,62 @@
         </member>
         <member name="P:HaulBuilder.HaulProgress.Doing">
             <summary>What is being worked on now, in words for the user.</summary>
+        </member>
+        <member name="T:HaulBuilder.Hollows">
+            <summary>
+            Finds the hollows that rain cannot run out of while the field is half done, and says what they are worth.
+            Filling one is worth more than its dirt, digging it deeper is worth less, and cutting through the ground that
+            holds the water in is worth more. Worth is in metres of carrying, like everything the planner weighs.
+            Ground past the field edge is taken to drain.
+            </summary>
+        </member>
+        <member name="F:HaulBuilder.Hollows.FILL_M">
+            <summary>Worth of filling a hollow.</summary>
+        </member>
+        <member name="F:HaulBuilder.Hollows.DEEPEN_M">
+            <summary>Cost of digging a hollow deeper.</summary>
+        </member>
+        <member name="F:HaulBuilder.Hollows.WAY_OUT_M">
+            <summary>Worth of cutting the way out of a hollow.</summary>
+        </member>
+        <member name="F:HaulBuilder.Hollows.SHALLOW_M">
+            <summary>Shallower hollows than this do not count, and from the second depth on they count in full.</summary>
+        </member>
+        <member name="F:HaulBuilder.Hollows.WAY_OUT_DEPTH_M">
+            <summary>A way out is only looked for when the hollow is this deep, and this large where it is over the edge depth.</summary>
+        </member>
+        <member name="F:HaulBuilder.Hollows.LEVEL_M">
+            <summary>The way out goes on for as long as the ground is this much higher than the bottom, and ends where it is this much lower.</summary>
+        </member>
+        <member name="F:HaulBuilder.Hollows.BLOCK_POINTS">
+            <summary>Survey points across a block.</summary>
+        </member>
+        <member name="F:HaulBuilder.Hollows._Base">
+            <summary>Surveyed height of each point, less where it stood against its design when planning began.</summary>
+        </member>
+        <member name="F:HaulBuilder.Hollows._Edge">
+            <summary>Blocks at the edge, where water runs off.</summary>
+        </member>
+        <member name="M:HaulBuilder.Hollows.Worth(System.Int32)">
+            <summary>What rain adds to the worth of cutting and of filling a point, in metres of carrying.</summary>
+        </member>
+        <member name="M:HaulBuilder.Hollows.Look">
+            <summary>Looks at the ground as it is now.</summary>
+        </member>
+        <member name="M:HaulBuilder.Hollows.FindOutside">
+            <summary>Blocks without survey points that lie outside the field. Gaps inside it do not drain.</summary>
+        </member>
+        <member name="M:HaulBuilder.Hollows.Heights">
+            <summary>Average height of the ground in each block.</summary>
+        </member>
+        <member name="M:HaulBuilder.Hollows.Flood(System.Double[])">
+            <summary>
+            The height water would stand at in each block if it rained until everything ran over, and the block it runs to next.
+            The lowest way in from the edge is found first, so each block is reached over the lowest ground there is.
+            </summary>
+        </member>
+        <member name="M:HaulBuilder.Hollows.WaysOut(System.Double[],System.Double[],System.Int32[])">
+            <summary>Marks the high ground between the bottom of each large hollow and somewhere lower, and the blocks beside it.</summary>
         </member>
         <member name="T:HaulBuilder.Gait">
             <summary>One way of driving: how fast, and what a second of it costs in diesel.</summary>

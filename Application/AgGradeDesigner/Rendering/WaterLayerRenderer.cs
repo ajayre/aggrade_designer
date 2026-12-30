@@ -3,7 +3,9 @@ using System.Runtime.CompilerServices;
 using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Rendering;
+using AgGradeDesigner.Core.Units;
 using AgGradeDesigner.Core.Water;
+using AgGradeDesigner.Services;
 
 using SkiaSharp;
 
@@ -28,6 +30,16 @@ namespace AgGradeDesigner.Rendering
 
         /// <summary>Offset from the corner of a pixel to its centre.</summary>
         private const float PIXEL_CENTRE = 0.5f;
+
+        /// <summary>Sizes of the pond labels, in screen pixels.</summary>
+        private const float POND_LABEL_TEXT_PX = 13f;
+        private const float POND_LABEL_HEIGHT_PX = 20f;
+        private const float POND_LABEL_PAD_PX = 6f;
+        private const float POND_LABEL_GAP_PX = 7f;
+        private const float POND_DOT_PX = 3.5f;
+
+        /// <summary>Color of the lines and words of the pond labels.</summary>
+        private static readonly SKColor PondLabelInk = new SKColor(10, 30, 90);
 
         /// <summary>Reuses decoded overlay bitmaps while the cache entry overlay buffer is unchanged.</summary>
         private static readonly ConditionalWeakTable<WaterLayerCacheEntry, OverlayBitmapCache> OverlayBitmapCaches = new ConditionalWeakTable<WaterLayerCacheEntry, OverlayBitmapCache>();
@@ -73,6 +85,99 @@ namespace AgGradeDesigner.Rendering
                 IsAntialias = true,
             };
             Canvas.DrawBitmap(Bitmap, Dest, Paint);
+            DrawPondLabels(Canvas, Viewport, Entry, CentreLat, CentreLon, MetresPerPixel);
+        }
+
+        /// <summary>
+        /// Numbers the largest ponds and says how much water is in them. The numbers match the list in the statistics panel.
+        /// </summary>
+        /// <param name="Canvas">Map canvas.</param>
+        /// <param name="Viewport">Map area in pixels.</param>
+        /// <param name="Entry">Water layer with its ponds.</param>
+        /// <param name="CentreLat">Map centre latitude.</param>
+        /// <param name="CentreLon">Map centre longitude.</param>
+        /// <param name="MetresPerPixel">Ground metres per screen pixel.</param>
+        private static void DrawPondLabels
+            (
+            SKCanvas Canvas,
+            SKRect Viewport,
+            WaterLayerCacheEntry Entry,
+            double CentreLat,
+            double CentreLon,
+            double MetresPerPixel
+            )
+        {
+            DisplayUnitSystem Units = UserSettingsService.Instance.ActiveDisplayUnitsSettings.System;
+            MapViewport Map = new MapViewport { Width = Viewport.Width, Height = Viewport.Height };
+            using SKPaint Fill = new SKPaint { Color = SKColors.White, IsAntialias = true, Style = SKPaintStyle.Fill };
+            using SKPaint Line = new SKPaint { Color = PondLabelInk, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.5f };
+            using SKPaint Ink = new SKPaint { Color = PondLabelInk, IsAntialias = true, Style = SKPaintStyle.Fill };
+            using SKTypeface Face = SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Bold);
+            using SKFont Font = new SKFont(Face, POND_LABEL_TEXT_PX);
+            List<SKRect> Taken = new List<SKRect>();
+            for (Int32 Index = 0; Index < Entry.Ponds.Numbered.Count; Index++)
+            {
+                Pond Pond = Entry.Ponds.Numbered[Index];
+                if (!MapProjection.LatLonToScreen(Pond.Latitude, Pond.Longitude, CentreLat, CentreLon, MetresPerPixel, Map, out float X, out float Y) ||
+                    !Viewport.Contains(X, Y))
+                {
+                    continue;
+                }
+
+                string Number = (Index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                string Full = $"{Number}:  {WaterDisplayUnitConverter.FormatVolume(Pond.VolumeM3, Units)}";
+
+                // The number always shows. The amount only shows where it does not cover another label.
+                string Text = Full;
+                if (!TryPlaceLabel(X, Y, Font.MeasureText(Full), Taken, out SKRect Box))
+                {
+                    Text = Number;
+                    TryPlaceLabel(X, Y, Font.MeasureText(Number), Taken, out Box);
+                }
+
+                Taken.Add(Box);
+                Canvas.DrawLine(X, Y, Math.Clamp(X, Box.Left, Box.Right), Math.Clamp(Y, Box.Top, Box.Bottom), Line);
+                Canvas.DrawCircle(X, Y, POND_DOT_PX, Fill);
+                Canvas.DrawCircle(X, Y, POND_DOT_PX, Line);
+                Canvas.DrawRoundRect(Box, POND_LABEL_PAD_PX, POND_LABEL_PAD_PX, Fill);
+                Canvas.DrawRoundRect(Box, POND_LABEL_PAD_PX, POND_LABEL_PAD_PX, Line);
+                Canvas.DrawText(Text, Box.Left + POND_LABEL_PAD_PX, Box.MidY + (POND_LABEL_TEXT_PX * 0.36f), SKTextAlign.Left, Font, Ink);
+            }
+        }
+
+        /// <summary>
+        /// Finds room for a label at one of the four corners of a place.
+        /// </summary>
+        /// <param name="X">Place, in pixels from the left.</param>
+        /// <param name="Y">Place, in pixels from the top.</param>
+        /// <param name="TextWidth">Width of the words.</param>
+        /// <param name="Taken">Labels already placed.</param>
+        /// <param name="Box">The first corner with room, or the last one tried.</param>
+        /// <returns>False when every corner covers another label.</returns>
+        private static bool TryPlaceLabel
+            (
+            float X,
+            float Y,
+            float TextWidth,
+            List<SKRect> Taken,
+            out SKRect Box
+            )
+        {
+            float Width = TextWidth + (2f * POND_LABEL_PAD_PX);
+            float Above = Y - POND_LABEL_GAP_PX - POND_LABEL_HEIGHT_PX;
+            float Below = Y + POND_LABEL_GAP_PX;
+            float Right = X + POND_LABEL_GAP_PX;
+            float Left = X - POND_LABEL_GAP_PX - Width;
+            Box = SKRect.Empty;
+            foreach ((float BoxLeft, float BoxTop) in new[] { (Right, Above), (Right, Below), (Left, Above), (Left, Below) })
+            {
+                SKRect Corner = SKRect.Create(BoxLeft, BoxTop, Width, POND_LABEL_HEIGHT_PX);
+                Box = Corner;
+                if (!Taken.Any(Other => Other.IntersectsWith(Corner)))
+                    return true;
+            }
+
+            return false;
         }
 
         /// <summary>

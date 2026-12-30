@@ -2604,6 +2604,7 @@ namespace AgGradeDesigner.ViewModels
             )
         {
             DeactivateMapToolForDisplayChange();
+            RefreshPondList();
             if (_SuppressDisplaySync)
                 return;
 

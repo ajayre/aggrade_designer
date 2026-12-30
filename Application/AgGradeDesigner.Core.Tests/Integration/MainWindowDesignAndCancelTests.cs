@@ -5,6 +5,7 @@ using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Tests.TestFixtures;
+using AgGradeDesigner.Core.Water;
 using AgGradeDesigner.ViewModels;
 
 namespace AgGradeDesigner.Core.Tests.Integration
@@ -241,6 +242,50 @@ namespace AgGradeDesigner.Core.Tests.Integration
                 Assert.Contains(Details, Detail => Detail.StartsWith("Haul 2: ", StringComparison.Ordinal));
                 Assert.Contains(Details, Detail => Detail.StartsWith("Checking the route", StringComparison.Ordinal));
                 Assert.Equal("", ViewModel.DesignBusyDetail);
+                return true;
+            });
+        }
+
+        /// <summary>
+        /// With the water turned on, stopping the haul slider shows the water for that haul, before the button is released too.
+        /// </summary>
+        [Fact]
+        public async Task HaulSlider_ShowsTheWaterWhereItStops
+            (
+            )
+        {
+            await HeadlessAvaloniaBootstrap.RunOnUiThreadAsync(async () =>
+            {
+                MainWindowViewModel ViewModel = new MainWindowViewModel();
+                Load(ViewModel, "Shop Test Area C.agd");
+                ViewModel.Project.HaulData = HaulEngineService.Generate(ViewModel.Project, new HaulSettings());
+                bool HasWater(int Step) => WaterLayerResolver.HasWaterLayerToShow(ViewModel.Project, FieldContentView.Haul, Step);
+                Call(ViewModel, "RefreshHaulState");
+                await (Task)typeof(MainWindowViewModel).GetMethod("ActivateHaulViewAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(ViewModel, new object[] { true })!;
+                Assert.True(ViewModel.WaterToggleEnabled);
+                await Task.Delay(600);
+                Assert.False(HasWater(0));
+
+                ViewModel.WaterToggle = true;
+                await WaitAsync(() => HasWater(0) && ViewModel.ShowPondList);
+
+                // The slider passes the first two and rests on the third.
+                ViewModel.HandleRouteScrubSliderChanged(5);
+                ViewModel.HandleRouteScrubSliderChanged(9);
+                ViewModel.HandleRouteScrubSliderChanged(12);
+                Assert.False(ViewModel.ShowPondList);
+                await WaitAsync(() => HasWater(12) && ViewModel.ShowPondList);
+                Assert.False(HasWater(5) || HasWater(9));
+                ViewModel.CommitRouteScrubFromSlider();
+                ViewModel.StepHaulRouteScrub(3);
+                await WaitAsync(() => HasWater(15) && ViewModel.ShowPondList);
+                Assert.True(ViewModel.WaterToggle);
+
+                ViewModel.WaterToggle = false;
+                ViewModel.StepHaulRouteScrub(1);
+                await Task.Delay(600);
+                Assert.False(HasWater(16) || ViewModel.ShowPondList);
+                WaterSessionCache.DiscardAllHaulCaches();
                 return true;
             });
         }

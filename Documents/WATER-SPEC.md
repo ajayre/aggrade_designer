@@ -55,6 +55,7 @@
 | **0.17.0** | 2026-07-08 | Removed **displayable water feature** requirement; any **basis surface** **may** have a valid **cached water layer result**, including zero ponding (**§4.2**, **§4.5.3**, **§7.3**). |
 | **0.18.0** | 2026-07-08 | **Haul** **water layer** uses **haul cut/fill surface** at the active **route scrub index** (**Haul §4.6**), not **pinned haul surface** (**§4.4.4**, **§6.2**, **§6.3.6**, **§7.3.16**, **§7.4.4**). |
 | **0.19.0** | 2026-12-28 | **Water dialog** **OK** always recalculates the active **basis surface** and replaces its stored result (**§5.1.3**, **§6.2.6**, **§7.1.14**, **§9.0.16**); water drains from any field edge, including survey-only projects (**§8.1.11**). |
+| **0.20.0** | 2026-12-30 | Ponds spill into one another (**§8.1.11**); numbered ponds with amounts and a depth scale to **300 mm** (**§7.4.5**); **trapped water check** of the whole haul with list, strip and pond list (**§7.7**); **Haul** water follows the slider (**§7.3.16**). |
 
 **[0.1.2]** This document follows [semantic versioning](https://semver.org/): **MAJOR** = incompatible normative change, **MINOR** = backward-compatible addition, **PATCH** = clarification.
 
@@ -332,7 +333,7 @@
 
 **[7.3.15]** 2. **Inactive basis surface changed** — when a **basis surface** other than the **active** view’s **basis surface** changes, the **Water** toggle **on**/**off** state and enablement for the **active** view **shall** remain unchanged. *Example:* user is on **Existing** when **proposed surface** water is **discarded** — the **Existing** toggle state **shall** be unaffected when a valid **existing surface** cache remains.
 
-**[7.3.16]** **Haul route scrub index change (normative)** — while **Haul** is the **active** field content view, when the **route scrub index** changes to **`k'`**, the application **shall** update **Water** toggle enablement and visibility per **§7.3.10** and **§7.3.12** for the **haul cut/fill surface** at **`k'`** (**§4.4.4**, **§6.2.5**). Valid caches for other indices **may** remain in session memory; display **shall** use the cache for **`k'`** when the toggle is **on** and a valid entry exists.
+**[7.3.16]** **Haul route scrub index change (normative)** — while **Haul** is the **active** field content view, when the **route scrub index** changes to **`k'`**, the **Water** toggle **shall** keep its state and stay **enabled**. When it is **on** and **`k'`** has no valid cache, the application **shall** calculate the water for **`k'`** in the background as soon as the slider rests there, whether or not the pointer has been released, and **shall** show it. This is an exception to **§7.3.5**, **§7.3.10** and **§7.3.12**, which **shall not** disable the toggle in the **Haul** view. Valid caches for other indices **may** remain in session memory; display **shall** use the cache for **`k'`** when the toggle is **on** and a valid entry exists.
 
 ### 7.4 Water layer rendering (normative)
 
@@ -342,9 +343,11 @@
 
 **[7.4.3]** **Basis surface per view (normative)** — when the **Water** toggle is **on** and **enabled**, the **field viewer** **shall** present the valid **cached water layer result** for the **basis surface** of the **active** field content view (**§6.2**, **§6.3.1**). Switching field content views **shall** follow **§7.3.9**; when the target view has a valid cache, display **shall** switch to that result without recalculation.
 
-**[7.4.4]** **Haul view (normative)** — in the **Haul** field content view, the **water layer** **shall** be calculated from and displayed on the **haul cut/fill base map** (**Haul §4.6**) for the **active route scrub index** — the same **2D** cut/fill surface shown in the **Haul** viewer (**Haul §4.1.1**). The displayed **water layer** **shall** be the valid **cached water layer result** for that **haul cut/fill surface** (**§4.4.4**, **§6.2.5**), composited over the **Haul bitmap** per **§7.4.15**. When no valid cache exists for the **active route scrub index**, the **Haul** **water layer** **shall** be hidden and the toggle **shall** follow **§7.3.16**.
+**[7.4.4]** **Haul view (normative)** — in the **Haul** field content view, the **water layer** **shall** be calculated from and displayed on the **haul cut/fill base map** (**Haul §4.6**) for the **active route scrub index** — the same **2D** cut/fill surface shown in the **Haul** viewer (**Haul §4.1.1**). The displayed **water layer** **shall** be the valid **cached water layer result** for that **haul cut/fill surface** (**§4.4.4**, **§6.2.5**), composited over the **Haul bitmap** per **§7.4.15**. When no valid cache exists for the **active route scrub index**, the **Haul** **water layer** **shall** be hidden until it has been calculated (**§7.3.16**).
 
 **[7.4.5]** **2D presentation (normative)** — in **2D** plan view, the **water layer** **shall** be drawn as a map-aligned overlay composited over the active field content view. The overlay **shall** use the same field coordinate frame as the **basis surface** presentation for that view.
+
+**[7.4.5.1]** **Depth scale and pond labels (normative)** — the overlay **shall** darken with depth up to **300 mm** (**12 in**). In **2D**, up to **8** ponds holding at least **1 %** of all the water **shall** be numbered from the largest down, each with its amount of water at its deepest place. Water no farther apart than **6 m** (about **20 ft**) **shall** count as one pond. When labels would cover each other, only the number **shall** be shown.
 
 **[7.4.6]** **3D presentation — terrain draping and clipping (normative)** — in **3D** orbit view, when the **Water** toggle is **on**, the **water layer** **shall** be **draped** on the **basis surface** terrain for the active field content view (**§4.4**, **§7.4.3**):
 
@@ -372,6 +375,18 @@
 
 **[7.5.3]** **Non-persisted caches (normative)** — **Haul cut/fill surface** **cached water layer results** **shall not** be written to **`.agdesign`** in **Phase 1**.
 
+### 7.7 Trapped water during the haul (normative)
+
+**[7.7.1]** **Check** — when the **Haul** view is shown, and when **Water settings** change, the application **shall** run the storm in **Water settings** on the **haul cut/fill surface** at even steps through the whole plan. It **shall** run in the background, **shall not** hold up the view, and **shall** be skipped when the plan, the field and the **Water settings** are unchanged. The result **shall not** be saved.
+
+**[7.7.2]** **List** — the haul statistics panel **shall** list the hauls in at most **14** even groups. Each line **shall** give the most water trapped at any check in the group and the area it covers. The group with the most water **shall** stand out, and the group the slider is on **shall** be bold.
+
+**[7.7.3]** **Showing it** — clicking a line **shall** move the slider to the check with the most water in that group and **shall** show its **water layer**, calculating it when needed.
+
+**[7.7.4]** **Strip** — a strip beside the **route scrub** slider **shall** show the water trapped at each check, darker for more. It **shall** line up with the **frame cache tick marks**.
+
+**[7.7.5]** **Pond list** — while the **water layer** of a haul is shown, the panel **shall** list its numbered ponds (**§7.4.5.1**) with their amount and greatest depth, and the total of the rest.
+
 ---
 
 ## 8. Reference implementation (AgGrade)
@@ -396,7 +411,7 @@
 **[8.1.9]** 3. **`Application/Controls/Map.cs`** — **`ShowPondingMap`**, which reads **`PondingRainfallMm`** and **`PondingCurveNumber`** from app settings and invokes **`MapGenerator.CalculatePonding`**.
 **[8.1.10]** 4. **`Application/Controls/AppSettingsEditor.cs`** — validates and persists **`PondingRainfallMm`** (default **`50`**) and **`PondingCurveNumber`** (default **`85`**).
 
-**[8.1.11]** **Designer integration (normative)** — **AgGrade Designer** **shall** produce **cached water layer results** (**§6.3**) compatible with the **ponding** model in **`PondingMapGenerator`** for the mapped **basis surface** (**§6.2**), using **`PondingRainfallMm`** and **`PondingCurveNumber`** from **Water settings** (**§7.1**). **AgGrade Designer** **shall not** reuse in-cab **`MapGenerator`** heading-rotated tile caches or cab map rotation (**AgGrade Designer §8.2.4**); it **may** adapt or rehost **`FlowMapGenerator`** / **`PondingMapGenerator`** logic for **north-up** **2D** and **3D** decoration (**§7.4**). As an exception to that compatibility, water **shall** be able to leave the field at every field edge, not only where the field touches the elevation grid rectangle; gaps enclosed by the field **shall not** act as drains. This **shall** hold for projects with a survey and no design.
+**[8.1.11]** **Designer integration (normative)** — **AgGrade Designer** **shall** produce **cached water layer results** (**§6.3**) compatible with the **ponding** model in **`PondingMapGenerator`** for the mapped **basis surface** (**§6.2**), using **`PondingRainfallMm`** and **`PondingCurveNumber`** from **Water settings** (**§7.1**). **AgGrade Designer** **shall not** reuse in-cab **`MapGenerator`** heading-rotated tile caches or cab map rotation (**AgGrade Designer §8.2.4**); it **may** adapt or rehost **`FlowMapGenerator`** / **`PondingMapGenerator`** logic for **north-up** **2D** and **3D** decoration (**§7.4**). As an exception to that compatibility, water **shall** be able to leave the field at every field edge, not only where the field touches the elevation grid rectangle; gaps enclosed by the field **shall not** act as drains. This **shall** hold for projects with a survey and no design. As a second exception, water that overflows a full pond **shall** run on into the next one, and full ponds side by side **shall** rise as one; no water **shall** be lost inside the field.
 
 **[8.1.12]** **Basis surface mapping (normative)** — when adapting in-cab **`FlowMapGenerator`** / **`PondingMapGenerator`** call chains for **AgGrade Designer**, **basis surfaces** **shall** map to **`ElevationTypes`** as follows. **`ElevationTypes.Initial`** **shall not** be used.
 

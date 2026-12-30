@@ -15,7 +15,7 @@ namespace AgGradeDesigner.Core.Water
         public const uint DEFAULT_MINIMUM_POND_DEPTH_MM = 25;
 
         /// <summary>Absolute pond depth mapped to full overlay opacity, in millimetres.</summary>
-        public const uint POND_DEPTH_OVERLAY_MAX_MM = 100;
+        public const uint POND_DEPTH_OVERLAY_MAX_MM = 300;
 
         /// <summary>Pixels sampled per pond-grid cell edge when building smooth overlay rasters.</summary>
         public const int WATER_OVERLAY_SUPERSAMPLE_FACTOR = 6;
@@ -59,26 +59,35 @@ namespace AgGradeDesigner.Core.Water
         /// <summary>SCS potential maximum retention denominator offset in millimetres.</summary>
         public const double SCS_RETENTION_DENOMINATOR_OFFSET_MM = 254.0;
 
+        /// <summary>US gallons in a cubic metre.</summary>
+        public const double GALLONS_PER_CUBIC_METRE = 264.172;
+
+        /// <summary>Square metres in an acre.</summary>
+        public const double SQUARE_METRES_PER_ACRE = 4046.856;
+
+        /// <summary>Square metres in a hectare.</summary>
+        public const double SQUARE_METRES_PER_HECTARE = 10000.0;
+
         /// <summary>Millimetres per inch for display-unit conversion.</summary>
         public const double MM_PER_INCH = 25.4;
 
         /// <summary>Default imperial display value for <see cref="DEFAULT_PONDING_RAINFALL_MM"/> (nearest whole inch).</summary>
         public const uint DEFAULT_PONDING_RAINFALL_IMPERIAL_IN = 2;
 
-        /// <summary>Exponent applied when mapping normalized pond depth to overlay alpha (1 = linear).</summary>
-        public const double POND_DEPTH_GRAYSCALE_EXPONENT = 1.0;
+        /// <summary>Exponent applied when mapping normalized pond depth to overlay alpha (1 = linear). Below 1 keeps shallow water easy to see.</summary>
+        public const double POND_DEPTH_GRAYSCALE_EXPONENT = 0.4;
 
         /// <summary>Water overlay blue channel component (0–255).</summary>
-        public const byte WATER_OVERLAY_BLUE = 180;
+        public const byte WATER_OVERLAY_BLUE = 125;
 
         /// <summary>Water overlay green channel component (0–255).</summary>
-        public const byte WATER_OVERLAY_GREEN = 120;
+        public const byte WATER_OVERLAY_GREEN = 40;
 
         /// <summary>Water overlay red channel component (0–255).</summary>
-        public const byte WATER_OVERLAY_RED = 40;
+        public const byte WATER_OVERLAY_RED = 10;
 
         /// <summary>Maximum overlay alpha for deepest ponding cells.</summary>
-        public const byte WATER_OVERLAY_MAX_ALPHA = 200;
+        public const byte WATER_OVERLAY_MAX_ALPHA = 225;
 
         /// <summary>Binary blob format magic bytes identifying a water layer payload.</summary>
         public const uint BLOB_MAGIC = 0x4C574741;
@@ -101,9 +110,6 @@ namespace AgGradeDesigner.Core.Water
         /// <summary>Status message shown while surface water layer calculation runs.</summary>
         public const string CALCULATING_WATER_LAYER_MESSAGE = "Calculating water layer";
 
-        /// <summary>Maximum iterations for volume-to-depth binary search in ponding fill.</summary>
-        public const int VOLUME_TO_DEPTH_MAX_ITERATIONS = 60;
-
         /// <summary>Progress percent reported when ponding analysis completes.</summary>
         public const int PROGRESS_COMPLETE_PERCENT = 100;
 
@@ -112,9 +118,6 @@ namespace AgGradeDesigner.Core.Water
 
         /// <summary>Progress percent reported after DEM preparation.</summary>
         public const int PROGRESS_DEM_READY_PERCENT = 20;
-
-        /// <summary>Progress percent reported after flow routing completes.</summary>
-        public const int PROGRESS_ROUTING_COMPLETE_PERCENT = 70;
 
         /// <summary>Progress percent reported before overlay rasterization.</summary>
         public const int PROGRESS_OVERLAY_START_PERCENT = 85;

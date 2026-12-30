@@ -66,7 +66,7 @@
 
             <Grid Grid.Row="2"
 
-                  ColumnDefinitions="40,8,14,Auto"
+                  ColumnDefinitions="40,2,8,4,14,Auto"
 
                   Margin="0,4,0,0"
 
@@ -110,6 +110,22 @@
 
                 <Canvas Grid.Column="2"
 
+                        x:Name="RainCanvas"
+
+                        Margin="0,6,0,6"
+
+                        Width="8"
+
+                        VerticalAlignment="Stretch"
+
+                        Background="Transparent"
+
+                        IsVisible="{Binding ShowRainRisk}"
+
+                        ToolTip.Tip="Water a storm would trap at each haul. Darker is more."/>
+
+                <Canvas Grid.Column="4"
+
                         x:Name="TickCanvas"
 
                         Margin="0,6,0,6"
@@ -120,7 +136,7 @@
 
                         IsHitTestVisible="False"/>
 
-                <Grid Grid.Column="3"
+                <Grid Grid.Column="5"
 
                       x:Name="FineScrubPanel"
 

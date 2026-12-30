@@ -6,13 +6,15 @@
              IsVisible="{Binding ShowHaulPlanStatistics}"
              HorizontalAlignment="Left"
              VerticalAlignment="Top"
-             Margin="12,12,0,0"
+             Margin="12,12,0,12"
              Background="Transparent"
-             IsHitTestVisible="False"
              ZIndex="100">
     <Border Classes="haul-plan-statistics-panel"
-            Background="White">
-        <StackPanel Spacing="6">
+            Background="White"
+            Padding="10,8,0,10">
+        <!-- The margin on the right keeps the scroll bar off the numbers. -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="6" Margin="0,0,14,0">
             <TextBlock Text="Haul plan"
                        FontWeight="SemiBold"
                        FontSize="15"/>
@@ -111,6 +113,42 @@
                         IsVisible="{Binding !ShowLandplanePass}"/>
             </StackPanel>
 
+            <StackPanel Spacing="4" IsVisible="{Binding ShowRainRisk}">
+                <TextBlock Text="{Binding RainRiskTitle}" FontWeight="SemiBold"/>
+                <TextBlock Text="{Binding RainRiskStatus}" Opacity="0.75" TextWrapping="Wrap" MaxWidth="240" HorizontalAlignment="Left"
+                           IsVisible="{Binding RainRiskStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                <ItemsControl ItemsSource="{Binding RainRangeRows}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:RainRangeRow">
+                            <Button Classes="rain-range-row" Command="{Binding Show}" Background="{Binding Background}" ToolTip.Tip="{Binding Tip}">
+                                <Grid ColumnDefinitions="8,*,Auto,52" ColumnSpacing="8">
+                                    <Border Grid.Column="0" Width="8" Height="14" Background="{Binding Color}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Hauls}" FontWeight="{Binding Weight}"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Volume}" FontWeight="{Binding Weight}" HorizontalAlignment="Right"/>
+                                    <TextBlock Grid.Column="3" Text="{Binding Area}" Opacity="0.75" HorizontalAlignment="Right"/>
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Spacing="4" Margin="0,4,0,0" IsVisible="{Binding ShowPondList}">
+                    <TextBlock Text="{Binding PondListTitle, StringFormat=On the map: {0}}" FontWeight="SemiBold"/>
+                    <ItemsControl ItemsSource="{Binding PondRows}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PondRow">
+                                <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="8" Margin="0,1">
+                                    <TextBlock Grid.Column="0" Text="{Binding Number}" FontWeight="SemiBold"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Volume}" HorizontalAlignment="Right"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Depth}" Opacity="0.75" HorizontalAlignment="Right"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+                <Border Height="1" Background="{StaticResource AgBorderBrush}" Margin="0,2"
+                        IsVisible="{Binding !ShowLandplanePass}"/>
+            </StackPanel>
+
             <TextBlock Text="{Binding RoutePositionLabel, StringFormat=Route {0}}"
                        IsVisible="{Binding !ShowLandplanePass}"
                        FontWeight="SemiBold"/>
@@ -131,5 +169,6 @@
                 <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding HaulRouteCutCompleteLabel}" HorizontalAlignment="Right"/>
             </Grid>
         </StackPanel>
+        </ScrollViewer>
     </Border>
 </UserControl>

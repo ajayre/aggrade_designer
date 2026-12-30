@@ -127,6 +127,18 @@
         <Setter Property="Foreground" Value="Black"/>
     </Style>
 
+    <Style Selector="Button.rain-range-row">
+        <Setter Property="Padding" Value="2,2"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="CornerRadius" Value="2"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.rain-range-row:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="#D6E6F5"/>
+    </Style>
+
     <Style Selector="Slider.haul-route-scrub-slider:vertical">
         <Setter Property="MinHeight" Value="160"/>
         <Setter Property="Width" Value="40"/>

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using AgGradeDesigner.Core.Units;
 
 namespace AgGradeDesigner.Core.Water
@@ -140,6 +142,59 @@ namespace AgGradeDesigner.Core.Water
         {
             double Inches = DepthMm / WaterConstants.MM_PER_INCH;
             return (uint)Math.Max(0, Math.Round(Inches, MidpointRounding.AwayFromZero));
+        }
+
+        /// <summary>
+        /// Writes an amount of water in gallons or cubic metres, no finer than anyone can use.
+        /// </summary>
+        /// <param name="VolumeM3">Water in cubic metres.</param>
+        /// <param name="System">Active display unit system.</param>
+        /// <returns>Rounded amount with its unit.</returns>
+        public static string FormatVolume
+            (
+            double VolumeM3,
+            DisplayUnitSystem System
+            )
+        {
+            bool Imperial = System == DisplayUnitSystem.Imperial;
+            double Shown = Imperial ? VolumeM3 * WaterConstants.GALLONS_PER_CUBIC_METRE : VolumeM3;
+            double Step = Shown >= 10000.0 ? 1000.0 : Shown >= 1000.0 ? 100.0 : Shown >= 100.0 ? 10.0 : 1.0;
+            return (Math.Round(Shown / Step) * Step).ToString("N0", CultureInfo.InvariantCulture) + (Imperial ? " gal" : " m³");
+        }
+
+        /// <summary>
+        /// Writes how much ground is under water, in acres or hectares.
+        /// </summary>
+        /// <param name="AreaM2">Ground in square metres.</param>
+        /// <param name="System">Active display unit system.</param>
+        /// <returns>Rounded area with its unit.</returns>
+        public static string FormatArea
+            (
+            double AreaM2,
+            DisplayUnitSystem System
+            )
+        {
+            return System == DisplayUnitSystem.Imperial
+                ? (AreaM2 / WaterConstants.SQUARE_METRES_PER_ACRE).ToString("0.0", CultureInfo.InvariantCulture) + " ac"
+                : (AreaM2 / WaterConstants.SQUARE_METRES_PER_HECTARE).ToString("0.0", CultureInfo.InvariantCulture) + " ha";
+        }
+
+        /// <summary>
+        /// Writes how deep a pond is.
+        /// </summary>
+        /// <param name="DepthM">Depth in metres.</param>
+        /// <param name="System">Active display unit system.</param>
+        /// <returns>Rounded depth with its unit.</returns>
+        public static string FormatDepth
+            (
+            double DepthM,
+            DisplayUnitSystem System
+            )
+        {
+            double Millimetres = DepthM * 1000.0;
+            return (System == DisplayUnitSystem.Imperial
+                ? (Millimetres / WaterConstants.MM_PER_INCH).ToString("0.0", CultureInfo.InvariantCulture)
+                : Millimetres.ToString("0", CultureInfo.InvariantCulture)) + " " + DepthUnitSuffix(System);
         }
     }
 }

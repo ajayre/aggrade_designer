@@ -41,6 +41,9 @@ namespace AgGradeDesigner.Core.Water
         /// <summary>Row-major pond depth samples in metres (NaN for dry or invalid cells).</summary>
         public float[] PondDepthM { get; set; } = Array.Empty<float>();
 
+        /// <summary>Ponds at least as deep as the smallest depth shown. Found again whenever the overlay is drawn.</summary>
+        public PondSummary Ponds { get; set; } = PondSummary.Dry;
+
         /// <summary>Row-major RGBA overlay bytes (four bytes per raster pixel) for map compositing.</summary>
         public byte[] OverlayRgba { get; set; } = Array.Empty<byte>();
 

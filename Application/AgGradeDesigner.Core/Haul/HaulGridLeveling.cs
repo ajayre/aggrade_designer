@@ -18,16 +18,34 @@ namespace AgGradeDesigner.Core.Haul
             )
         {
             HaulGrid Copy = Source.WithOwnGround();
-            foreach (HaulPassDto Pass in Driven)
+            Drive(Copy, Driven, 0, Driven.Count);
+            return Copy;
+        }
+
+        /// <summary>
+        /// Changes the ground by what some of the hauls cut and fill.
+        /// </summary>
+        /// <param name="Ground">Grid with ground of its own. It is changed.</param>
+        /// <param name="Hauls">Hauls in driving order.</param>
+        /// <param name="From">First haul to drive, from 0.</param>
+        /// <param name="To">Haul to stop before.</param>
+        public static void Drive
+            (
+            HaulGrid Ground,
+            IReadOnlyList<HaulPassDto> Hauls,
+            int From,
+            int To
+            )
+        {
+            for (int Haul = From; Haul < To; Haul++)
             {
+                HaulPassDto Pass = Hauls[Haul];
                 for (int Index = 0; Index < Pass.Cells.Length; Index++)
                 {
                     int Cell = Pass.Cells[Index];
-                    Copy.Existing[Cell / Source.Width, Cell % Source.Width] += Pass.ChangeM[Index];
+                    Ground.Existing[Cell / Ground.Width, Cell % Ground.Width] += Pass.ChangeM[Index];
                 }
             }
-
-            return Copy;
         }
     }
 }

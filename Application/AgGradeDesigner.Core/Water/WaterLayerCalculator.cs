@@ -37,6 +37,8 @@ namespace AgGradeDesigner.Core.Water
             }
 
             WaterSettings Settings = Project.Water.Settings.Clone();
+            Haul.HaulData? Plan = Project.HaulData;
+            Haul.HaulGrid? Ground = Kind == WaterBasisSurfaceKind.HaulCutFill ? Plan!.Grid : null;
             return await Task.Run(
                 () =>
                 {
@@ -56,8 +58,15 @@ namespace AgGradeDesigner.Core.Water
                         Kind.Value,
                         StoredRouteIndex,
                         Progress);
+                    // The plan or its field can have been replaced meanwhile. This water is not for the new one.
+                    CancellationToken.ThrowIfCancellationRequested();
+                    if (Ground != null && !(ReferenceEquals(Plan, Project.HaulData) && ReferenceEquals(Ground, Plan!.Grid)))
+                        throw new OperationCanceledException();
+
                     WaterLayerResolver.StoreCacheEntry(Project, Entry);
-                    Project.MarkModified();
+                    // Water on a half-done haul is not saved.
+                    if (Kind != WaterBasisSurfaceKind.HaulCutFill)
+                        Project.MarkModified();
                     return Entry;
                 },
                 CancellationToken).ConfigureAwait(false);

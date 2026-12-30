@@ -30,6 +30,8 @@ namespace AgGradeDesigner.ViewModels
             WaterSettings PreviousSettings = _Project.Water.Settings.Clone();
             _Project.Water.Settings = Result.ToWaterSettings();
             _Project.MarkModified();
+            if (IsHaulActive)
+                _ = RefreshRainRiskAsync();
 
             if (!WaterLayerCalculator.CanComputeForActiveView(_Project, FieldContentView, GetActiveRouteScrubIndex()))
             {
@@ -129,7 +131,8 @@ namespace AgGradeDesigner.ViewModels
             (
             )
         {
-            bool Enabled = WaterLayerResolver.HasWaterLayerToShow(
+            // In the haul view the water is worked out for whichever haul the slider stops at, so it can always be shown.
+            bool Enabled = (IsHaulActive && HasHaulData) || WaterLayerResolver.HasWaterLayerToShow(
                 _Project,
                 FieldContentView,
                 GetActiveRouteScrubIndex());
@@ -182,6 +185,7 @@ namespace AgGradeDesigner.ViewModels
         {
             // intent: rebuild overlays via the display-toggle path; never invalidate the elevation surface
             OnPropertyChanged(nameof(Display));
+            RefreshPondList();
         }
     }
 }

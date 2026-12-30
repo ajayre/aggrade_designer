@@ -8,6 +8,12 @@ namespace AgGradeDesigner.Core.Water
         /// <summary>Serializes access to haul cache entries.</summary>
         private static readonly object Gate = new object();
 
+        /// <summary>Haul steps kept at once. The picture of a large field takes hundreds of megabytes.</summary>
+        private const int MOST_HAUL_CACHES = 4;
+
+        /// <summary>Route scrub indices in the order they were stored, oldest first.</summary>
+        private static readonly List<int> StoredOrder = new List<int>();
+
         /// <summary>Haul water caches keyed by route scrub index.</summary>
         private static readonly Dictionary<int, WaterLayerCacheEntry> HaulCaches = new Dictionary<int, WaterLayerCacheEntry>();
 
@@ -24,6 +30,7 @@ namespace AgGradeDesigner.Core.Water
             lock (Gate)
             {
                 HaulCaches.Clear();
+                StoredOrder.Clear();
                 BoundHaulData = null;
             }
         }
@@ -40,6 +47,7 @@ namespace AgGradeDesigner.Core.Water
             lock (Gate)
             {
                 HaulCaches.Remove(RouteScrubIndex);
+                StoredOrder.Remove(RouteScrubIndex);
             }
         }
 
@@ -57,6 +65,7 @@ namespace AgGradeDesigner.Core.Water
                 if (!ReferenceEquals(BoundHaulData, Data))
                 {
                     HaulCaches.Clear();
+                    StoredOrder.Clear();
                     BoundHaulData = Data;
                 }
             }
@@ -76,6 +85,13 @@ namespace AgGradeDesigner.Core.Water
             lock (Gate)
             {
                 HaulCaches[RouteScrubIndex] = Entry;
+                StoredOrder.Remove(RouteScrubIndex);
+                StoredOrder.Add(RouteScrubIndex);
+                if (StoredOrder.Count > MOST_HAUL_CACHES)
+                {
+                    HaulCaches.Remove(StoredOrder[0]);
+                    StoredOrder.RemoveAt(0);
+                }
             }
         }
 
