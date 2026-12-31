@@ -446,7 +446,7 @@
                             <ToggleButton Classes="display-option" Content="Benchmarks" IsChecked="{Binding BenchmarksToggle}" IsEnabled="{Binding BenchmarksToggleEnabled}"
                                           ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows the benchmarks."/>
                             <ToggleButton Classes="display-option" Content="Features" IsChecked="{Binding FeaturesToggle}" IsEnabled="{Binding HasSurvey}"
-                                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows the roads, well pads, exclusions, reference points and field exits."/>
+                                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows the roads, well pads, exclusions, reference points, field exits and the pivot."/>
                             <ToggleButton Classes="display-option" Content="Design" IsChecked="{Binding DesignMarksToggle}" IsEnabled="{Binding HasSurvey}"
                                           ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows the ridge line and its width, the slope arrows and the area names."/>
                         </UniformGrid>
@@ -457,7 +457,7 @@
                             <ToggleButton Classes="display-option" Content="Proposed" IsChecked="{Binding DesignOverlayToggle}" IsEnabled="{Binding DesignOverlayToggleEnabled}"
                                           ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows the proposed surface over the ground in the 3D haul view."/>
                             <ToggleButton Classes="display-option" Content="Pivot" IsChecked="{Binding PivotToggle}" IsEnabled="{Binding PivotToggleEnabled}"
-                                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows the center pivot, its reach and its arm in the 2D haul view."/>
+                                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows the pivot in the haul view, with its arm where it is parked. Features has to be on too."/>
                             <ToggleButton Classes="display-option" Content="Ditches" IsChecked="{Binding DitchesToggle}" IsEnabled="{Binding DitchesToggleEnabled}"
                                           ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows the ditches from Drain before rain in the haul view. In 3D they show how deep they are."/>
                         </UniformGrid>

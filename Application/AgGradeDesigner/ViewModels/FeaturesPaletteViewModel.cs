@@ -185,7 +185,7 @@ namespace AgGradeDesigner.ViewModels
         [ObservableProperty]
         private string _ReferenceNameText = "";
 
-        /// <summary>Selected Features tab. 0 is Wells, 1 is Roads, 2 is Reference Points, 3 is Exclusions.</summary>
+        /// <summary>Selected Features tab. 0 is Wells, 1 is Roads, 2 is Reference Points, 3 is Exclusions, 4 is Field Exits, 5 is Pivot.</summary>
         [ObservableProperty]
         private int _SelectedTabIndex;
 
@@ -220,6 +220,8 @@ namespace AgGradeDesigner.ViewModels
                 SeedExclusionNameText();
             if (_Session.IsMarkingExit)
                 SeedExitText();
+            if (_Session.IsPlacingPivot)
+                SeedPivotText();
 
             RebuildWells();
             RebuildRoads();
@@ -498,6 +500,8 @@ namespace AgGradeDesigner.ViewModels
                 _Session.Cancel();
             else if (_Session.IsMarkingExit && (Value != EXIT_TAB))
                 _Session.Cancel();
+            else if (_Session.IsPlacingPivot && (Value != PIVOT_TAB))
+                _Session.Cancel();
             _LookForOpenings();
         }
 
@@ -542,6 +546,7 @@ namespace AgGradeDesigner.ViewModels
             AddReferenceUsingCoordinatesCommand.NotifyCanExecuteChanged();
             UpdateExclusionFlags();
             UpdateExitFlags();
+            UpdatePivotFlags();
         }
 
         /// <summary>
@@ -774,6 +779,12 @@ namespace AgGradeDesigner.ViewModels
             if (_Session.IsMarkingExit)
             {
                 UpdateLiveExit();
+                return;
+            }
+
+            if (_Session.IsPlacingPivot)
+            {
+                UpdateLivePivot();
                 return;
             }
 

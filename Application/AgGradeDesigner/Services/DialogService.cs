@@ -163,7 +163,8 @@ namespace AgGradeDesigner.Services
 
             HaulDialogViewModel Vm = new HaulDialogViewModel(
                 Project.HaulSettings,
-                UserSettingsService.Instance.ActiveDisplayUnitsSettings.System);
+                UserSettingsService.Instance.ActiveDisplayUnitsSettings.System,
+                HasPivot: Project.Features.Pivot != null);
             Views.HaulDialog Dialog = new Views.HaulDialog { DataContext = Vm };
             await Dialog.ShowDialog(Owner);
             return Vm.Confirmed ? Vm : null;

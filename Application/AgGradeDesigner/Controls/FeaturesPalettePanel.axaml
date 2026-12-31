@@ -496,5 +496,80 @@
                 </ScrollViewer>
             </DockPanel>
         </TabItem>
+        <TabItem Header="Pivot">
+            <DockPanel Margin="0,8,0,0">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+                    <Button Classes="feature-add-button"
+                            Command="{Binding AddPivotCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Image Width="24" Height="24"
+                                   Source="avares://AgGradeDesigner/Assets/Icons/pivot_32px.png"/>
+                            <TextBlock Classes="feature-label" Text="Add"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Content="Save"
+                            Classes="dialog-button primary"
+                            Command="{Binding SaveCommand}"
+                            IsVisible="{Binding ShowPivotSave}"/>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,8" IsVisible="{Binding ShowPivotSave}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Classes="feature-label" Text="Latitude"/>
+                        <TextBox Classes="feature-size feature-coordinate" Text="{Binding PivotLatitudeText}"/>
+                        <TextBlock Classes="feature-label" Text="Longitude" Margin="8,0,0,0"/>
+                        <TextBox Classes="feature-size feature-coordinate" Text="{Binding PivotLongitudeText}"/>
+                        <TextBlock Classes="feature-label" Text="Arm width" Margin="8,0,0,0"/>
+                        <TextBox Classes="feature-size" Text="{Binding PivotArmWidthText}"
+                                 ToolTip.Tip="Width of the arm over its wheels."/>
+                        <TextBlock Classes="feature-label" Text="{Binding LengthUnit}"/>
+                        <TextBlock Classes="feature-label" Text="Angle" Margin="8,0,0,0"/>
+                        <TextBox Classes="feature-size" Text="{Binding PivotAngleText}"
+                                 ToolTip.Tip="Compass direction the arm points. 0 is north, 90 is east."/>
+                        <TextBlock Classes="feature-label" Text="°"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Classes="feature-label" Text="Arm length"/>
+                        <TextBox Classes="feature-size" Text="{Binding PivotArmLengthText}" IsReadOnly="{Binding IsPivotFitted}"
+                                 ToolTip.Tip="From the pivot point to the end of the arm."/>
+                        <TextBlock Classes="feature-label" Text="{Binding LengthUnit}"/>
+                        <CheckBox IsChecked="{Binding IsPivotFitted}" MinHeight="0" Margin="8,0,0,0" VerticalAlignment="Center"
+                                  ToolTip.Tip="Makes the arm as long as it can be without leaving the field at any angle.">
+                            <TextBlock Classes="feature-label" Text="Longest that fits in the field"/>
+                        </CheckBox>
+                    </StackPanel>
+                </StackPanel>
+                <TextBlock DockPanel.Dock="Top" Classes="feature-label" Text="{Binding PivotHint}" TextWrapping="Wrap"
+                           IsVisible="{Binding ShowPivotSave}" Margin="0,0,0,8"/>
+                <TextBlock DockPanel.Dock="Top" Classes="feature-label" TextWrapping="Wrap"
+                           Foreground="{StaticResource FeatureEditingRowBorderBrush}"
+                           Text="The haul plan does not match this pivot. Generate the haul again."
+                           IsVisible="{Binding IsHaulPlanBehindPivot}" Margin="0,0,0,8"/>
+                <TextBlock DockPanel.Dock="Top" Classes="feature-label" Text="No pivot"
+                           IsVisible="{Binding !HasPivot}" Margin="0,0,0,8"/>
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <Border Classes="feature-row" Classes.editing="{Binding ShowPivotSave}" IsVisible="{Binding HasPivot}" VerticalAlignment="Top">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <StackPanel MinWidth="360" Spacing="2">
+                                <TextBlock Classes="feature-label" FontWeight="SemiBold" Text="{Binding PivotPlaceText}"/>
+                                <TextBlock Classes="feature-label" Text="{Binding PivotSizeText}"/>
+                            </StackPanel>
+                            <Button Classes="feature-edit-button"
+                                    Command="{Binding EditPivotCommand}"
+                                    IsVisible="{Binding ShowPivotEditButton}"
+                                    Margin="8,0,0,0"
+                                    VerticalAlignment="Center">
+                                <TextBlock Classes="feature-label" Text="Edit"/>
+                            </Button>
+                            <Button Classes="feature-edit-button"
+                                    Command="{Binding DeletePivotCommand}"
+                                    IsVisible="{Binding ShowPivotEditButton}"
+                                    VerticalAlignment="Center">
+                                <TextBlock Classes="feature-label" Text="Delete"/>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+                </ScrollViewer>
+            </DockPanel>
+        </TabItem>
     </TabControl>
 </UserControl>

@@ -58,8 +58,7 @@ namespace AgGradeDesigner.Core.Water
                 {
                     double Bearing = Pivot.Stops[Stop].BearingDeg * Math.PI / 180.0;
                     (double X, double Y) End = (Hub.Easting + (Pivot.ArmM * Math.Sin(Bearing)), Hub.Northing + (Pivot.ArmM * Math.Cos(Bearing)));
-                    HaulSettings Settings = Project.HaulSettings;
-                    double Room = (Settings.PivotClearanceFt + (Settings.PivotWheelbaseFt / 2.0)) * FieldConstants.METERS_PER_FOOT;
+                    double Room = (Project.HaulSettings.PivotClearanceFt * FieldConstants.METERS_PER_FOOT) + (Pivot.ArmWidthM / 2.0);
                     Close(Grid, Closed, [(Hub.Easting, Hub.Northing), End], Room);
                 }
             }

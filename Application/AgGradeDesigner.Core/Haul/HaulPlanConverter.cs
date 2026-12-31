@@ -100,6 +100,8 @@ namespace AgGradeDesigner.Core.Haul
                     Latitude = Latitude,
                     Longitude = Longitude,
                     ArmM = Result.PivotArmM,
+                    ArmWidthM = Pivot.ArmWidthFt * FieldConstants.METERS_PER_FOOT,
+                    AskedArmM = Pivot.ArmLengthFt * FieldConstants.METERS_PER_FOOT,
                     KeepAwayM = Pivot.PointClearanceFt * FieldConstants.METERS_PER_FOOT,
                     Stops = Result.PivotStops
                         .Select(Stop => new HaulPivotStopDto

@@ -40,5 +40,11 @@ namespace AgGradeDesigner.Core.Features
 
         /// <summary>The ends of one existing field exit can be dragged along the field edge until Save.</summary>
         EditExit = 11,
+
+        /// <summary>A click places the center pivot, and another click moves it, until Save.</summary>
+        AddPivot = 12,
+
+        /// <summary>The center pivot can be dragged and its arm changed until Save.</summary>
+        EditPivot = 13,
     }
 }

@@ -36,6 +36,9 @@ namespace AgGradeDesigner.Core.Features
         /// <summary>The field edge from the first click to the last while a field exit is being marked.</summary>
         private List<FeatureVertex> _ExitPath = new List<FeatureVertex>();
 
+        /// <summary>The center pivot being placed or edited. Its place only counts once there is a vertex.</summary>
+        private PivotFeature _Pivot = new PivotFeature();
+
         /// <summary>True when the map shades where the machine cannot build a road.</summary>
         private bool _ShowRoadReach = true;
 
@@ -80,6 +83,15 @@ namespace AgGradeDesigner.Core.Features
 
         /// <summary>True while a new or existing field exit is being marked.</summary>
         public bool IsMarkingExit => (Mode == FeatureEditMode.AddExit) || (Mode == FeatureEditMode.EditExit);
+
+        /// <summary>True while the center pivot is being placed or edited.</summary>
+        public bool IsPlacingPivot => (Mode == FeatureEditMode.AddPivot) || (Mode == FeatureEditMode.EditPivot);
+
+        /// <summary>Arm of the center pivot being placed or edited. Its place only counts when <see cref="IsPivotPlaced"/> is true.</summary>
+        public PivotFeature Pivot => _Pivot;
+
+        /// <summary>True when the center pivot being placed or edited has a place.</summary>
+        public bool IsPivotPlaced => IsPlacingPivot && (_EditableVertices.Count == 1);
 
         /// <summary>The field edge from the first click to the last while a field exit is being marked.</summary>
         public IReadOnlyList<FeatureVertex> ExitPath => _ExitPath;
@@ -539,6 +551,125 @@ namespace AgGradeDesigner.Core.Features
         }
 
         /// <summary>
+        /// Starts placing the center pivot, with an arm as long as fits in the field.
+        /// </summary>
+        /// <param name="Edge">Field edge the arm is fitted to.</param>
+        public void BeginAddPivot
+            (
+            FieldEdgeLine Edge
+            )
+        {
+            ResetDraft(FeatureEditMode.AddPivot);
+            _FieldEdge = Edge;
+            Changed?.Invoke(FeatureEditChangeKind.Structure);
+        }
+
+        /// <summary>
+        /// Copies the center pivot into the editor so it can be moved and its arm changed.
+        /// </summary>
+        /// <param name="Edge">Field edge the arm is fitted to.</param>
+        /// <param name="Saved">Committed pivot.</param>
+        public void BeginEditPivot
+            (
+            FieldEdgeLine Edge,
+            PivotFeature Saved
+            )
+        {
+            ResetDraft(FeatureEditMode.EditPivot);
+            _FieldEdge = Edge;
+            _Pivot = Saved.Clone();
+            EditingFeatureId = PivotFeature.ID;
+            _EditableVertices.Add(new DraftVertex(Saved.Latitude, Saved.Longitude));
+            _Pivot.Fit(Edge);
+            Changed?.Invoke(FeatureEditChangeKind.Structure);
+        }
+
+        /// <summary>
+        /// Puts the center pivot at a place, or moves it there.
+        /// </summary>
+        /// <param name="Latitude">Latitude in decimal degrees.</param>
+        /// <param name="Longitude">Longitude in decimal degrees.</param>
+        public void PlacePivotAt
+            (
+            double Latitude,
+            double Longitude
+            )
+        {
+            if (!IsPlacingPivot)
+                return;
+
+            if (_EditableVertices.Count == 1)
+            {
+                TryMoveEditableVertex(0, Latitude, Longitude);
+                return;
+            }
+
+            _EditableVertices.Add(new DraftVertex(Latitude, Longitude));
+            FitPivot();
+            Changed?.Invoke(FeatureEditChangeKind.Structure);
+        }
+
+        /// <summary>
+        /// Gives the center pivot as it would be at another place. Nothing is stored.
+        /// </summary>
+        /// <param name="Latitude">Pointer latitude in decimal degrees.</param>
+        /// <param name="Longitude">Pointer longitude in decimal degrees.</param>
+        /// <returns>The pivot.</returns>
+        public PivotFeature PreviewPivot
+            (
+            double Latitude,
+            double Longitude
+            )
+        {
+            PivotFeature Moved = _Pivot.Clone();
+            Moved.Latitude = Latitude;
+            Moved.Longitude = Longitude;
+            Moved.Fit(_FieldEdge);
+            return Moved;
+        }
+
+        /// <summary>
+        /// Changes the arm of the center pivot being placed or edited.
+        /// </summary>
+        /// <param name="LengthM">Arm length in metres. It is not used while the arm is fitted to the field.</param>
+        /// <param name="IsFitted">True to keep the arm as long as fits in the field.</param>
+        /// <param name="WidthM">Arm width in metres.</param>
+        /// <param name="AngleDeg">Compass direction the arm points, in degrees.</param>
+        public void SetPivotArm
+            (
+            double LengthM,
+            bool IsFitted,
+            double WidthM,
+            double AngleDeg
+            )
+        {
+            if (!IsPlacingPivot || !(LengthM >= 0.0) || !(WidthM > 0.0) || !double.IsFinite(LengthM + WidthM + AngleDeg))
+                return;
+
+            _Pivot.ArmLengthM = LengthM;
+            _Pivot.IsFitted = IsFitted;
+            _Pivot.ArmWidthM = WidthM;
+            _Pivot.AngleDeg = AngleDeg;
+            FitPivot();
+            Changed?.Invoke(FeatureEditChangeKind.Geometry);
+        }
+
+        /// <summary>
+        /// Brings the center pivot up to date with its vertex.
+        /// </summary>
+        private void FitPivot
+            (
+            )
+        {
+            if (!IsPivotPlaced)
+                return;
+
+            _Pivot.Latitude = _EditableVertices[0].Latitude;
+            _Pivot.Longitude = _EditableVertices[0].Longitude;
+            _Pivot.Fit(_FieldEdge);
+        }
+
+        /// <summary>
         /// Drops the unsaved draft and leaves edit mode.
         /// </summary>
         public void Cancel
@@ -710,6 +841,7 @@ namespace AgGradeDesigner.Core.Features
                 (Mode != FeatureEditMode.EditReferencePoint) &&
                 (Mode != FeatureEditMode.AddRoad) &&
                 !IsMarkingExit &&
+                !IsPlacingPivot &&
                 !IsDrawingExclusion)
                 return false;
 
@@ -732,6 +864,7 @@ namespace AgGradeDesigner.Core.Features
             Vertex.Longitude = Longitude;
             if (IsMarkingExit && (_FieldEdge != null))
                 _ExitPath = _FieldEdge.Along(CopyVertices());
+            FitPivot();
             Changed?.Invoke(FeatureEditChangeKind.Geometry);
             return true;
         }
@@ -1001,6 +1134,18 @@ namespace AgGradeDesigner.Core.Features
                 return Wrote;
             }
 
+            if (IsPlacingPivot)
+            {
+                // Without a place, or with an arm that has no length, there is no pivot to save.
+                bool Wrote = IsPivotPlaced && (_Pivot.ArmLengthM > 0.0);
+                if (Wrote)
+                    Features.Pivot = _Pivot.Clone();
+
+                ResetDraft(FeatureEditMode.None);
+                Changed?.Invoke(FeatureEditChangeKind.Structure);
+                return Wrote;
+            }
+
             if (Mode == FeatureEditMode.AddReferencePoints)
             {
                 bool Wrote = false;
@@ -1096,6 +1241,7 @@ namespace AgGradeDesigner.Core.Features
             _RoadName = "";
             _ExclusionName = "";
             _FieldEdge = null;
+            _Pivot = new PivotFeature();
             _ExitPath = new List<FeatureVertex>();
             ExitName = "";
             IsFinalExit = false;

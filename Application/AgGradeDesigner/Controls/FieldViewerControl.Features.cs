@@ -237,6 +237,7 @@ namespace AgGradeDesigner.Controls
                 (Session.Mode == FeatureEditMode.EditRoad) ||
                 (Session.Mode == FeatureEditMode.EditExclusion) ||
                 (Session.Mode == FeatureEditMode.EditExit) ||
+                (Session.Mode == FeatureEditMode.EditPivot) ||
                 (Session.Mode == FeatureEditMode.EditReferencePoint))
             {
                 if (!TryHitEditableVertex(Position, out int Index))
@@ -265,7 +266,7 @@ namespace AgGradeDesigner.Controls
                     return true;
                 }
             }
-            else if ((Session.Mode == FeatureEditMode.AddRoad) || (Session.Mode == FeatureEditMode.AddExclusion) || (Session.Mode == FeatureEditMode.AddExit))
+            else if ((Session.Mode == FeatureEditMode.AddRoad) || (Session.Mode == FeatureEditMode.AddExclusion) || (Session.Mode == FeatureEditMode.AddExit) || (Session.Mode == FeatureEditMode.AddPivot))
             {
                 if (TryHitEditableVertex(Position, out int VertexIndex))
                 {
@@ -278,6 +279,7 @@ namespace AgGradeDesigner.Controls
                 Session.IsAddingRoad ||
                 (Session.Mode == FeatureEditMode.AddExclusion) ||
                 (Session.Mode == FeatureEditMode.AddExit) ||
+                (Session.Mode == FeatureEditMode.AddPivot) ||
                 (Session.Mode == FeatureEditMode.AddReferencePoints))
             {
                 _FeatureAddArmed = true;
@@ -437,6 +439,8 @@ namespace AgGradeDesigner.Controls
                 FeatureEditSession.AppendExclusionVertex(Latitude, Longitude);
             else if (FeatureEditSession.Mode == FeatureEditMode.AddExit)
                 FeatureEditSession.AddExitClick(Latitude, Longitude);
+            else if (FeatureEditSession.Mode == FeatureEditMode.AddPivot)
+                FeatureEditSession.PlacePivotAt(Latitude, Longitude);
 
             InvalidateVisual();
         }
@@ -459,8 +463,10 @@ namespace AgGradeDesigner.Controls
             _RoadSegmentSnapHeld = AngleSnap;
 
             FeatureEditSession? Session = FeatureEditSession;
+            // The pivot follows the pointer only until it is placed.
+            bool IsNewPivot = (Session != null) && (Session.Mode == FeatureEditMode.AddPivot) && !Session.IsPivotPlaced;
             bool WantPreview = (Session != null) &&
-                (Session.IsAddingRoad || (Session.Mode == FeatureEditMode.AddExclusion) || (Session.Mode == FeatureEditMode.AddExit)) &&
+                (Session.IsAddingRoad || (Session.Mode == FeatureEditMode.AddExclusion) || (Session.Mode == FeatureEditMode.AddExit) || IsNewPivot) &&
                 !_IsFeatureVertexDragging &&
                 CanUseFieldFeaturePointer();
             if (!WantPreview)
@@ -469,7 +475,7 @@ namespace AgGradeDesigner.Controls
                 return;
             }
 
-            if (!TryPickWellOrRoadLatLon(Position, PreviewPick: true, AllowOutside: true, out double Latitude, out double Longitude, out Point Screen))
+            if (!TryPickWellOrRoadLatLon(Position, PreviewPick: true, AllowOutside: !IsNewPivot, out double Latitude, out double Longitude, out Point Screen))
             {
                 ClearRoadPreview();
                 return;
@@ -864,6 +870,7 @@ namespace AgGradeDesigner.Controls
                 (Mode == FeatureEditMode.EditWell) ||
                 (Mode == FeatureEditMode.EditRoad) ||
                 FeatureEditSession.IsMarkingExit ||
+                FeatureEditSession.IsPlacingPivot ||
                 FeatureEditSession.IsDrawingExclusion;
         }
 
@@ -1060,6 +1067,7 @@ namespace AgGradeDesigner.Controls
                 !Session.IsAddingRoad &&
                 (Session.Mode != FeatureEditMode.AddExclusion) &&
                 (Session.Mode != FeatureEditMode.AddExit) &&
+                (Session.Mode != FeatureEditMode.AddPivot) &&
                 (Session.Mode != FeatureEditMode.AddReferencePoints))
                 return false;
 
@@ -1130,8 +1138,8 @@ namespace AgGradeDesigner.Controls
             if ((Width <= 0) || (Height <= 0) || (Project == null) || !Project.HasSurvey)
                 return;
 
-            DrawPivot(Context, Width, Height);
             FieldFeatureSet Features = Project.Features;
+            DrawPivot(Context, FeatureEditSession, Project.ViewerState.Display.Features);
             DrawFieldExits(Context, Features, FeatureEditSession, Project.ViewerState.Display.Features);
             // The Features toggle hides every saved feature. A draft always shows, so it can be placed.
             bool ShowSaved = Project.ViewerState.Display.Features;

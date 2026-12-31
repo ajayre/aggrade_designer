@@ -446,6 +446,8 @@ namespace AgGradeDesigner.ViewModels
 
             _Project.HaulSettings.CopyFrom(Result.ToHaulSettings());
             OnPropertyChanged(nameof(PivotToggleEnabled));
+            // Turning the pivot on or off can leave the plan behind.
+            Features.NotifyAvailability();
             _Project.MarkModified();
             InvalidateViewerVisual?.Invoke();
             if (Result.RunHaulAfterClose)
@@ -1369,43 +1371,6 @@ namespace AgGradeDesigner.ViewModels
             HaulFinishStoppedEarlyLabel = Early
                 ? $"Stopped before the {HaulPlanStatistics.FormatBankVolume(Finish.StopBcyPerAcre ?? 0.0, Units)}/acre stop point. {Finish.StopReason}"
                 : string.Empty;
-        }
-
-        /// <summary>
-        /// Places the pivot. The hauls have to be planned again to work around it.
-        /// </summary>
-        /// <param name="Latitude">Latitude in degrees.</param>
-        /// <param name="Longitude">Longitude in degrees.</param>
-        public void SetPivot
-            (
-            double Latitude,
-            double Longitude
-            )
-        {
-            _Project.HaulSettings.Pivot = true;
-            _Project.HaulSettings.PivotLatitudeDeg = Latitude;
-            _Project.HaulSettings.PivotLongitudeDeg = Longitude;
-            OnPropertyChanged(nameof(PivotToggleEnabled));
-
-            // A pivot that was just placed must show.
-            PivotToggle = true;
-            _Project.MarkModified();
-            RefreshTitle();
-            InvalidateViewerVisual?.Invoke();
-        }
-
-        /// <summary>
-        /// Takes the pivot out of the project. A haul already planned around it keeps showing it until it is planned again.
-        /// </summary>
-        public void RemovePivot
-            (
-            )
-        {
-            _Project.HaulSettings.Pivot = false;
-            OnPropertyChanged(nameof(PivotToggleEnabled));
-            _Project.MarkModified();
-            RefreshTitle();
-            InvalidateViewerVisual?.Invoke();
         }
 
         /// <summary>

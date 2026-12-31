@@ -67,6 +67,9 @@ namespace AgGradeDesigner.Core.Features
         /// <summary>Committed field exits in creation order.</summary>
         public IReadOnlyList<FieldExitFeature> Exits => _Exits;
 
+        /// <summary>Center pivot, or null without one. A field has at most one.</summary>
+        public PivotFeature? Pivot { get; set; }
+
         /// <summary>Next well id suffix that will be assigned.</summary>
         public int NextWellNumber => _NextWellNumber;
 
@@ -83,7 +86,7 @@ namespace AgGradeDesigner.Core.Features
         public int NextExitNumber => _NextExitNumber;
 
         /// <summary>
-        /// Removes every well, road, reference point, exclusion, and field exit and restarts identifiers at 1.
+        /// Removes every well, road, reference point, exclusion, and field exit, and the pivot, and restarts identifiers at 1.
         /// </summary>
         public void Clear
             (
@@ -94,6 +97,7 @@ namespace AgGradeDesigner.Core.Features
             _ReferencePoints.Clear();
             _Exclusions.Clear();
             _Exits.Clear();
+            Pivot = null;
             _NextExitNumber = 1;
             _NextWellNumber = 1;
             _NextRoadNumber = 1;
@@ -399,6 +403,7 @@ namespace AgGradeDesigner.Core.Features
         /// <param name="NextExclusionNumber">Next exclusion id suffix stored in the file.</param>
         /// <param name="Exits">Field exits in file order.</param>
         /// <param name="NextExitNumber">Next exit id suffix stored in the file.</param>
+        /// <param name="Pivot">Center pivot, or null without one.</param>
         public void Restore
             (
             IReadOnlyList<WellFeature> Wells,
@@ -410,9 +415,11 @@ namespace AgGradeDesigner.Core.Features
             IReadOnlyList<ExclusionFeature> Exclusions,
             int NextExclusionNumber,
             IReadOnlyList<FieldExitFeature> Exits,
-            int NextExitNumber
+            int NextExitNumber,
+            PivotFeature? Pivot
             )
         {
+            this.Pivot = Pivot;
             _Wells.Clear();
             _Roads.Clear();
             _ReferencePoints.Clear();

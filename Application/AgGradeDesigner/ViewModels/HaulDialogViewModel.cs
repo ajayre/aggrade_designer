@@ -18,6 +18,7 @@ namespace AgGradeDesigner.ViewModels
     {
         private readonly HaulSettings _SessionHaulSettings;
         private readonly DisplayUnitSystem _DisplayUnitSystem;
+        private readonly bool _HasPivot;
         private readonly Dictionary<string, HaulSettingRowViewModel> _Rows = new Dictionary<string, HaulSettingRowViewModel>(StringComparer.Ordinal);
 
         /// <summary>
@@ -25,12 +26,15 @@ namespace AgGradeDesigner.ViewModels
         /// </summary>
         /// <param name="ProjectSettings">Settings to edit. They are copied.</param>
         /// <param name="DisplayUnitSystem">Units shown in the boxes.</param>
+        /// <param name="HasPivot">True when the project has a pivot to work around.</param>
         public HaulDialogViewModel
             (
             HaulSettings ProjectSettings,
-            DisplayUnitSystem DisplayUnitSystem
+            DisplayUnitSystem DisplayUnitSystem,
+            bool HasPivot = false
             )
         {
+            _HasPivot = HasPivot;
             _DisplayUnitSystem = DisplayUnitSystem;
             _SessionHaulSettings = ProjectSettings.Clone();
             Groups = HaulSettingCatalogue.Entries
@@ -196,7 +200,9 @@ namespace AgGradeDesigner.ViewModels
                 Write(Row.CatalogueName, Shown);
             }
 
-            return _SessionHaulSettings.FindProblem();
+            return _SessionHaulSettings.Pivot && !_HasPivot
+                ? HaulSettings.NO_PIVOT_PROBLEM
+                : _SessionHaulSettings.FindProblem();
         }
 
         /// <summary>
@@ -269,10 +275,6 @@ namespace AgGradeDesigner.ViewModels
                 "UnloadedTravelSpeedMph" => ShownSpeed(Settings.ReturnSpeedMph),
                 "TurnSpeedMph" => ShownSpeed(Settings.TurnSpeedMph),
                 "FieldEfficiency" => Settings.FieldEfficiency,
-                "PivotLatitudeDeg" => Settings.PivotLatitudeDeg,
-                "PivotLongitudeDeg" => Settings.PivotLongitudeDeg,
-                "PivotArmLengthFt" => HaulDisplayUnits.LengthToDisplay(Settings.PivotArmLengthFt, Units),
-                "PivotWheelbaseFt" => HaulDisplayUnits.LengthToDisplay(Settings.PivotWheelbaseFt, Units),
                 "PivotClearanceFt" => HaulDisplayUnits.LengthToDisplay(Settings.PivotClearanceFt, Units),
                 _ => throw new InvalidOperationException("Unknown haul setting: " + Name)
             };
@@ -334,18 +336,6 @@ namespace AgGradeDesigner.ViewModels
                     break;
                 case "FieldEfficiency":
                     Settings.FieldEfficiency = Shown;
-                    break;
-                case "PivotLatitudeDeg":
-                    Settings.PivotLatitudeDeg = Shown;
-                    break;
-                case "PivotLongitudeDeg":
-                    Settings.PivotLongitudeDeg = Shown;
-                    break;
-                case "PivotArmLengthFt":
-                    Settings.PivotArmLengthFt = HaulDisplayUnits.LengthFtFromDisplay(Shown, Units);
-                    break;
-                case "PivotWheelbaseFt":
-                    Settings.PivotWheelbaseFt = HaulDisplayUnits.LengthFtFromDisplay(Shown, Units);
                     break;
                 case "PivotClearanceFt":
                     Settings.PivotClearanceFt = HaulDisplayUnits.LengthFtFromDisplay(Shown, Units);

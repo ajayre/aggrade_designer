@@ -72,7 +72,7 @@ namespace AgGradeDesigner.Controls
         private static readonly IPen DitchSlotPen = new Pen(DitchSlotBrush, 2.5);
         private static readonly IPen DitchCasingPen = new Pen(new SolidColorBrush(Color.FromRgb(20, 20, 20)), 8.0, lineCap: PenLineCap.Round);
 
-        /// <summary>How near the haul ground is at each place of the screen, for the view it was worked out for.</summary>
+        /// <summary>How near the ground is at each place of the screen, for the view it was worked out for.</summary>
         private MeshDepthBuffer? _GroundDepth;
         private double[]? _GroundDepthHeights;
         private TopoDepthBufferCache.TopoDepthCacheKey _GroundDepthKey;
@@ -551,7 +551,7 @@ namespace AgGradeDesigner.Controls
         }
 
         /// <summary>
-        /// Finds how near the haul ground is at each place of the screen. It is worked out again only when the view or the ground changes.
+        /// Finds how near the ground on show is at each place of the screen. It is worked out again only when the view or the ground changes.
         /// </summary>
         private MeshDepthBuffer GroundDepthFor
             (
@@ -563,11 +563,18 @@ namespace AgGradeDesigner.Controls
             if (Project!.ViewerState.Display.IsSurfaceHidden)
                 return MeshDepthBuffer.AlwaysVisible;
 
-            TopoDepthBufferCache.TopoDepthCacheKey Key = TopoDepthBufferCache.TopoDepthCacheKey.From(Viewport, _Surface, FieldContentView.Haul, Camera);
-            if ((_GroundDepth == null) || !ReferenceEquals(_GroundDepthHeights, _Surface.HaulLeveled) || !_GroundDepthKey.Equals(Key))
+            FieldContentView View = ResolveContentView();
+            double[] HeightsM = View switch
             {
-                _GroundDepth = FieldRenderer.BuildTopoDepthBufferForOcclusion(Viewport, _Surface, FieldContentView.Haul, Camera);
-                _GroundDepthHeights = _Surface.HaulLeveled;
+                FieldContentView.Haul => _Surface.HaulLeveled,
+                FieldContentView.Proposed => _Surface.Proposed,
+                _ => _Surface.Existing
+            };
+            TopoDepthBufferCache.TopoDepthCacheKey Key = TopoDepthBufferCache.TopoDepthCacheKey.From(Viewport, _Surface, View, Camera);
+            if ((_GroundDepth == null) || !ReferenceEquals(_GroundDepthHeights, HeightsM) || !_GroundDepthKey.Equals(Key))
+            {
+                _GroundDepth = FieldRenderer.BuildTopoDepthBufferForOcclusion(Viewport, _Surface, View, Camera);
+                _GroundDepthHeights = HeightsM;
                 _GroundDepthKey = Key;
             }
 

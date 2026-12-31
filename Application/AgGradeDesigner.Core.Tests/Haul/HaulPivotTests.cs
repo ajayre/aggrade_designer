@@ -1,4 +1,5 @@
 using AgGradeDesigner.Core.Export;
+using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
@@ -20,6 +21,9 @@ namespace AgGradeDesigner.Core.Tests.Haul
     {
         private const double PIVOT_EAST = 704105.1;
         private const double PIVOT_NORTH = 4035948.8;
+
+        /// <summary>The engine measures to the edge on its own grid of the survey points, so it can differ this much, in metres.</summary>
+        private const double FIT_TOLERANCE_M = 2.0;
 
         private readonly ITestOutputHelper _Output;
 
@@ -44,14 +48,33 @@ namespace AgGradeDesigner.Core.Tests.Haul
             UTM.ToLatLon(15, true, PIVOT_EAST, PIVOT_NORTH, out double Latitude, out double Longitude);
             HaulSettings Settings = Project.HaulSettings;
             Settings.Pivot = true;
-            Settings.PivotLatitudeDeg = Latitude;
-            Settings.PivotLongitudeDeg = Longitude;
+            // Without the pivot the hauls would go straight through it, so nothing is planned.
+            Assert.Equal(HaulSettings.NO_PIVOT_PROBLEM, Assert.Throws<InvalidOperationException>(() => HaulEngineService.Generate(Project, Settings)).Message);
+            PivotFeature Feature = new PivotFeature { Latitude = Latitude, Longitude = Longitude, AngleDeg = 45.0 };
+            Project.Features.Pivot = Feature;
+            Project.FitPivot();
             HaulData Data = HaulEngineService.Generate(Project, Settings);
             _Output.WriteLine(Data.Payload.Messages[0]);
             HaulPivotDto Pivot = Data.Payload.Pivot!;
             Assert.Equal(Latitude, Pivot.Latitude, 7);
             Assert.Equal(Longitude, Pivot.Longitude, 7);
             Assert.InRange(Pivot.Stops.Count, 1, 3);
+
+            // The circle on the map is as big as the one the engine works with.
+            _Output.WriteLine($"arm {Feature.ArmLengthM:F1} m on the map, {Pivot.ArmM:F1} m in the plan");
+            Assert.InRange(Feature.ArmLengthM - Pivot.ArmM, -FIT_TOLERANCE_M, FIT_TOLERANCE_M);
+            Assert.True(Pivot.IsPlannedAround(Feature));
+            foreach (Action<PivotFeature> Change in new Action<PivotFeature>[] { Now => Now.ArmWidthM += 1.0, Now => Now.IsFitted = false, Now => Now.Latitude += 0.0001 })
+            {
+                PivotFeature Changed = Feature.Clone();
+                Change(Changed);
+                Assert.False(Pivot.IsPlannedAround(Changed));
+            }
+
+            // The plan says where to park the arm, so its angle on the map does not change the plan.
+            PivotFeature Turned = Feature.Clone();
+            Turned.AngleDeg = 200.0;
+            Assert.True(Pivot.IsPlannedAround(Turned));
             Assert.Equal(1, Pivot.Stops[0].FirstHaul);
             Assert.Equal(Data.Payload.OrderedPasses.Count, Pivot.Stops[^1].LastHaul);
 
@@ -125,32 +148,30 @@ namespace AgGradeDesigner.Core.Tests.Haul
             )
         {
             ProjectDocument Project = HaulPlanTests.OpenAgd("Shop Test Area C.agd");
-            HaulSettings Settings = new HaulSettings { Pivot = true, PivotLatitudeDeg = 36.0, PivotLongitudeDeg = -90.7 };
+            Project.Features.Pivot = new PivotFeature { Latitude = 36.0, Longitude = -90.7 };
+            HaulSettings Settings = new HaulSettings { Pivot = true };
             Exception Problem = Assert.ThrowsAny<Exception>(() => HaulEngineService.Generate(Project, Settings));
             Assert.Equal("The pivot point is outside the field.", Problem.Message);
         }
 
         [Fact]
-        public void Dialog_NeedsAPlaceBeforeThePivotCanBeSwitchedOn
+        public void Dialog_OnlySwitchesThePivotOnAndSetsTheClearance
             (
             )
         {
-            HaulDialogViewModel Dialog = new HaulDialogViewModel(new HaulSettings(), DisplayUnitSystem.Metric);
-            Assert.True(Dialog.Row("Pivot").IsSwitch);
-            Assert.False(Dialog.Row("PivotLatitudeDeg").IsSwitch);
-            Dialog.Row("Pivot").IsOn = true;
-            Assert.StartsWith("Place the pivot first.", Dialog.TryCommit());
+            HaulDialogViewModel Without = new HaulDialogViewModel(new HaulSettings(), DisplayUnitSystem.Metric);
+            Without.Row("Pivot").IsOn = true;
+            Assert.Equal(HaulSettings.NO_PIVOT_PROBLEM, Without.TryCommit());
 
-            Dialog.Row("PivotLatitudeDeg").Text = "36.44770123";
-            Dialog.Row("PivotLongitudeDeg").Text = "-90.72363456";
+            HaulDialogViewModel Dialog = new HaulDialogViewModel(new HaulSettings(), DisplayUnitSystem.Metric, HasPivot: true);
+            Assert.Equal(new[] { "Pivot", "PivotClearanceFt" }, Dialog.Groups.Single(Group => Group.Title == "Pivot").Rows.Select(Row => Row.CatalogueName));
+            Assert.True(Dialog.Row("Pivot").IsSwitch);
+            Dialog.Row("Pivot").IsOn = true;
             Dialog.Row("PivotClearanceFt").Text = "3.048";
             Assert.Null(Dialog.TryCommit());
             HaulSettings Settings = Dialog.ToHaulSettings();
             Assert.True(Settings.Pivot);
-            Assert.Equal(36.44770123, Settings.PivotLatitudeDeg);
-            Assert.Equal(-90.72363456, Settings.PivotLongitudeDeg);
             Assert.Equal(10.0, Settings.PivotClearanceFt, 6);
-            Assert.Equal("36.44770123", new HaulDialogViewModel(Settings, DisplayUnitSystem.Imperial).Row("PivotLatitudeDeg").Text);
         }
 
         [Theory]

@@ -211,7 +211,7 @@ HaulPaths (
 
 **[5.5.1]** Pivot schedule rows **shall** live in **`PivotMoves`**. Pivot centre and radius **shall** live in **`PivotConfig`** (one row when pivot data exists). Per-pass held bearings **shall** live in **`PivotPassBearings`**. Pivot data **shall not** be forced into **`HaulPaths`** or **`HaulArrows`**.
 
-**[5.5.2]** Column lists **shall** follow **Appendix A §A.4** (proposed). Source: **`HaulPivotOverlayDto`**, **`HaulPivotMoveDto`**, **`HaulSettings.PivotLatitudeDeg`** / **`PivotLongitudeDeg`**.
+**[5.5.2]** Column lists **shall** follow **Appendix A §A.4** (proposed). Source: **`HaulPivotOverlayDto`**, **`HaulPivotMoveDto`**.
 
 ### 5.6 Forward evolution
 
@@ -536,7 +536,7 @@ CREATE TABLE PivotPassBearings (
 );
 ```
 
-**[A.4.3]** Centre from **`HaulSettings.PivotLatitudeDeg`/`PivotLongitudeDeg`**; **`RadiusM`** from **`HaulPivotOverlayDto`**; moves from **`HaulPivotMoveDto`**; pass bearings from **`BearingByPassDeg[i]`** → **`HaulPath = i + 1`**.
+**[A.4.3]** Centre and **`RadiusM`** from **`HaulPivotOverlayDto`**; moves from **`HaulPivotMoveDto`**; pass bearings from **`BearingByPassDeg[i]`** → **`HaulPath = i + 1`**.
 
 ### A.5 Schema checklist
 

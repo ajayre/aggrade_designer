@@ -74,6 +74,21 @@ namespace AgGradeDesigner.Core.Features
         }
 
         /// <summary>
+        /// Measures from a place to the nearest part of the edge.
+        /// </summary>
+        /// <param name="Latitude">Latitude in decimal degrees.</param>
+        /// <param name="Longitude">Longitude in decimal degrees.</param>
+        /// <returns>Metres.</returns>
+        public double DistanceM
+            (
+            double Latitude,
+            double Longitude
+            )
+        {
+            return Nearest(Latitude, Longitude).AwayM;
+        }
+
+        /// <summary>
         /// Follows the edge from click to click, the short way round.
         /// </summary>
         /// <param name="Clicks">Places on or near the edge.</param>

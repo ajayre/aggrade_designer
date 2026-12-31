@@ -65,6 +65,7 @@
 | **0.20.0** | 2026-12-29 | **Haul animation**: satellite imagery on the ground below the block (**§7.4.59**). |
 | **0.21.0** | 2026-12-29 | **Haul animation**: AgGrade logo (**§7.4.60**). |
 | **0.22.0** | 2026-12-30 | The haul is planned with the project's **field exits** (**Water §7.8.6**). |
+| **0.23.0** | 2026-12-31 | The pivot is a project **feature**. The haul settings keep only the pivot toggle and clearance (**§7.6.27**–**§7.6.32**). |
 
 **[0.1.2]** This document follows [semantic versioning](https://semver.org/): **MAJOR** = incompatible normative change, **MINOR** = backward-compatible addition, **PATCH** = clarification.
 
@@ -434,7 +435,7 @@
 | Equipment width | **ft** | **m** | **`EquipmentWidthFt`** |
 | Travel speeds | **mph** | **km/h** | **`LoadingSpeedMph`**, **`HaulSpeedMph`**, **`DumpingSpeedMph`**, **`ReturnSpeedMph`**, **`TurnSpeedMph`**, **`GradeSpeedMph`** |
 | Turning circle | **ft** | **m** | **`TurningCircleFt`** |
-| Pivot wheelbase / clearance | **ft** | **m** | **`PivotWheelbaseFt`**, **`PivotClearanceFt`** |
+| Pivot clearance | **ft** | **m** | **`PivotClearanceFt`** |
 | Lat / lon | decimal **degrees** | decimal **degrees** | **`PivotCenter`** (**§7.6.28**) |
 
 **[7.6.5]** Dimensionless and non-length fields (**swell factor**, **field efficiency**, **lane overlap**, **min load fill %**, **turn threshold** in **degrees**, **cut zones**, **seed**, toggles) **shall** use unitless or fixed-unit labels that do not change with **Units** preference.
@@ -467,14 +468,14 @@
 
 ### Center pivot
 
-**[7.6.27]** The **Haul** section **shall** expose **Enable pivot analysis** — toggle mapped to **`Pivot`**. When **on**, it **shall** also expose:
+**[7.6.27]** The haul dialog **shall** expose only two pivot settings:
 
-**[7.6.28]** 1. **Pivot latitude** and **Pivot longitude** — decimal-degree text fields mapped to **`PivotCenter`** in **`lat,lon`** form (**WGS-84**, same convention as survey points, **AgGrade Designer §A.3.3**)
-**[7.6.29]** 2. **Pivot wheelbase** — **`PivotWheelbaseFt`**
-**[7.6.30]** 3. **Pivot clearance** — **`PivotClearanceFt`**
+**[7.6.28]** 1. **Work around a pivot** — toggle mapped to **`Pivot`**. When **on**, the hauls **shall** be planned around the pivot in the project's features. Without one, the dialog and haul generation **shall** say so and **shall not** plan a haul.
+**[7.6.29]** 2. **Keep clear of the arm by** — **`PivotClearanceFt`**
+**[7.6.30]** The place, arm length, arm width and angle of the pivot are a **feature**, set on the **Pivot** tab of the **Features** panel (**AgGrade Designer §7.5**). A field has at most one. The arm length is typed, or is the longest that fits: the distance from the pivot point to the nearest field edge, less half the arm width. The angle is where the arm is shown. It **shall not** change the haul plan, which says where to park the arm. A project saved with these as haul settings **shall** get the feature when it is opened, if the pivot was **on**.
 **[7.6.31]** 4. **Pivot move cost** — **`PivotMoveCost`**
 
-**[7.6.32]** When **`Pivot`** is **off**, pivot latitude/longitude and pivot geometry fields **may** be hidden or disabled; persisted values **shall** be retained in the **user settings file**.
+**[7.6.32]** The pivot **shall** be drawn as a circle for the reach of the arm, with a dashed line along each side of the arm. In **3D** both **shall** follow the ground on show and be hidden by higher ground in front. In the **Haul** view the arm **shall** be drawn where the plan parks it, and at the last haul before a move, also where it goes next.
 
 ### Advanced sequencing (Phase 2)
 
@@ -560,7 +561,7 @@ Metadata, Survey, Design, Haul, ViewerState
 
 **[B.0.2]** The application **shall** add a **`Haul`** object to **`UserSettingsDocument`** (or equivalent root document) containing one persisted field for each **Phase 1** control in **§7.6.7**–**§7.6.31** and, when **Phase 2** ships, each control in **§7.6.34** and **§7.6.36**. Field names **should** mirror **`HaulBuilderOptions`** property names; values **shall** be stored in the canonical units **`HaulBuilderOptions`** expects (not display units).
 
-**[B.0.3]** **`PivotCenter`** **shall** be persisted as separate **`PivotLatitudeDeg`** and **`PivotLongitudeDeg`** numeric fields (or equivalent) in the **user settings file** and composed into **`lat,lon`** when building **`HaulBuilderOptions`**.
+**[B.0.3]** The place, arm and angle of the pivot **shall not** be in the **user settings file**. They are a project feature (**§7.6.30**).
 
 **[B.0.4]** **`UseDesignMainSlopeDirection`** (boolean) **shall** be persisted separately from **`HeadingDeg`**. When **true** at run time, **`HeadingDeg`** **shall** be ignored in favour of the project design (**§6.1.3**).
 

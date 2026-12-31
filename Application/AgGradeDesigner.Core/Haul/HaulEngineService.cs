@@ -36,6 +36,9 @@ namespace AgGradeDesigner.Core.Haul
         {
             if (!Project.HasSurvey || !Project.HasDesign || Project.Survey == null || Project.DesignGrid == null)
                 throw new InvalidOperationException("Survey and design are required to generate haul data.");
+            // Leaving the pivot out without a word would plan hauls straight through it.
+            if (Settings.Pivot && Project.Features.Pivot == null)
+                throw new InvalidOperationException(HaulSettings.NO_PIVOT_PROBLEM);
 
             Progress?.Report(new HaulBuilder.HaulProgress(0.0, "Handing the survey and design to the haul engine"));
             string TempAgd = Path.Combine(Path.GetTempPath(), $"aggrade-haul-{Guid.NewGuid():N}.agd");

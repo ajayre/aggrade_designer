@@ -238,7 +238,8 @@ namespace AgGradeDesigner.Core.Persistence
                 (Project.Features.Roads.Count > 0) ||
                 (Project.Features.ReferencePoints.Count > 0) ||
                 (Project.Features.Exclusions.Count > 0) ||
-                (Project.Features.Exits.Count > 0))
+                (Project.Features.Exits.Count > 0) ||
+                (Project.Features.Pivot != null))
                 Root.Add(WriteFeatures(Project.Features));
             if ((Project.Slices.Lines.Count > 0) || !Project.Slices.LockAxes)
                 Root.Add(WriteSlices(Project.Slices));
@@ -671,10 +672,6 @@ namespace AgGradeDesigner.Core.Persistence
                 new XAttribute("landplaneLengthFt", Settings.LandplaneLengthFt.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("landplaneWidthFt", Settings.LandplaneWidthFt.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("pivot", Settings.Pivot ? "true" : "false"),
-                new XAttribute("pivotLatitudeDeg", Settings.PivotLatitudeDeg.ToString("G17", CultureInfo.InvariantCulture)),
-                new XAttribute("pivotLongitudeDeg", Settings.PivotLongitudeDeg.ToString("G17", CultureInfo.InvariantCulture)),
-                new XAttribute("pivotArmLengthFt", Settings.PivotArmLengthFt.ToString("G17", CultureInfo.InvariantCulture)),
-                new XAttribute("pivotWheelbaseFt", Settings.PivotWheelbaseFt.ToString("G17", CultureInfo.InvariantCulture)),
                 new XAttribute("pivotClearanceFt", Settings.PivotClearanceFt.ToString("G17", CultureInfo.InvariantCulture)),
                 NullableAttr("maxFuelGalPerHour", Settings.MaxFuelGalPerHour),
                 NullableAttr("pricePerGallon", Settings.PricePerGallon));
@@ -766,6 +763,47 @@ namespace AgGradeDesigner.Core.Persistence
                 Project.HaulData = HaulDataSerializer.FromPayload(
                     HaulDataSerializer.DeserializePayload(PayloadJson));
             }
+
+            MovePivotToFeatures(HaulEl, Project);
+        }
+
+        /// <summary>
+        /// Makes a feature of the pivot in a project saved when its place and size were haul settings.
+        /// One that was switched off was not shown anywhere, so it is left out.
+        /// </summary>
+        /// <param name="HaulEl">Haul element carrying the old attributes.</param>
+        /// <param name="Project">Project that receives the pivot.</param>
+        static private void MovePivotToFeatures
+            (
+            XElement HaulEl,
+            ProjectDocument Project
+            )
+        {
+            if (!Project.HaulSettings.Pivot || (Project.Features.Pivot != null) || (HaulEl.Attribute("pivotLatitudeDeg") == null))
+                return;
+
+            double Latitude = ParseAttrDouble(HaulEl, "pivotLatitudeDeg");
+            double Longitude = ParseAttrDouble(HaulEl, "pivotLongitudeDeg");
+            if ((Latitude == 0.0) && (Longitude == 0.0))
+            {
+                // It could be switched on without a place for it.
+                Project.HaulSettings.Pivot = false;
+                return;
+            }
+
+            double ArmLengthM = ParseAttrDouble(HaulEl, "pivotArmLengthFt") * FieldConstants.METERS_PER_FOOT;
+            double ArmWidthM = ParseAttrDouble(HaulEl, "pivotWheelbaseFt") * FieldConstants.METERS_PER_FOOT;
+            Project.Features.Pivot = new PivotFeature
+            {
+                Latitude = Latitude,
+                Longitude = Longitude,
+                ArmLengthM = ArmLengthM,
+                IsFitted = !(ArmLengthM > 0.0),
+                ArmWidthM = ArmWidthM > 0.0 ? ArmWidthM : PivotFeature.DEFAULT_ARM_WIDTH_M,
+                // There was no angle, so the arm goes where the plan parks it first.
+                AngleDeg = Project.HaulData?.Payload.Pivot?.Stops.FirstOrDefault()?.BearingDeg ?? 0.0
+            };
+            Project.FitPivot();
         }
 
         /// <summary>
@@ -802,12 +840,7 @@ namespace AgGradeDesigner.Core.Persistence
             Settings.TurningCircleFt = ParseAttrDouble(El, "turningCircleFt", Defaults.TurningCircleFt);
             Settings.LandplaneLengthFt = ParseAttrDouble(El, "landplaneLengthFt", Defaults.LandplaneLengthFt);
             Settings.LandplaneWidthFt = ParseAttrDouble(El, "landplaneWidthFt", Defaults.LandplaneWidthFt);
-            Settings.PivotLatitudeDeg = ParseAttrDouble(El, "pivotLatitudeDeg", Defaults.PivotLatitudeDeg);
-            Settings.PivotLongitudeDeg = ParseAttrDouble(El, "pivotLongitudeDeg", Defaults.PivotLongitudeDeg);
-            // intent: an older project can have the pivot switched on without a place for it
-            Settings.Pivot = ParseBoolAttr(El, "pivot", Defaults.Pivot) && Settings.IsPivotPlaced;
-            Settings.PivotArmLengthFt = ParseAttrDouble(El, "pivotArmLengthFt", Defaults.PivotArmLengthFt);
-            Settings.PivotWheelbaseFt = ParseAttrDouble(El, "pivotWheelbaseFt", Defaults.PivotWheelbaseFt);
+            Settings.Pivot = ParseBoolAttr(El, "pivot", Defaults.Pivot);
             Settings.PivotClearanceFt = ParseAttrDouble(El, "pivotClearanceFt", Defaults.PivotClearanceFt);
             Settings.MaxFuelGalPerHour = ParseAttrNullableDouble(El, "maxFuelGalPerHour", Defaults.MaxFuelGalPerHour);
             Settings.PricePerGallon = ParseAttrNullableDouble(El, "pricePerGallon", Defaults.PricePerGallon);
@@ -1123,7 +1156,7 @@ namespace AgGradeDesigner.Core.Persistence
         }
 
         /// <summary>
-        /// Serializes committed wells, roads, reference points, exclusions, and field exits.
+        /// Serializes committed wells, roads, reference points, exclusions, field exits, and the pivot.
         /// </summary>
         /// <param name="Features">Feature set to write.</param>
         /// <returns>Features XML element.</returns>
@@ -1210,6 +1243,17 @@ namespace AgGradeDesigner.Core.Persistence
                 El.Add(ExitEl);
             }
 
+            if (Features.Pivot is PivotFeature Pivot)
+            {
+                El.Add(new XElement(Ns + "Pivot",
+                    Attr("lat", Pivot.Latitude),
+                    Attr("lon", Pivot.Longitude),
+                    Attr("armLengthM", Pivot.ArmLengthM),
+                    BoolAttr("fitArm", Pivot.IsFitted),
+                    Attr("armWidthM", Pivot.ArmWidthM),
+                    Attr("angleDeg", Pivot.AngleDeg)));
+            }
+
             return El;
         }
 
@@ -1248,7 +1292,7 @@ namespace AgGradeDesigner.Core.Persistence
         }
 
         /// <summary>
-        /// Reads committed wells, roads, reference points, exclusions, and field exits into the project.
+        /// Reads committed wells, roads, reference points, exclusions, field exits, and the pivot into the project.
         /// </summary>
         /// <param name="El">Features element.</param>
         /// <param name="Project">Project that receives the features.</param>
@@ -1351,6 +1395,20 @@ namespace AgGradeDesigner.Core.Persistence
                 });
             }
 
+            PivotFeature? Pivot = null;
+            if (El.Element(Ns + "Pivot") is XElement PivotEl)
+            {
+                Pivot = new PivotFeature
+                {
+                    Latitude = ParseAttrDouble(PivotEl, "lat"),
+                    Longitude = ParseAttrDouble(PivotEl, "lon"),
+                    ArmLengthM = ParseAttrDouble(PivotEl, "armLengthM"),
+                    IsFitted = ParseBoolAttr(PivotEl, "fitArm", false),
+                    ArmWidthM = ParseAttrDouble(PivotEl, "armWidthM", PivotFeature.DEFAULT_ARM_WIDTH_M),
+                    AngleDeg = ParseAttrDouble(PivotEl, "angleDeg")
+                };
+            }
+
             Project.Features.Restore(
                 Wells,
                 Roads,
@@ -1361,7 +1419,8 @@ namespace AgGradeDesigner.Core.Persistence
                 Exclusions,
                 ParseAttrInt(El, "nextObstruction", 1),
                 Exits,
-                ParseAttrInt(El, "nextExit", 1));
+                ParseAttrInt(El, "nextExit", 1),
+                Pivot);
             Project.ApplyIgnoredAreas();
         }
 

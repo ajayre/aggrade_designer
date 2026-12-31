@@ -84,13 +84,14 @@ namespace AgGradeDesigner.Core.Haul
             if (Settings.PricePerGallon is double PricePerGallon)
                 Options.DieselPricePerGallon = PricePerGallon;
 
-            if (Settings.Pivot)
+            if (Settings.Pivot && (Project.Features.Pivot is PivotFeature Pivot))
             {
-                (double Easting, double Northing) = ToProjectMetres(Settings.PivotLatitudeDeg, Settings.PivotLongitudeDeg);
+                (double Easting, double Northing) = ToProjectMetres(Pivot.Latitude, Pivot.Longitude);
                 Options.Pivot = new HaulBuilder.CenterPivot(Easting, Northing)
                 {
-                    ArmLengthFt = Settings.PivotArmLengthFt,
-                    ArmWidthFt = Settings.PivotWheelbaseFt,
+                    // Zero has the engine fit the arm to the ground it works on.
+                    ArmLengthFt = Pivot.IsFitted ? 0.0 : MetresToFeet(Pivot.ArmLengthM),
+                    ArmWidthFt = MetresToFeet(Pivot.ArmWidthM),
                     ClearanceFt = Settings.PivotClearanceFt
                 };
             }

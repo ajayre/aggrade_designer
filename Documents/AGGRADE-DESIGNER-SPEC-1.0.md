@@ -64,6 +64,7 @@
 | **2.9.0** | 2026-06-29 | Smooth continuous viewer surfaces (**§2.4.13**); **2 ft** bins for design/export only (**§5.2.11**, **§8.4.2**). |
 | **2.10.0** | 2026-06-29 | **2D** north-up map model (**§2.1.7**); **`MiniMap.cs`** reference for basemap pan/zoom (**§8.3.4**); contrast with rotating in-cab **`MapGenerator`** (**§8.2.4**). |
 | **2.11.0** | 2026-12-31 | Every **3D** view draws heights at the same scale (**§2.3.4**). |
+| **2.12.0** | 2026-12-31 | The center pivot is a feature, shown and hidden with the **Features** toggle (**§7.5**). |
 
 **[0.1.2]** This document follows [semantic versioning](https://semver.org/): **MAJOR** = incompatible normative change, **MINOR** = backward-compatible addition, **PATCH** = clarification.
 
@@ -536,7 +537,7 @@
 | **Benchmarks** | **Decoration:** **benchmark display** toggle (**§3.3.3**–**§3.3.5**). Default **on** (**§3.3.4**). |
 | **Design** | **Decoration:** show or hide the **proposed** design surface as an overlay when not in the **Proposed** field content view. Default **on** when a design is present. |
 | **Satellite** | **Decoration:** **satellite map background** toggle (**§2.5.2**). |
-| **Pivot** | **Decoration:** show or hide the center pivot, its reach and its arm in the **Haul** **2D** view. Default **on**. Enabled only in that view, when the project or the haul plan on show has a pivot. |
+| **Pivot** | **Decoration:** show or hide the center pivot in the **Haul** view, **2D** and **3D**. Default **on**. Enabled only in that view, when the hauls work around the pivot or the haul plan on show does. The pivot is a feature, so the **Features** toggle hides it in every view, whatever this toggle says. |
 | **Ditches** | **Decoration:** show or hide the ditches of **Drain before rain** and the suggested new exits (**WATER-SPEC §7.9**) in the **Haul** view. Default **on**, and turned on when ditches are planned. Enabled only in that view, while there are ditches. |
 
 **[7.5.3]** Each **DISPLAY** toggle **shall** be green when on and gray when off, and faded while disabled. Disabled toggles **shall** apply when their target data is absent (for example **Benchmarks** when there are no benchmarks).

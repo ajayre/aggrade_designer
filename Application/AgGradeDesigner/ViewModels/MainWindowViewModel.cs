@@ -517,9 +517,10 @@ namespace AgGradeDesigner.ViewModels
         public bool DesignOverlayToggleEnabled => IsHaulActive && IsThreeD;
 
         /// <summary>
-        /// Whether the pivot toggle is enabled: in the haul 2D view, with a pivot in the haul settings or in the plan on show.
+        /// Whether the pivot toggle is enabled: in the haul view, when the hauls work around the pivot or the plan on show does.
         /// </summary>
-        public bool PivotToggleEnabled => IsHaulActive && !IsThreeD && (_Project.HaulSettings.Pivot || _Project.HaulData?.Payload.Pivot != null);
+        public bool PivotToggleEnabled => IsHaulActive &&
+            ((_Project.HaulSettings.Pivot && (_Project.Features.Pivot != null)) || (_Project.HaulData?.Payload.Pivot != null));
 
         /// <summary>
         /// Whether the ditches toggle is enabled: in the haul view, once ditches are planned.
@@ -1131,6 +1132,7 @@ namespace AgGradeDesigner.ViewModels
                 {
                     _Project.MarkModified();
                     RefreshTitle();
+                    OnPropertyChanged(nameof(PivotToggleEnabled));
                     // Features are drawn on the map, so a delete has to redraw as well as mark the file dirty.
                     InvalidateViewerVisual?.Invoke();
                     _ = RefreshFinishedGroundAfterEditAsync();
@@ -1344,10 +1346,13 @@ namespace AgGradeDesigner.ViewModels
                 (Mode == FeatureEditMode.AddReferencePoints) ||
                 (Mode == FeatureEditMode.EditReferencePoint) ||
                 FeatureEdits.IsMarkingExit ||
+                FeatureEdits.IsPlacingPivot ||
                 FeatureEdits.IsDrawingExclusion;
             // Otherwise a new feature would vanish from the map as soon as it was saved.
             if (EditStarted && IsHiddenByToggle)
                 FeaturesToggle = true;
+            if (EditStarted && FeatureEdits.IsPlacingPivot)
+                PivotToggle = true;
 
             InvalidateViewerVisual?.Invoke();
         }
@@ -1363,6 +1368,8 @@ namespace AgGradeDesigner.ViewModels
             bool FieldChanged = _Project.ApplyIgnoredAreas();
             if (FieldChanged)
             {
+                _Project.FitPivot();
+                Features.Reload();
                 WaterLayerInvalidation.DiscardExistingSurfaceCache(_Project);
                 WaterLayerInvalidation.DiscardProposedSurfaceCache(_Project);
                 WaterLayerInvalidation.DiscardHaulCaches(_Project);
@@ -3904,6 +3911,7 @@ namespace AgGradeDesigner.ViewModels
                             _Project.Survey = Imported;
                         }
 
+                        _Project.FitPivot();
                         _Project.SurveySourceFormat = Path.EndsWith(".ags", StringComparison.OrdinalIgnoreCase)
                             ? SurveySourceFormat.Ags
                             : SurveySourceFormat.Multiplane;
@@ -3980,6 +3988,7 @@ namespace AgGradeDesigner.ViewModels
                     _Project.DesignGrid = Result.Grid;
                     _Project.FinishedGround = null;
                     _Project.CopyCutFillRatioToHaul();
+                    _Project.FitPivot();
                     CutFillRatioNote = Result.CutFillRatioNote;
                     WaterLayerInvalidation.DiscardExistingSurfaceCache(_Project);
                     WaterLayerInvalidation.DiscardProposedSurfaceCache(_Project);

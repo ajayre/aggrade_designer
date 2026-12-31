@@ -6914,7 +6914,6 @@ namespace AgGradeDesigner.Controls
 
                 _PendingRightPress = ViewMode == ViewMode.ThreeD;
                 _RightPressOrigin = Position;
-                BeginPivotMenuPress(Position);
                 _LastPointer = Position;
 
                 if (ViewMode != ViewMode.ThreeD)
@@ -7090,8 +7089,6 @@ namespace AgGradeDesigner.Controls
             _IsRightDragging = false;
             _PendingRightPress = false;
             Args.Pointer.Capture(null);
-            if (Args.InitialPressMouseButton == MouseButton.Right)
-                Args.Handled = TryOpenPivotMenu(Position);
         }
 
         /// <summary>

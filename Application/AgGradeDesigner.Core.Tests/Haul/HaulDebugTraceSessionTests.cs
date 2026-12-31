@@ -84,8 +84,7 @@ namespace AgGradeDesigner.Core.Tests.Haul
             ProjectDocument Project = HaulPlanTests.OpenAgd("Shop Test Area C.agd");
             UTM.ToLatLon(15, true, 704105.1, 4035948.8, out double Latitude, out double Longitude);
             Project.HaulSettings.Pivot = true;
-            Project.HaulSettings.PivotLatitudeDeg = Latitude;
-            Project.HaulSettings.PivotLongitudeDeg = Longitude;
+            Project.Features.Pivot = new Core.Features.PivotFeature { Latitude = Latitude, Longitude = Longitude };
             HashSet<string> Before = TraceFiles().ToHashSet();
             HaulDebugTraceSession.SetEnabled(true);
             HaulData Data = HaulEngineService.Generate(Project, Project.HaulSettings);

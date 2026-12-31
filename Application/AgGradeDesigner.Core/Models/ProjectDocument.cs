@@ -220,6 +220,19 @@ namespace AgGradeDesigner.Core.Models
         }
 
         /// <summary>
+        /// Makes the pivot arm as long as fits in the field again, when that is what the user chose.
+        /// Call it when the field edge may have changed.
+        /// </summary>
+        public void FitPivot
+            (
+            )
+        {
+            // Finding the edge can take a moment, so it is only done when there is an arm to fit.
+            if (_Features.Pivot is PivotFeature Pivot && Pivot.IsFitted)
+                Pivot.Fit(FieldEdgeLine.ForProject(this));
+        }
+
+        /// <summary>
         /// Marks the project as modified and updates <see cref="ModifiedUtc"/>.
         /// </summary>
         public void MarkModified
