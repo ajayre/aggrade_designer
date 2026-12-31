@@ -109,6 +109,11 @@
         <Setter Property="Foreground" Value="Black"/>
     </Style>
 
+    <!-- A tooltip counts as part of its panel, so the black text above would reach it. It keeps the tooltip colour. -->
+    <Style Selector="Border.haul-route-scrub-panel ToolTip TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource ToolTipForeground}"/>
+    </Style>
+
     <Style Selector="Border.haul-route-scrub-panel TextBlock.haul-fine-scrub-end">
         <Setter Property="FontSize" Value="11"/>
         <Setter Property="HorizontalAlignment" Value="Center"/>
@@ -125,6 +130,9 @@
     <Style Selector="Border.haul-plan-statistics-panel TextBlock">
         <Setter Property="FontSize" Value="13"/>
         <Setter Property="Foreground" Value="Black"/>
+    </Style>
+    <Style Selector="Border.haul-plan-statistics-panel ToolTip TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource ToolTipForeground}"/>
     </Style>
 
     <Style Selector="Button.rain-range-row">

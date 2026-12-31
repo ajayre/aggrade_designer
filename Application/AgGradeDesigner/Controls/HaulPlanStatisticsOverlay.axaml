@@ -75,9 +75,29 @@
                 </Grid>
             </StackPanel>
 
+            <!-- The current haul stays above the longer lists, so it shows without scrolling. -->
+            <TextBlock Text="{Binding RoutePositionLabel, StringFormat=Route {0}}"
+                       IsVisible="{Binding !ShowLandplanePass}"
+                       FontWeight="SemiBold"/>
+
+            <Grid IsVisible="{Binding !ShowLandplanePass}"
+                  ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="4">
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="Time before route" Opacity="0.75"/>
+                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding HaulRouteTimeBeforeLabel}" HorizontalAlignment="Right"/>
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="Cut before route" Opacity="0.75"/>
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding HaulRouteCutBeforeLabel}" HorizontalAlignment="Right"/>
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="Fill before route" Opacity="0.75"/>
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding HaulRouteFillBeforeLabel}" HorizontalAlignment="Right"/>
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="Route load" Opacity="0.75"/>
+                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding HaulRouteLoadLabel}" HorizontalAlignment="Right"/>
+                <TextBlock Grid.Row="4" Grid.Column="0" Text="Route time" Opacity="0.75"/>
+                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding HaulRouteTimeLabel}" HorizontalAlignment="Right"/>
+                <TextBlock Grid.Row="5" Grid.Column="0" Text="Cut complete" Opacity="0.75"/>
+                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding HaulRouteCutCompleteLabel}" HorizontalAlignment="Right"/>
+            </Grid>
+
             <StackPanel Spacing="4" IsVisible="{Binding ShowPivotStops}">
-                <Border Height="1" Background="{StaticResource AgBorderBrush}" Margin="0,2"
-                        IsVisible="{Binding ShowLandplanePass}"/>
+                <Border Height="1" Background="{StaticResource AgBorderBrush}" Margin="0,2"/>
                 <TextBlock Text="Pivot arm" FontWeight="SemiBold"/>
                 <ItemsControl ItemsSource="{Binding PivotStopRows}">
                     <ItemsControl.ItemTemplate>
@@ -93,11 +113,10 @@
                 <Border Background="#FFF3CD" CornerRadius="3" Padding="6,4" IsVisible="{Binding ShowPivotMoveNow}">
                     <TextBlock Text="{Binding PivotMoveNowLabel}" TextWrapping="Wrap" MaxWidth="220" HorizontalAlignment="Left" FontWeight="SemiBold"/>
                 </Border>
-                <Border Height="1" Background="{StaticResource AgBorderBrush}" Margin="0,2"
-                        IsVisible="{Binding !ShowLandplanePass}"/>
             </StackPanel>
 
             <StackPanel Spacing="4" IsVisible="{Binding ShowFillSpots}">
+                <Border Height="1" Background="{StaticResource AgBorderBrush}" Margin="0,2"/>
                 <TextBlock Text="Fill these before planing" FontWeight="SemiBold"/>
                 <ItemsControl ItemsSource="{Binding FillSpotRows}">
                     <ItemsControl.ItemTemplate>
@@ -110,11 +129,10 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <Border Height="1" Background="{StaticResource AgBorderBrush}" Margin="0,2"
-                        IsVisible="{Binding !ShowLandplanePass}"/>
             </StackPanel>
 
             <StackPanel Spacing="4" IsVisible="{Binding ShowRainRisk}">
+                <Border Height="1" Background="{StaticResource AgBorderBrush}" Margin="0,2"/>
                 <TextBlock Text="{Binding RainRiskTitle}" FontWeight="SemiBold"/>
                 <TextBlock Text="{Binding RainRiskStatus}" Opacity="0.75" TextWrapping="Wrap" MaxWidth="240" HorizontalAlignment="Left"
                            IsVisible="{Binding RainRiskStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
@@ -201,29 +219,7 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <Border Height="1" Background="{StaticResource AgBorderBrush}" Margin="0,2"
-                        IsVisible="{Binding !ShowLandplanePass}"/>
             </StackPanel>
-
-            <TextBlock Text="{Binding RoutePositionLabel, StringFormat=Route {0}}"
-                       IsVisible="{Binding !ShowLandplanePass}"
-                       FontWeight="SemiBold"/>
-
-            <Grid IsVisible="{Binding !ShowLandplanePass}"
-                  ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="4">
-                <TextBlock Grid.Row="0" Grid.Column="0" Text="Time before route" Opacity="0.75"/>
-                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding HaulRouteTimeBeforeLabel}" HorizontalAlignment="Right"/>
-                <TextBlock Grid.Row="1" Grid.Column="0" Text="Cut before route" Opacity="0.75"/>
-                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding HaulRouteCutBeforeLabel}" HorizontalAlignment="Right"/>
-                <TextBlock Grid.Row="2" Grid.Column="0" Text="Fill before route" Opacity="0.75"/>
-                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding HaulRouteFillBeforeLabel}" HorizontalAlignment="Right"/>
-                <TextBlock Grid.Row="3" Grid.Column="0" Text="Route load" Opacity="0.75"/>
-                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding HaulRouteLoadLabel}" HorizontalAlignment="Right"/>
-                <TextBlock Grid.Row="4" Grid.Column="0" Text="Route time" Opacity="0.75"/>
-                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding HaulRouteTimeLabel}" HorizontalAlignment="Right"/>
-                <TextBlock Grid.Row="5" Grid.Column="0" Text="Cut complete" Opacity="0.75"/>
-                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding HaulRouteCutCompleteLabel}" HorizontalAlignment="Right"/>
-            </Grid>
         </StackPanel>
         </ScrollViewer>
     </Border>

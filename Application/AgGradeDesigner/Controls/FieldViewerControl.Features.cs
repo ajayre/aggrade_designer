@@ -886,7 +886,8 @@ namespace AgGradeDesigner.Controls
             Latitude = 0.0;
             Longitude = 0.0;
             Screen = default;
-            if (Project == null)
+            // A hidden point does not pull the pointer, because the user cannot see why it jumped.
+            if ((Project == null) || !Project.ViewerState.Display.Features)
                 return false;
 
             IReadOnlyList<ReferencePointFeature> Points = Project.Features.ReferencePoints;
@@ -1132,7 +1133,7 @@ namespace AgGradeDesigner.Controls
             DrawPivot(Context, Width, Height);
             FieldFeatureSet Features = Project.Features;
             DrawFieldExits(Context, Features, FeatureEditSession, Project.ViewerState.Display.Features);
-            // The Features toggle hides saved roads, well pads and exclusions only. A draft always shows, so it can be placed.
+            // The Features toggle hides every saved feature. A draft always shows, so it can be placed.
             bool ShowSaved = Project.ViewerState.Display.Features;
             FeatureEditSession? Session = FeatureEditSession;
             if ((Session != null) &&
@@ -1155,6 +1156,10 @@ namespace AgGradeDesigner.Controls
             bool PreviewingReference = (Session != null) &&
                 (Session.Mode == FeatureEditMode.AddReferencePoints) &&
                 _HasReferencePreview;
+            bool PreviewingExclusionStart = (Session != null) &&
+                (Session.Mode == FeatureEditMode.AddExclusion) &&
+                (Session.EditableVertices.Count == 0) &&
+                _HasRoadPreview;
             if ((Features.Wells.Count == 0) &&
                 (Features.Roads.Count == 0) &&
                 (Features.ReferencePoints.Count == 0) &&
@@ -1162,7 +1167,8 @@ namespace AgGradeDesigner.Controls
                 !HasDraft &&
                 !PreviewingRoadStart &&
                 !PreviewingWellPad &&
-                !PreviewingReference)
+                !PreviewingReference &&
+                !PreviewingExclusionStart)
                 return;
 
             string? EditingId = Session?.EditingFeatureId;
@@ -1266,7 +1272,11 @@ namespace AgGradeDesigner.Controls
                     Session.EditingWellPadDiameterM * PAD_RADIUS_OF_DIAMETER,
                     FeatureBedPen);
 
-            DrawReferencePoints(Context, Features, Session, Mode, EditingId, PreviewingReference);
+            // The first corner follows the pointer until the click places it.
+            if (PreviewingExclusionStart)
+                DrawFeatureHandle(Context, _RoadPreviewScreen, FeatureEditFillBrush);
+
+            DrawReferencePoints(Context, Features, Session, Mode, EditingId, PreviewingReference, ShowSaved);
         }
 
         /// <summary>
@@ -1278,6 +1288,7 @@ namespace AgGradeDesigner.Controls
         /// <param name="Mode">Current feature edit mode.</param>
         /// <param name="EditingId">Id of the feature being edited, or null.</param>
         /// <param name="Previewing">True when an X should follow the pointer before the next click.</param>
+        /// <param name="ShowSaved">False when saved features are hidden. A draft always shows.</param>
         private void DrawReferencePoints
             (
             DrawingContext Context,
@@ -1285,10 +1296,11 @@ namespace AgGradeDesigner.Controls
             FeatureEditSession? Session,
             FeatureEditMode Mode,
             string? EditingId,
-            bool Previewing
+            bool Previewing,
+            bool ShowSaved
             )
         {
-            for (int Index = 0; Index < Features.ReferencePoints.Count; Index++)
+            for (int Index = 0; ShowSaved && (Index < Features.ReferencePoints.Count); Index++)
             {
                 ReferencePointFeature Point = Features.ReferencePoints[Index];
                 if ((Mode == FeatureEditMode.EditReferencePoint) && string.Equals(Point.Id, EditingId, StringComparison.Ordinal))

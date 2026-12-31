@@ -446,7 +446,7 @@
                             <ToggleButton Classes="display-option" Content="Benchmarks" IsChecked="{Binding BenchmarksToggle}" IsEnabled="{Binding BenchmarksToggleEnabled}"
                                           ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows the benchmarks."/>
                             <ToggleButton Classes="display-option" Content="Features" IsChecked="{Binding FeaturesToggle}" IsEnabled="{Binding HasSurvey}"
-                                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows the roads, well pads and exclusions."/>
+                                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows the roads, well pads, exclusions, reference points and field exits."/>
                             <ToggleButton Classes="display-option" Content="Design" IsChecked="{Binding DesignMarksToggle}" IsEnabled="{Binding HasSurvey}"
                                           ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows the ridge line and its width, the slope arrows and the area names."/>
                         </UniformGrid>

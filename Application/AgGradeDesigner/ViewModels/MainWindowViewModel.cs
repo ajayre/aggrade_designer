@@ -1341,9 +1341,11 @@ namespace AgGradeDesigner.ViewModels
                 (Mode == FeatureEditMode.AddRoad) ||
                 (Mode == FeatureEditMode.AddEdgeRoad) ||
                 (Mode == FeatureEditMode.EditRoad) ||
+                (Mode == FeatureEditMode.AddReferencePoints) ||
+                (Mode == FeatureEditMode.EditReferencePoint) ||
                 FeatureEdits.IsMarkingExit ||
                 FeatureEdits.IsDrawingExclusion;
-            // Otherwise a road, pad, or exclusion would vanish from the map as soon as it was saved.
+            // Otherwise a new feature would vanish from the map as soon as it was saved.
             if (EditStarted && IsHiddenByToggle)
                 FeaturesToggle = true;
 
