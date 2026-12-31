@@ -13,7 +13,7 @@ namespace AgGradeDesigner.Rendering
     {
         /// <summary>Fraction of lat/lon span used when defaulting the orbit pivot to field centre.</summary>
         private const double FIELD_CENTRE_FRACTION = 0.5;
-        /// <summary>Fraction of horizontal extent mapped to the active elevation range for relief scale.</summary>
+        /// <summary>Fraction of horizontal extent mapped to the existing elevation range for relief scale.</summary>
         private const double RELIEF_SCALE_HORIZONTAL_FRACTION = 0.25;
         /// <summary>Minimum elevation span in metres to avoid division by zero in relief scaling.</summary>
         private const double MIN_ELEVATION_RANGE_M = 1e-6;
@@ -69,7 +69,7 @@ namespace AgGradeDesigner.Rendering
                 Math.Abs(NorthEast.Easting - SouthWest.Easting),
                 Math.Abs(NorthEast.Northing - SouthWest.Northing));
 
-            // Scale relief so typical field elevation range maps to a visible fraction of horizontal extent.
+            // Scale relief so the elevation range of the existing ground maps to a visible fraction of horizontal extent.
             ReliefScale = (HorizontalExtentM * RELIEF_SCALE_HORIZONTAL_FRACTION) / ElevationRangeM;
 
             HeadingRad = HeadingDeg * Math.PI / DEGREES_PER_RADIAN;
@@ -106,7 +106,9 @@ namespace AgGradeDesigner.Rendering
         public double GroundPlaneClearanceM { get; init; }
 
         /// <summary>
-        /// Resolves the relief anchor and span for the active field content view.
+        /// Finds the elevation the relief of a view starts from, and the elevation range that sets its height scale.
+        /// The range is that of the existing ground in every view. Otherwise the same slope would look steeper
+        /// in one view than in another, and would change while the haul slider moves.
         /// </summary>
         static private (double VerticalDatum, double ElevationRangeM) ResolveReliefExtents
             (
@@ -114,14 +116,12 @@ namespace AgGradeDesigner.Rendering
             FieldContentView ReliefView
             )
         {
-            if (ReliefView == FieldContentView.CutFill)
-            {
-                double ExistingRange = Math.Max(Surface.MaxElevation - Surface.MinElevation, MIN_ELEVATION_RANGE_M);
-                return (Surface.MinElevation, ExistingRange);
-            }
+            double RangeM = Math.Max(Surface.MaxElevation - Surface.MinElevation, MIN_ELEVATION_RANGE_M);
+            if ((ReliefView == FieldContentView.Existing) || (ReliefView == FieldContentView.CutFill))
+                return (Surface.MinElevation, RangeM);
 
-            Surface.ComputeScalarRange(ReliefView, out double VMin, out double VMax);
-            return (VMin, Math.Max(VMax - VMin, MIN_ELEVATION_RANGE_M));
+            Surface.ComputeScalarRange(ReliefView, out double LowestM, out _);
+            return (LowestM, RangeM);
         }
 
         /// <summary>

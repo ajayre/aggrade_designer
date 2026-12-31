@@ -57,6 +57,7 @@
 | **0.19.0** | 2026-12-28 | **Water dialog** **OK** always recalculates the active **basis surface** and replaces its stored result (**§5.1.3**, **§6.2.6**, **§7.1.14**, **§9.0.16**); water drains from any field edge, including survey-only projects (**§8.1.11**). |
 | **0.20.0** | 2026-12-30 | Ponds spill into one another (**§8.1.11**); numbered ponds with amounts and a depth scale to **300 mm** (**§7.4.5**); **trapped water check** of the whole haul with list, strip and pond list (**§7.7**); **Haul** water follows the slider (**§7.3.16**). |
 | **0.21.0** | 2026-12-30 | **Field exits** (**§7.8**): **current exits**, and **final exits** with the elevation of their pipe; held water and suggested openings. **Drain before rain** (**§7.9**): ditches for the haul on the slider, and suggested new exits. |
+| **0.22.0** | 2026-12-31 | Ditches are cleared when the slider moves to another haul (**§7.9.4**). |
 
 **[0.1.2]** This document follows [semantic versioning](https://semver.org/): **MAJOR** = incompatible normative change, **MINOR** = backward-compatible addition, **PATCH** = clarification.
 
@@ -413,7 +414,7 @@
 
 **[7.9.3]** **Choice** — the application **shall** pick at most **12** ditches one after another, each time the one that releases the most water for its work on the ground with the earlier ones cut. A ditch **shall not** be listed when it releases less than **1.5%** of the water, less than **10 m³**, or less than a tenth of its work. The dirt **shall** count twice in the work, because it has to be filled in again.
 
-**[7.9.4]** **Result** — the panel **shall** give for each ditch its length, greatest depth, dirt, scraper loads and the water it releases, and the totals. The map **shall** show the ditches with the same numbers and the way they run. The result **shall not** be saved, and **shall not** change the haul plan. The panel **shall** tell water that has no route to an exit apart from water that is not worth a ditch.
+**[7.9.4]** **Result** — the panel **shall** give for each ditch its length, greatest depth, dirt, scraper loads and the water it releases, and the totals. The map **shall** show the ditches with the same numbers and the way they run. The result **shall not** be saved, and **shall not** change the haul plan. It **shall** be cleared, and a search still running **shall** stop, when the slider moves to another haul. The panel **shall** tell water that has no route to an exit apart from water that is not worth a ditch.
 
 **[7.9.6]** **Export** — while ditches are on the map, the **Export** dialog **shall** offer them as a **`.csv`** table, in the order to cut them, each from its upper to its lower end. Each row **shall** be one place: ditch number, point number, latitude and longitude in decimal degrees (**WGS 84**), depth to cut below the ground there with the earlier ditches cut, elevation of the ditch bottom, and distance from the start of the ditch, in display units. There **shall** be a place at both ends, at each bend, and every **5 ft** or closer between them. The dialog **shall** also offer them as an **`.agditch`** file (**EXPORT-SPEC Appendix B**).
 

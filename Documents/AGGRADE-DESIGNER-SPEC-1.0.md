@@ -63,6 +63,7 @@
 | **2.8.0** | 2026-06-29 | **3D** cut/fill plane height (**§2.4.9**); **3D** orbit pitch and zoom (**§2.2.2**–**§2.2.3**); **`.agd`** import rules and sentinels (**§9.3.7**); no application menus (**§7.0.8**). |
 | **2.9.0** | 2026-06-29 | Smooth continuous viewer surfaces (**§2.4.13**); **2 ft** bins for design/export only (**§5.2.11**, **§8.4.2**). |
 | **2.10.0** | 2026-06-29 | **2D** north-up map model (**§2.1.7**); **`MiniMap.cs`** reference for basemap pan/zoom (**§8.3.4**); contrast with rotating in-cab **`MapGenerator`** (**§8.2.4**). |
+| **2.11.0** | 2026-12-31 | Every **3D** view draws heights at the same scale (**§2.3.4**). |
 
 **[0.1.2]** This document follows [semantic versioning](https://semver.org/): **MAJOR** = incompatible normative change, **MINOR** = backward-compatible addition, **PATCH** = clarification.
 
@@ -129,6 +130,8 @@
 **[2.3.2]** A vertical exaggeration of **1.0** **shall** mean true scale (no exaggeration). Values greater than **1.0** **shall** increase apparent relief; values between **0.0** and **1.0** **shall** reduce apparent relief. The setting **shall** apply immediately to the active **3D** viewer without reopening the project.
 
 **[2.3.3]** In **2D** mode, the **vertical exaggeration** control **shall** be **hidden** or **disabled** (**§7.5.4**). **2D** plan views **shall not** apply vertical exaggeration.
+
+**[2.3.4]** **One height scale (normative)** — every **3D** view of the same project, the **Haul** view included, **shall** draw heights at the same scale for the same **vertical exaggeration**. The scale **shall** come from the elevation range of the **existing** ground, and **shall not** change while the **route scrub** slider moves.
 
 ### 2.4 Field content views (survey and design)
 

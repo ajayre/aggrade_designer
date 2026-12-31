@@ -30,6 +30,9 @@ namespace AgGradeDesigner.ViewModels
         /// <summary>Stops the running search for ditches.</summary>
         private CancellationTokenSource? _DrainCts;
 
+        /// <summary>Slider step the ditches are for, or are being looked for.</summary>
+        private int _DrainStep;
+
         /// <summary>The ditches to cut, in order.</summary>
         [ObservableProperty]
         private IReadOnlyList<DrainDitchRow> _DrainRows = Array.Empty<DrainDitchRow>();
@@ -168,6 +171,7 @@ namespace AgGradeDesigner.ViewModels
             ProjectDocument Project = _Project;
             HaulPersistedPayload Plan = Project.HaulData.Payload;
             int Step = GetActiveRouteScrubIndex();
+            _DrainStep = Step;
             DrainStatus = "Looking for the best ditches…";
             try
             {
@@ -298,6 +302,20 @@ namespace AgGradeDesigner.ViewModels
         {
             if (Features?.AddExitAt(Suggested.At.Latitude, Suggested.At.Longitude) == true)
                 await DrainBeforeRainAsync().ConfigureAwait(true);
+        }
+
+        /// <summary>
+        /// Takes the ditches away, or stops looking for them, when the slider is no longer on their haul.
+        /// </summary>
+        /// <param name="Step">Slider step, from 0.</param>
+        private void ClearDrainPlanOfOtherHaul
+            (
+            int Step
+            )
+        {
+            // The status is empty only when there are no ditches and none are being looked for.
+            if ((Step != _DrainStep) && (DrainStatus.Length > 0))
+                ClearDrainPlan();
         }
 
         /// <summary>

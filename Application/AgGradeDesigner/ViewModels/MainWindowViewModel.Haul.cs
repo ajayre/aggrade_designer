@@ -425,6 +425,8 @@ namespace AgGradeDesigner.ViewModels
                 FormatViewerLifecycleState());
             DeactivateMapTool();
             await ActivateHaulViewAsync(Generated: false).ConfigureAwait(true);
+            // A new landplane puts the slider back at the first haul.
+            ClearDrainPlanOfOtherHaul(RouteScrubIndex);
         }
 
         /// <summary>
@@ -846,6 +848,7 @@ namespace AgGradeDesigner.ViewModels
                 ? "0/0"
                 : _Project.HaulData.StepLabel(Value);
             RefreshHaulRouteStatistics(Value);
+            ClearDrainPlanOfOtherHaul(Value);
             _HaulScrubController.NotifySliderDrag(Value);
         }
 
@@ -920,6 +923,7 @@ namespace AgGradeDesigner.ViewModels
         {
             _HaulScrubController.StepRouteScrubIndex(Delta * Multiply);
             SyncHaulScrubBindings();
+            ClearDrainPlanOfOtherHaul(RouteScrubIndex);
         }
 
         /// <summary>

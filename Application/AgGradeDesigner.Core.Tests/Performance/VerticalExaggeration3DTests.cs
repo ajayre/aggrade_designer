@@ -66,6 +66,29 @@ namespace AgGradeDesigner.Core.Tests.Performance
         }
 
         /// <summary>
+        /// The same slope must look equally steep in every view, also when the haul leaves high ground in a corner.
+        /// </summary>
+        [Fact]
+        public void Camera_UsesOneHeightScaleForEveryView
+            (
+            )
+        {
+            (FieldSurfaceSampler Surface, _) = FieldRenderer3DBenchmark.BuildFakeField01Scene();
+            double ScaleOf(FieldContentView View) => new FieldCamera3D(Surface, 45.0, 35.0, 800.0, 1.0, null, null, View).ReliefScale;
+
+            double[] Ground = (double[])Surface.Proposed.Clone();
+            Surface.SetHaulLeveledChannel(Ground);
+            double Expected = ScaleOf(FieldContentView.Existing);
+            Assert.Equal(Expected, ScaleOf(FieldContentView.Proposed));
+            Assert.Equal(Expected, ScaleOf(FieldContentView.Haul));
+
+            double[] WithCorner = (double[])Ground.Clone();
+            WithCorner[Array.FindIndex(Surface.Valid, IsValid => IsValid)] += 5.0;
+            Surface.SetHaulLeveledChannel(WithCorner);
+            Assert.Equal(Expected, ScaleOf(FieldContentView.Haul));
+        }
+
+        /// <summary>
         /// Orbiting must reuse the exaggerated vertices, and changing the exaggeration must not.
         /// </summary>
         [Fact]

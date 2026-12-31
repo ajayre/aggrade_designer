@@ -367,6 +367,30 @@ namespace AgGradeDesigner.Core.Tests.Integration
                 Assert.Equal(ViewModel.Project.Water.DrainPlan!.NewExits.Count, ViewModel.NewExitRows.Count);
                 ViewModel.ClearDrainPlanCommand.Execute(null);
                 Assert.Null(ViewModel.Project.Water.DrainPlan);
+
+                // Ditches are for one haul, so they go when the slider leaves it, by dragging or by key.
+                ViewModel.HandleRouteScrubSliderChanged(20);
+                ViewModel.CommitRouteScrubFromSlider();
+                await ViewModel.DrainBeforeRainCommand.ExecuteAsync(null);
+                ViewModel.StepHaulRouteScrub(0);
+                Assert.NotNull(ViewModel.Project.Water.DrainPlan);
+                ViewModel.HandleRouteScrubSliderChanged(21);
+                Assert.Null(ViewModel.Project.Water.DrainPlan);
+                Assert.False(ViewModel.HasDrainPlan);
+                Assert.Empty(ViewModel.DrainRows);
+                Assert.Equal(string.Empty, ViewModel.DrainStatus);
+                ViewModel.CommitRouteScrubFromSlider();
+                await ViewModel.DrainBeforeRainCommand.ExecuteAsync(null);
+                Assert.NotNull(ViewModel.Project.Water.DrainPlan);
+                ViewModel.StepHaulRouteScrub(1);
+                Assert.Null(ViewModel.Project.Water.DrainPlan);
+
+                // A search for the haul before does not put its ditches on this one.
+                Task Search = ViewModel.DrainBeforeRainCommand.ExecuteAsync(null);
+                ViewModel.StepHaulRouteScrub(1);
+                await Search;
+                Assert.Null(ViewModel.Project.Water.DrainPlan);
+                Assert.Equal(string.Empty, ViewModel.DrainStatus);
                 WaterSessionCache.DiscardAllHaulCaches();
                 return true;
             });
