@@ -389,23 +389,43 @@
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Spacing="6">
                         <TextBlock Classes="section-header" Text="VIEW MODE"/>
-                        <Button Content="Existing"
-                                Classes="sidebar-button"
+                        <Button Classes="sidebar-button sidebar-dialog-button"
                                 Classes.active="{Binding IsExistingActive}"
-                                Command="{Binding SelectExistingCommand}"/>
-                        <Button Content="Proposed"
-                                Classes="sidebar-button"
+                                Command="{Binding SelectExistingCommand}">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                <Image Grid.Column="0" Classes="sidebar-button-icon"
+                                       Source="avares://AgGradeDesigner/Assets/Icons/viewexisting_32px.png"/>
+                                <TextBlock Grid.Column="1" Text="Existing" HorizontalAlignment="Center"/>
+                            </Grid>
+                        </Button>
+                        <Button Classes="sidebar-button sidebar-dialog-button"
                                 Classes.active="{Binding IsProposedActive}"
-                                Command="{Binding SelectProposedCommand}"/>
-                        <Button Content="Cut / Fill"
-                                Classes="sidebar-button"
+                                Command="{Binding SelectProposedCommand}">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                <Image Grid.Column="0" Classes="sidebar-button-icon"
+                                       Source="avares://AgGradeDesigner/Assets/Icons/viewproposed_32px.png"/>
+                                <TextBlock Grid.Column="1" Text="Proposed" HorizontalAlignment="Center"/>
+                            </Grid>
+                        </Button>
+                        <Button Classes="sidebar-button sidebar-dialog-button"
                                 Classes.active="{Binding IsCutFillActive}"
-                                Command="{Binding SelectCutFillCommand}"/>
-                        <Button Content="Haul"
-                                Classes="sidebar-button"
+                                Command="{Binding SelectCutFillCommand}">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                <Image Grid.Column="0" Classes="sidebar-button-icon"
+                                       Source="avares://AgGradeDesigner/Assets/Icons/viewcutfill_32px.png"/>
+                                <TextBlock Grid.Column="1" Text="Cut / Fill" HorizontalAlignment="Center"/>
+                            </Grid>
+                        </Button>
+                        <Button Classes="sidebar-button sidebar-dialog-button"
                                 Classes.active="{Binding IsHaulActive}"
                                 IsEnabled="{Binding CanHaulView}"
-                                Command="{Binding SelectHaulCommand}"/>
+                                Command="{Binding SelectHaulCommand}">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                <Image Grid.Column="0" Classes="sidebar-button-icon"
+                                       Source="avares://AgGradeDesigner/Assets/Icons/viewhaul_32px.png"/>
+                                <TextBlock Grid.Column="1" Text="Haul" HorizontalAlignment="Center"/>
+                            </Grid>
+                        </Button>
 
                         <TextBlock Classes="section-header" Text="DISPLAY OPTIONS"/>
                         <TextBlock Classes="display-group" Text="Ground"/>
