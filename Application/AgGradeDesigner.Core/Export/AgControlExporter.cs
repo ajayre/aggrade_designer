@@ -305,7 +305,7 @@ namespace AgGradeDesigner.Core.Export
         /// <param name="Transaction">Active write transaction.</param>
         /// <param name="Name">Data key name.</param>
         /// <param name="Value">Numeric value.</param>
-        static private void InsertData
+        static internal void InsertData
             (
             SqliteConnection Connection,
             SqliteTransaction Transaction,
@@ -373,7 +373,7 @@ namespace AgGradeDesigner.Core.Export
         /// <param name="Connection">Open SQLite connection.</param>
         /// <param name="Transaction">Active write transaction.</param>
         /// <param name="Survey">Survey model, or null when absent.</param>
-        static private void WriteBenchmarks
+        static internal void WriteBenchmarks
             (
             SqliteConnection Connection,
             SqliteTransaction Transaction,
@@ -736,7 +736,7 @@ namespace AgGradeDesigner.Core.Export
         /// <param name="Connection">Open SQLite connection.</param>
         /// <param name="Transaction">Optional transaction, or null.</param>
         /// <param name="Sql">SQL text to execute.</param>
-        static private void ExecuteNonQuery
+        static internal void ExecuteNonQuery
             (
             SqliteConnection Connection,
             SqliteTransaction? Transaction,

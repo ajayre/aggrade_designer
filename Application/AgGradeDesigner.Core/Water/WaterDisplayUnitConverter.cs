@@ -10,42 +10,51 @@ namespace AgGradeDesigner.Core.Water
     public static class WaterDisplayUnitConverter
     {
         /// <summary>
-        /// Converts canonical millimetres to an unsigned integer in the user's display units.
+        /// Converts canonical millimetres to the user's display units.
         /// </summary>
         /// <param name="RainfallMm">Canonical rainfall depth in millimetres.</param>
         /// <param name="System">Active display unit system.</param>
-        /// <returns>Whole-number display value in millimetres or inches.</returns>
-        public static uint ToDisplayRainfall
+        /// <returns>Millimetres or inches, to two decimals.</returns>
+        public static double ToDisplayRainfall
             (
-            uint RainfallMm,
+            double RainfallMm,
             DisplayUnitSystem System
             )
         {
             if (System == DisplayUnitSystem.Imperial)
                 return ToDisplayRainfallInches(RainfallMm);
 
-            return RainfallMm;
+            return Math.Round(RainfallMm, 2);
         }
 
         /// <summary>
-        /// Converts a display-unit rainfall integer to canonical millimetres.
+        /// Converts rainfall in display units to canonical millimetres.
         /// </summary>
-        /// <param name="DisplayValue">Whole-number rainfall in display units.</param>
+        /// <param name="DisplayValue">Rainfall in display units.</param>
         /// <param name="System">Active display unit system.</param>
-        /// <returns>Canonical millimetres rounded to the nearest whole millimetre.</returns>
-        public static uint FromDisplayRainfall
+        /// <returns>Canonical millimetres.</returns>
+        public static double FromDisplayRainfall
             (
-            uint DisplayValue,
+            double DisplayValue,
             DisplayUnitSystem System
             )
         {
-            if (System == DisplayUnitSystem.Imperial)
-            {
-                double Millimetres = DisplayValue * WaterConstants.MM_PER_INCH;
-                return (uint)Math.Max(0, Math.Floor(Millimetres + 1e-9));
-            }
+            return Math.Round(System == DisplayUnitSystem.Imperial ? DisplayValue * WaterConstants.MM_PER_INCH : DisplayValue, 3);
+        }
 
-            return DisplayValue;
+        /// <summary>
+        /// Writes rainfall in display units, without needless decimals.
+        /// </summary>
+        /// <param name="RainfallMm">Canonical rainfall depth in millimetres.</param>
+        /// <param name="System">Active display unit system.</param>
+        /// <returns>The number, without its unit.</returns>
+        public static string FormatRainfall
+            (
+            double RainfallMm,
+            DisplayUnitSystem System
+            )
+        {
+            return ToDisplayRainfall(RainfallMm, System).ToString("0.##", CultureInfo.InvariantCulture);
         }
 
         /// <summary>
@@ -117,17 +126,19 @@ namespace AgGradeDesigner.Core.Water
         }
 
         /// <summary>
-        /// Converts canonical millimetres to the nearest whole inch for imperial display.
+        /// Converts canonical millimetres to inches for imperial display.
         /// </summary>
         /// <param name="RainfallMm">Canonical rainfall depth in millimetres.</param>
-        /// <returns>Nearest whole inch value.</returns>
-        private static uint ToDisplayRainfallInches
+        /// <returns>Inches, to two decimals.</returns>
+        private static double ToDisplayRainfallInches
             (
-            uint RainfallMm
+            double RainfallMm
             )
         {
+            // Whole inches used to be stored as whole millimetres, rounded down: 50 mm is 2 in.
             double Inches = RainfallMm / WaterConstants.MM_PER_INCH;
-            return (uint)Math.Max(0, Math.Round(Inches, MidpointRounding.AwayFromZero));
+            double Whole = Math.Round(Inches);
+            return Math.Floor(Whole * WaterConstants.MM_PER_INCH) == RainfallMm ? Whole : Math.Round(Inches, 2);
         }
 
         /// <summary>

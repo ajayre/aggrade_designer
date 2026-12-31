@@ -198,6 +198,44 @@
         <Setter Property="Margin" Value="0,0,0,8"/>
     </Style>
 
+    <!-- Display options: green when on, faded when they do not apply. -->
+    <Style Selector="TextBlock.display-group">
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="Margin" Value="0,4,0,1"/>
+        <Setter Property="Foreground" Value="{StaticResource AgTextSecondaryBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton.display-option">
+        <Setter Property="Height" Value="30"/>
+        <Setter Property="Margin" Value="3"/>
+        <Setter Property="Padding" Value="2,0"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Foreground" Value="{StaticResource AgTextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton.display-option /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource AgPanelRaisedBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource AgBorderBrush}"/>
+        <Setter Property="Foreground" Value="{StaticResource AgTextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton.display-option:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="BorderBrush" Value="{StaticResource AgTextSecondaryBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton.display-option:checked /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource AgAccentGreenDimBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource AgAccentGreenBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton.display-option:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource AgAccentGreenDimBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource AgTextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton.display-option:disabled">
+        <Setter Property="Opacity" Value="0.35"/>
+    </Style>
+
     <Style Selector="Border.right-sidebar-panel">
         <Setter Property="Background" Value="{StaticResource AgPanelBrush}"/>
         <Setter Property="BorderBrush" Value="{StaticResource AgBorderBrush}"/>

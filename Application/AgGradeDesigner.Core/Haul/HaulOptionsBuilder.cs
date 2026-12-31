@@ -98,6 +98,7 @@ namespace AgGradeDesigner.Core.Haul
             // intent: only features the user saved are built; an empty list leaves the field without a road or pad
             ApplyFieldFeatures(Options, Project);
             Options.KeepOut.AddRange(ExclusionRings.FromFeatures(Project.Features).Rings);
+            Options.FieldExits.AddRange(FieldExits.FromFeatures(Project.Features).ForHaulPlan());
             return Options;
         }
 

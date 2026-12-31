@@ -271,6 +271,9 @@ namespace AgGradeDesigner.ViewModels
         private const int HAUL_FRAME_FROM_PERCENT = 95;
         private const int HAUL_FRAME_TO_PERCENT = 99;
 
+        /// <summary>Longest wait for the first haul frame. Drawing it goes on after that.</summary>
+        private static readonly TimeSpan FIRST_FRAME_WAIT = TimeSpan.FromSeconds(30);
+
         /// <summary>Cancels the foreground haul frame progress pump.</summary>
         private CancellationTokenSource? _HaulFrameProgressCts;
 
@@ -440,6 +443,7 @@ namespace AgGradeDesigner.ViewModels
                 return;
 
             _Project.HaulSettings.CopyFrom(Result.ToHaulSettings());
+            OnPropertyChanged(nameof(PivotToggleEnabled));
             _Project.MarkModified();
             InvalidateViewerVisual?.Invoke();
             if (Result.RunHaulAfterClose)
@@ -521,6 +525,7 @@ namespace AgGradeDesigner.ViewModels
                 if (_Project.FinishedGround?.IsCurrent(_Project) != true)
                 {
                     _Project.FinishedGround = FinishedGround.FromNewHaul(_Project);
+                    WaterLayerInvalidation.DiscardProposedSurfaceCache(_Project);
                     _Project.TopoGeometryDirty.MarkProposedDirty();
                 }
 
@@ -736,6 +741,7 @@ namespace AgGradeDesigner.ViewModels
             HasHaulData = _Project.HasHaulData;
             CanHaulView = HasHaulData;
             RefreshHaulFlowToggleAvailability();
+            OnPropertyChanged(nameof(PivotToggleEnabled));
             NotifyGenerateHaulAvailability();
             SelectHaulCommand.NotifyCanExecuteChanged();
         }
@@ -1222,51 +1228,25 @@ namespace AgGradeDesigner.ViewModels
         }
 
         /// <summary>
-        /// Waits until the scrub controller produces the first haul frame PNG.
+        /// Waits until the scrub controller has drawn the first haul frame.
         /// </summary>
-        /// <returns>A task that completes when frame bytes are available or the wait times out.</returns>
-        private Task WaitForFirstHaulFrameAsync
+        private async Task WaitForFirstHaulFrameAsync
             (
             )
         {
-            if (HaulFramePngBytes is { Length: > 0 } && HaulFrameKind == HaulScrubFrameKind.Complete)
-                return Task.CompletedTask;
-
-            TaskCompletionSource Tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            Timer? TimeoutTimer = null;
-
-            void OnFrame
-                (
-                HaulScrubFrame? Frame
-                )
+            TaskCompletionSource Drawn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnCompleted() => Drawn.TrySetResult();
+            _HaulScrubController.ForegroundGenerationCompleted += OnCompleted;
+            try
             {
-                if (Frame is not { HasPlacement: true, Kind: HaulScrubFrameKind.Complete })
-                    return;
-
-                _HaulScrubController.FrameChanged -= OnFrame;
-                TimeoutTimer?.Dispose();
-                Tcs.TrySetResult();
+                // The frame can be finished before this starts to listen, and then nothing tells about it any more.
+                if (_HaulScrubController.IsDrawingFrame)
+                    await Task.WhenAny(Drawn.Task, Task.Delay(FIRST_FRAME_WAIT)).ConfigureAwait(true);
             }
-
-            _HaulScrubController.FrameChanged += OnFrame;
-
-            if (HaulFramePngBytes is { Length: > 0 } && HaulFrameKind == HaulScrubFrameKind.Complete)
+            finally
             {
-                _HaulScrubController.FrameChanged -= OnFrame;
-                return Task.CompletedTask;
+                _HaulScrubController.ForegroundGenerationCompleted -= OnCompleted;
             }
-
-            TimeoutTimer = new Timer(
-                _ =>
-                {
-                    _HaulScrubController.FrameChanged -= OnFrame;
-                    Tcs.TrySetResult();
-                },
-                null,
-                TimeSpan.FromMinutes(2),
-                Timeout.InfiniteTimeSpan);
-
-            return Tcs.Task;
         }
 
         /// <summary>
@@ -1401,6 +1381,10 @@ namespace AgGradeDesigner.ViewModels
             _Project.HaulSettings.Pivot = true;
             _Project.HaulSettings.PivotLatitudeDeg = Latitude;
             _Project.HaulSettings.PivotLongitudeDeg = Longitude;
+            OnPropertyChanged(nameof(PivotToggleEnabled));
+
+            // A pivot that was just placed must show.
+            PivotToggle = true;
             _Project.MarkModified();
             RefreshTitle();
             InvalidateViewerVisual?.Invoke();
@@ -1414,6 +1398,7 @@ namespace AgGradeDesigner.ViewModels
             )
         {
             _Project.HaulSettings.Pivot = false;
+            OnPropertyChanged(nameof(PivotToggleEnabled));
             _Project.MarkModified();
             RefreshTitle();
             InvalidateViewerVisual?.Invoke();

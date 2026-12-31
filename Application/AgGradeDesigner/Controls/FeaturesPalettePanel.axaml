@@ -393,5 +393,108 @@
                 </ScrollViewer>
             </DockPanel>
         </TabItem>
+        <TabItem Header="Field Exits">
+            <DockPanel Margin="0,8,0,0">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+                    <Button Classes="feature-add-button"
+                            Command="{Binding AddExitCommand}"
+                            ToolTip.Tip="A place where water leaves the field today. It closes when a road is built over it."
+                            IsEnabled="{Binding CanPlace}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Image Width="24" Height="24"
+                                   Source="avares://AgGradeDesigner/Assets/Icons/fieldexit_32px.png"/>
+                            <TextBlock Classes="feature-label" Text="Add current exit"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="feature-add-button"
+                            Command="{Binding AddFinalExitCommand}"
+                            ToolTip.Tip="The pipe under the road or berm where water will leave the finished field. Every other edge of the finished field holds water, with a berm or with high ground outside."
+                            IsEnabled="{Binding CanPlace}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Image Width="24" Height="24"
+                                   Source="avares://AgGradeDesigner/Assets/Icons/finalexit_32px.png"/>
+                            <TextBlock Classes="feature-label" Text="Add final exit"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Content="Save"
+                            Classes="dialog-button primary"
+                            Command="{Binding SaveCommand}"
+                            IsVisible="{Binding ShowExitSave}"/>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,8" IsVisible="{Binding ShowExitSave}">
+                    <TextBlock Classes="feature-label" Text="Name"/>
+                    <TextBox Classes="feature-size feature-name" Text="{Binding ExitNameText}"/>
+                    <TextBlock Classes="feature-label" Text="Depth below the field edge" Margin="8,0,0,0"/>
+                    <TextBox Classes="feature-size" Text="{Binding ExitDepthText}"/>
+                    <TextBlock Classes="feature-label" Text="{Binding LengthUnit}"/>
+                </StackPanel>
+                <TextBlock DockPanel.Dock="Top" Classes="feature-label" Text="{Binding ExitHint}" TextWrapping="Wrap"
+                           IsVisible="{Binding ShowExitSave}" Margin="0,0,0,8"/>
+                <TextBlock DockPanel.Dock="Top" Classes="feature-label" TextWrapping="Wrap"
+                           Foreground="{StaticResource FeatureEditingRowBorderBrush}"
+                           Text="The haul plan was made without these field exits. Generate the haul again to keep less rain trapped."
+                           IsVisible="{Binding IsHaulPlanBehindExits}" Margin="0,0,0,8"/>
+                <TextBlock DockPanel.Dock="Top" Classes="feature-label" TextWrapping="Wrap"
+                           Text="During the hauls, water is assumed to run off every edge that has no road yet. Mark the current exits for true figures. The rest of the edge then holds water."
+                           IsVisible="{Binding ShowAllEdgesNote}" Margin="0,0,0,8"/>
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <ItemsControl ItemsSource="{Binding Exits}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:FieldExitRowViewModel">
+                                    <Border Classes="feature-row"
+                                            Classes.alt="{Binding IsAlternate}"
+                                            Classes.editing="{Binding IsLiveEdit}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <TextBlock Classes="feature-label" FontWeight="SemiBold" MinWidth="160" Text="{Binding NameText}"/>
+                                            <StackPanel MinWidth="200" Spacing="2">
+                                                <TextBlock Classes="feature-label" Text="{Binding SizeText}"/>
+                                                <TextBlock Classes="feature-label" FontWeight="SemiBold" Text="{Binding LevelText}"
+                                                           IsVisible="{Binding LevelText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                            </StackPanel>
+                                            <Button Classes="feature-edit-button"
+                                                    Command="{Binding EditCommand}"
+                                                    IsVisible="{Binding ShowEditButton}"
+                                                    Margin="8,0,0,0"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Classes="feature-label" Text="Edit"/>
+                                            </Button>
+                                            <Button Classes="feature-edit-button"
+                                                    Command="{Binding DeleteCommand}"
+                                                    IsVisible="{Binding ShowEditButton}"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Classes="feature-label" Text="Delete"/>
+                                            </Button>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel Margin="0,10,0,0" Spacing="4" IsVisible="{Binding OpeningStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Classes="feature-label" FontWeight="SemiBold" Text="{Binding OpeningStatus}" VerticalAlignment="Center"/>
+                                <Button Classes="feature-edit-button" Command="{Binding LookForOpeningsCommand}" VerticalAlignment="Center"
+                                        ToolTip.Tip="Looks at the ground on the map now.">
+                                    <TextBlock Classes="feature-label" Text="Look again"/>
+                                </Button>
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{Binding OpeningRows}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:FieldOpeningRow">
+                                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2">
+                                            <TextBlock Classes="feature-label" FontWeight="SemiBold" Width="16" Text="{Binding Number}" VerticalAlignment="Center"/>
+                                            <TextBlock Classes="feature-label" MinWidth="330" Text="{Binding Text}" VerticalAlignment="Center"/>
+                                            <Button Classes="feature-edit-button" Command="{Binding AddCommand}">
+                                                <TextBlock Classes="feature-label" Text="Add exit here"/>
+                                            </Button>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </TabItem>
     </TabControl>
 </UserControl>

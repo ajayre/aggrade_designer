@@ -16,6 +16,9 @@ namespace AgGradeDesigner.Core.Tests.Export
     /// </summary>
     public sealed class ExportChoiceDialogTests
     {
+        /// <summary>Tabs of the dialog.</summary>
+        private const int TABS = 4;
+
         /// <summary>Application resource root for the designer theme dictionaries.</summary>
         private static readonly Uri ThemeBaseUri = new Uri("avares://AgGradeDesigner/");
 
@@ -23,7 +26,7 @@ namespace AgGradeDesigner.Core.Tests.Export
         /// Verifies the haul surface buttons follow the haul display and pick their own formats.
         /// </summary>
         [Fact]
-        public async Task HaulSurfaceButtons_ShowOnlyWithHaulDisplay
+        public async Task HaulSurfaceButtons_WorkOnlyWithHaulDisplay
             (
             )
         {
@@ -81,6 +84,28 @@ namespace AgGradeDesigner.Core.Tests.Export
         }
 
         /// <summary>
+        /// Every export is on one of the tabs, once, and the ditches need ditches.
+        /// </summary>
+        [Fact]
+        public async Task EveryExport_IsOnOneTab
+            (
+            )
+        {
+            await HeadlessAvaloniaBootstrap.RunOnUiThreadAsync(async () =>
+            {
+                ExportChoiceViewModel All = new ExportChoiceViewModel { HasSurvey = true, HasDesign = true, IsHaulDisplayed = true, HasSlice = true, HasDitches = true };
+                List<ExportChoiceViewModel.ExportKind> Kinds = (await PressButtonsAsync(All, "")).Where(Kind => Kind != ExportChoiceViewModel.ExportKind.None).ToList();
+                Assert.Equal(Enum.GetValues<ExportChoiceViewModel.ExportKind>().Where(Kind => Kind != ExportChoiceViewModel.ExportKind.None), Kinds.Order());
+                Assert.Empty(await PressButtonsAsync(new ExportChoiceViewModel { HasSurvey = true, HasDesign = true, IsHaulDisplayed = true }, "Ditches"));
+
+                // It opens on the tab that was used last.
+                All.SelectedTab = 2;
+                Assert.Equal(2, new ExportChoiceViewModel().SelectedTab);
+                return true;
+            });
+        }
+
+        /// <summary>
         /// Opens the dialog and presses each visible haul surface button.
         /// </summary>
         /// <param name="IsHaulDisplayed">Whether the haul display is active.</param>
@@ -94,11 +119,11 @@ namespace AgGradeDesigner.Core.Tests.Export
         }
 
         /// <summary>
-        /// Opens the dialog and presses each visible button whose caption holds a text.
+        /// Opens the dialog and presses each button that can be pressed, on every tab, whose caption holds a text.
         /// </summary>
         /// <param name="ViewModel">Dialog state.</param>
         /// <param name="CaptionPart">Text to look for.</param>
-        /// <returns>Export kind each visible button selects, top to bottom.</returns>
+        /// <returns>Export kind each of them selects, tab by tab, top to bottom.</returns>
         private static async Task<List<ExportChoiceViewModel.ExportKind>> PressButtonsAsync
             (
             ExportChoiceViewModel ViewModel,
@@ -123,20 +148,27 @@ namespace AgGradeDesigner.Core.Tests.Export
                     Source = new Uri("avares://AgGradeDesigner/Themes/AgGradeDesignerStyles.axaml")
                 });
 
-                Dialog = new ExportChoiceDialog { DataContext = ViewModel };
-                Dialog.Show();
-                await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Background);
-
-                List<Button> Buttons = Dialog.GetVisualDescendants().OfType<Button>()
-                    .Where(Button => Button.IsEffectivelyVisible &&
-                        Button.Content is string Caption &&
-                        Caption.Contains(CaptionPart, StringComparison.Ordinal))
-                    .ToList();
                 List<ExportChoiceViewModel.ExportKind> Kinds = new List<ExportChoiceViewModel.ExportKind>();
-                foreach (Button Button in Buttons)
+                for (int Tab = 0; Tab < TABS; Tab++)
                 {
-                    Button.Command!.Execute(null);
-                    Kinds.Add(ViewModel.SelectedKind);
+                    // Choosing an export closes the dialog, so each tab gets its own.
+                    ViewModel.SelectedTab = Tab;
+                    Dialog = new ExportChoiceDialog { DataContext = ViewModel };
+                    Dialog.Show();
+                    await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Background);
+                    List<Button> Buttons = Dialog.GetVisualDescendants().OfType<Button>()
+                        .Where(Button => Button.IsEffectivelyVisible &&
+                            Button.IsEffectivelyEnabled &&
+                            Button.Content is string Caption &&
+                            Caption.Contains(CaptionPart, StringComparison.Ordinal))
+                        .ToList();
+                    foreach (Button Button in Buttons)
+                    {
+                        Button.Command!.Execute(null);
+                        Kinds.Add(ViewModel.SelectedKind);
+                    }
+
+                    Dialog.Close();
                 }
 
                 return Kinds;

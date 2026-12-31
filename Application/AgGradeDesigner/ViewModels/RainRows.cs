@@ -55,6 +55,34 @@ namespace AgGradeDesigner.ViewModels
         );
 
     /// <summary>
+    /// One ditch to cut before rain, in the statistics panel.
+    /// </summary>
+    /// <param name="Number">Number on the map.</param>
+    /// <param name="Length">Length, with its unit.</param>
+    /// <param name="Released">Water it lets out, with its unit.</param>
+    /// <param name="Work">Depth, dirt, and scraper loads.</param>
+    public sealed record DrainDitchRow
+        (
+        string Number,
+        string Length,
+        string Released,
+        string Work
+        );
+
+    /// <summary>
+    /// One place where one more exit would help, in the statistics panel.
+    /// </summary>
+    /// <param name="Letter">Letter on the map.</param>
+    /// <param name="Text">What it does, and what it needs.</param>
+    /// <param name="AddCommand">Marks it as a current exit.</param>
+    public sealed record NewExitRow
+        (
+        string Letter,
+        string Text,
+        System.Windows.Input.ICommand AddCommand
+        );
+
+    /// <summary>
     /// Part of the colored strip beside the haul slider.
     /// </summary>
     /// <param name="FromStep">Slider step it starts at.</param>

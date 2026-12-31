@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:AgGradeDesigner.ViewModels"
+             xmlns:rendering="using:AgGradeDesigner.Rendering"
              x:Class="AgGradeDesigner.Controls.HaulPlanStatisticsOverlay"
              x:DataType="vm:MainWindowViewModel"
              IsVisible="{Binding ShowHaulPlanStatistics}"
@@ -145,6 +146,61 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </StackPanel>
+                <TextBlock Text="Water is assumed to run off every edge that has no road yet. Mark the current exits for true figures."
+                           Opacity="0.75" TextWrapping="Wrap" MaxWidth="240" HorizontalAlignment="Left"
+                           IsVisible="{Binding ShowNoExitsNote}"/>
+                <ThemeVariantScope RequestedThemeVariant="Light" Margin="0,4,0,0">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Button Content="Drain before rain" FontSize="13" Command="{Binding DrainBeforeRainCommand}"
+                                ToolTip.Tip="Finds the best ditches to cut before it rains at the haul the slider is on, and where one more exit would help."/>
+                        <Button Content="Clear" FontSize="13" Command="{Binding ClearDrainPlanCommand}" IsVisible="{Binding HasDrainPlan}"
+                                ToolTip.Tip="Takes the ditches off the map."/>
+                    </StackPanel>
+                </ThemeVariantScope>
+                <TextBlock Text="{Binding DrainStatus}" FontWeight="SemiBold" TextWrapping="Wrap" MaxWidth="240" HorizontalAlignment="Left"
+                           IsVisible="{Binding DrainStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                <ItemsControl ItemsSource="{Binding DrainRows}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:DrainDitchRow">
+                            <Grid ColumnDefinitions="20,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" Margin="0,1">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Number}" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Length}"/>
+                                <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding Released}" HorizontalAlignment="Right"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Work}" Opacity="0.75" TextWrapping="Wrap" MaxWidth="212" HorizontalAlignment="Left"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding DrainTotal}" TextWrapping="Wrap" MaxWidth="240" HorizontalAlignment="Left"
+                           IsVisible="{Binding DrainTotal, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                <StackPanel Spacing="2" Margin="0,4,0,0" IsVisible="{Binding ShowDitchKey}">
+                    <TextBlock Text="Ditch depth" FontWeight="SemiBold"/>
+                    <ItemsControl ItemsSource="{Binding DitchKeyRows}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="rendering:DitchDepthKey">
+                                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,1">
+                                    <Border Width="18" Height="12" Background="{Binding Fill}" BorderBrush="#444444" BorderThickness="1" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding Text}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+                <TextBlock Text="One new exit would help" FontWeight="SemiBold" IsVisible="{Binding !!NewExitRows.Count}"/>
+                <ItemsControl ItemsSource="{Binding NewExitRows}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:NewExitRow">
+                            <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8" Margin="0,1">
+                                <TextBlock Grid.Column="0" Text="{Binding Letter}" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" MaxWidth="170"/>
+                                <ThemeVariantScope Grid.Column="2" RequestedThemeVariant="Light" VerticalAlignment="Top">
+                                    <Button Content="Add" FontSize="13" Command="{Binding AddCommand}"
+                                            ToolTip.Tip="Marks a current exit here and plans the ditches again."/>
+                                </ThemeVariantScope>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
                 <Border Height="1" Background="{StaticResource AgBorderBrush}" Margin="0,2"
                         IsVisible="{Binding !ShowLandplanePass}"/>
             </StackPanel>

@@ -38,10 +38,22 @@ namespace AgGradeDesigner.Core.Features
             DisplayUnitSystem System
             )
         {
-            double Display = System == DisplayUnitSystem.Imperial
-                ? Metres / FieldConstants.METERS_PER_FOOT
-                : Metres;
-            return Display.ToString(DISPLAY_FORMAT, CultureInfo.InvariantCulture);
+            return ToDisplay(Metres, System).ToString(DISPLAY_FORMAT, CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// Converts a metre length to feet or metres.
+        /// </summary>
+        /// <param name="Metres">Length in metres.</param>
+        /// <param name="System">Active display unit system.</param>
+        /// <returns>The length in the display unit.</returns>
+        static public double ToDisplay
+            (
+            double Metres,
+            DisplayUnitSystem System
+            )
+        {
+            return System == DisplayUnitSystem.Imperial ? Metres / FieldConstants.METERS_PER_FOOT : Metres;
         }
 
         /// <summary>

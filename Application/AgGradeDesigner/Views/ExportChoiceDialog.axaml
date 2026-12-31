@@ -4,58 +4,95 @@
         x:Class="AgGradeDesigner.Views.ExportChoiceDialog"
         x:DataType="vm:ExportChoiceViewModel"
         Title="Export"
-        Width="380"
+        Width="480"
         SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource AgBackgroundBrush}"
         CanResize="False">
-    <Border Padding="20">
+    <Window.Styles>
+        <Style Selector="TabItem">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="Padding" Value="10,0"/>
+        </Style>
+        <Style Selector="TextBlock.export-hint">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+            <Setter Property="Foreground" Value="{StaticResource AgTextSecondaryBrush}"/>
+        </Style>
+    </Window.Styles>
+    <Border Padding="16,12,16,16">
         <StackPanel Spacing="12">
-            <TextBlock Text="Export from the current project"
-                       Foreground="{StaticResource AgTextPrimaryBrush}"/>
-            <Button Content="Survey as .ags" Classes="sidebar-button"
-                    IsEnabled="{Binding HasSurvey}"
-                    Command="{Binding ExportSurveyAgsCommand}"/>
-            <Button Content="Survey as Trimble .txt" Classes="sidebar-button"
-                    IsEnabled="{Binding HasSurvey}"
-                    Command="{Binding ExportSurveyTxtCommand}"/>
-            <Button Content="Design as .agd" Classes="sidebar-button"
-                    IsEnabled="{Binding HasDesign}"
-                    Command="{Binding ExportDesignCommand}"/>
-            <Button Content="AgGrade Field (.agfield)" Classes="sidebar-button"
-                    IsEnabled="{Binding HasDesign}"
-                    Command="{Binding ExportAgControlCommand}"/>
-            <Button Content="Other systems: LandXML, CSV, GeoJSON (.zip)" Classes="sidebar-button"
-                    IsEnabled="{Binding HasDesign}"
-                    Command="{Binding ExportGenericCommand}"/>
-            <Button Content="Cut sheet (.pdf)" Classes="sidebar-button"
-                    IsEnabled="{Binding HasDesign}"
-                    Command="{Binding ExportCutSheetCommand}"/>
-            <TextBlock Text="{Binding AgControlDisabledHint}"
-                       TextWrapping="Wrap"
-                       FontSize="12"
-                       Foreground="{StaticResource AgTextSecondaryBrush}"
-                       IsVisible="{Binding !HasDesign}"/>
-            <Button Content="Displayed haul surface as 3D model (.obj)" Classes="sidebar-button"
-                    IsVisible="{Binding IsHaulDisplayed}"
-                    Command="{Binding ExportHaulSurfaceObjCommand}"/>
-            <Button Content="Displayed haul surface for QGIS (.tif)" Classes="sidebar-button"
-                    IsVisible="{Binding IsHaulDisplayed}"
-                    Command="{Binding ExportHaulSurfaceGeoTiffCommand}"/>
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="12" IsEnabled="{Binding HasSurvey}">
-                <Button Grid.Column="0" Content="{Binding ViewPngLabel}" Classes="sidebar-button"
-                        Command="{Binding ExportViewPngCommand}"/>
-                <Button Grid.Column="1" Content="{Binding ViewJpegLabel}" Classes="sidebar-button"
-                        Command="{Binding ExportViewJpegCommand}"/>
-            </Grid>
-            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12" IsVisible="{Binding HasSlice}">
-                <Button Grid.Column="0" Content="Slice as .png" Classes="sidebar-button"
-                        Command="{Binding ExportSlicePngCommand}"/>
-                <Button Grid.Column="1" Content="Slice as .jpg" Classes="sidebar-button"
-                        Command="{Binding ExportSliceJpegCommand}"/>
-                <Button Grid.Column="2" Content="Slice as .csv" Classes="sidebar-button"
-                        Command="{Binding ExportSliceCsvCommand}"/>
-            </Grid>
+            <!-- One height for all tabs, so the window stays the same size. -->
+            <TabControl SelectedIndex="{Binding SelectedTab}" Height="296" Padding="0">
+                <TabItem Header="Survey &amp; Design">
+                    <StackPanel Margin="0,12,0,0">
+                        <Button Content="Survey as .ags" Classes="sidebar-button"
+                                IsEnabled="{Binding HasSurvey}"
+                                Command="{Binding ExportSurveyAgsCommand}"/>
+                        <Button Content="Survey as Trimble .txt" Classes="sidebar-button"
+                                IsEnabled="{Binding HasSurvey}"
+                                Command="{Binding ExportSurveyTxtCommand}"/>
+                        <Button Content="Design as .agd" Classes="sidebar-button"
+                                IsEnabled="{Binding HasDesign}"
+                                Command="{Binding ExportDesignCommand}"/>
+                        <Button Content="Cut sheet (.pdf)" Classes="sidebar-button"
+                                IsEnabled="{Binding HasDesign}"
+                                Command="{Binding ExportCutSheetCommand}"/>
+                        <TextBlock Text="Create a design first to export the design or its cut sheet." Classes="export-hint" IsVisible="{Binding !HasDesign}"/>
+                    </StackPanel>
+                </TabItem>
+                <TabItem Header="Control">
+                    <StackPanel Margin="0,12,0,0">
+                        <Button Content="AgGrade Field (.agfield)" Classes="sidebar-button"
+                                IsEnabled="{Binding HasDesign}"
+                                Command="{Binding ExportAgControlCommand}"/>
+                        <Button Content="Other systems: LandXML, CSV, GeoJSON (.zip)" Classes="sidebar-button"
+                                IsEnabled="{Binding HasDesign}"
+                                Command="{Binding ExportGenericCommand}"/>
+                        <TextBlock Text="Create a design first. Control files need a proposed surface." Classes="export-hint" IsVisible="{Binding !HasDesign}"/>
+                        <Button Content="Ditches (.agditch)" Classes="sidebar-button"
+                                IsEnabled="{Binding HasDitches}"
+                                Command="{Binding ExportDitchSqliteCommand}"/>
+                        <TextBlock Text="Click Drain before rain in the haul view first to export ditches." Classes="export-hint" IsVisible="{Binding !HasDitches}"/>
+                    </StackPanel>
+                </TabItem>
+                <TabItem Header="Haul">
+                    <StackPanel Margin="0,12,0,0">
+                        <Button Content="Displayed haul surface as 3D model (.obj)" Classes="sidebar-button"
+                                IsEnabled="{Binding IsHaulDisplayed}"
+                                Command="{Binding ExportHaulSurfaceObjCommand}"/>
+                        <Button Content="Displayed haul surface for QGIS (.tif)" Classes="sidebar-button"
+                                IsEnabled="{Binding IsHaulDisplayed}"
+                                Command="{Binding ExportHaulSurfaceGeoTiffCommand}"/>
+                        <TextBlock Text="Show the haul first to export its surface." Classes="export-hint" IsVisible="{Binding !IsHaulDisplayed}"/>
+                        <Button Content="Ditches with route and depth (.csv)" Classes="sidebar-button"
+                                IsEnabled="{Binding HasDitches}"
+                                Command="{Binding ExportDitchCsvCommand}"/>
+                        <TextBlock Text="Click Drain before rain in the haul view first to export ditches." Classes="export-hint" IsVisible="{Binding !HasDitches}"/>
+                    </StackPanel>
+                </TabItem>
+                <TabItem Header="View &amp; Slice">
+                    <StackPanel Margin="0,12,0,0">
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="12" IsEnabled="{Binding HasSurvey}">
+                            <Button Grid.Column="0" Content="{Binding ViewPngLabel}" Classes="sidebar-button"
+                                    Command="{Binding ExportViewPngCommand}"/>
+                            <Button Grid.Column="1" Content="{Binding ViewJpegLabel}" Classes="sidebar-button"
+                                    Command="{Binding ExportViewJpegCommand}"/>
+                        </Grid>
+                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12" IsEnabled="{Binding HasSlice}">
+                            <Button Grid.Column="0" Content="Slice as .png" Classes="sidebar-button"
+                                    Command="{Binding ExportSlicePngCommand}"/>
+                            <Button Grid.Column="1" Content="Slice as .jpg" Classes="sidebar-button"
+                                    Command="{Binding ExportSliceJpegCommand}"/>
+                            <Button Grid.Column="2" Content="Slice as .csv" Classes="sidebar-button"
+                                    Command="{Binding ExportSliceCsvCommand}"/>
+                        </Grid>
+                        <TextBlock Text="Open a slice first to export it." Classes="export-hint" IsVisible="{Binding !HasSlice}"/>
+                    </StackPanel>
+                </TabItem>
+            </TabControl>
             <Button Content="Cancel" Classes="dialog-button" HorizontalAlignment="Right" Command="{Binding CancelCommand}"/>
         </StackPanel>
     </Border>

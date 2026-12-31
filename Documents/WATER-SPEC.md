@@ -56,6 +56,7 @@
 | **0.18.0** | 2026-07-08 | **Haul** **water layer** uses **haul cut/fill surface** at the active **route scrub index** (**Haul §4.6**), not **pinned haul surface** (**§4.4.4**, **§6.2**, **§6.3.6**, **§7.3.16**, **§7.4.4**). |
 | **0.19.0** | 2026-12-28 | **Water dialog** **OK** always recalculates the active **basis surface** and replaces its stored result (**§5.1.3**, **§6.2.6**, **§7.1.14**, **§9.0.16**); water drains from any field edge, including survey-only projects (**§8.1.11**). |
 | **0.20.0** | 2026-12-30 | Ponds spill into one another (**§8.1.11**); numbered ponds with amounts and a depth scale to **300 mm** (**§7.4.5**); **trapped water check** of the whole haul with list, strip and pond list (**§7.7**); **Haul** water follows the slider (**§7.3.16**). |
+| **0.21.0** | 2026-12-30 | **Field exits** (**§7.8**): **current exits**, and **final exits** with the elevation of their pipe; held water and suggested openings. **Drain before rain** (**§7.9**): ditches for the haul on the slider, and suggested new exits. |
 
 **[0.1.2]** This document follows [semantic versioning](https://semver.org/): **MAJOR** = incompatible normative change, **MINOR** = backward-compatible addition, **PATCH** = clarification.
 
@@ -139,7 +140,7 @@
 
 **[4.3.1]** **Water settings** are the project’s **ponding** parameters edited in the **Water dialog** (**§7.1**). **Water settings** **shall** persist in **`.agdesign`** project files (**Appendix A**), **shall not** be stored in the **user settings file**, and **shall** apply whenever the application computes or regenerates **water layer** data for that project until changed and saved again.
 
-**[4.3.2]** **Ponding rainfall** — the design-storm rainfall depth used for ponding analysis, expressed in display units as an **unsigned integer** (**§7.1.8**). The canonical stored value **shall** be **`PondingRainfallMm`** in **millimetres** with default **`50`**.
+**[4.3.2]** **Ponding rainfall** — the design-storm rainfall depth used for ponding analysis, expressed in display units as a **decimal number** (**§7.1.8**). The canonical stored value **shall** be **`PondingRainfallMm`** in **millimetres** with default **`50`**.
 
 **[4.3.3]** **Ponding curve number** — the unitless **curve number** used for ponding analysis, expressed as an **unsigned integer** (**§7.1.9**). The canonical stored value **shall** be **`PondingCurveNumber`** with default **`85`**.
 
@@ -256,12 +257,12 @@
 
 **[7.1.7]** | Quantity | Imperial display | Metric display | Canonical field |
 |---|---|---|---|
-| **Ponding rainfall** | **in** (unsigned integer) | **mm** (unsigned integer) | **`PondingRainfallMm`** |
+| **Ponding rainfall** | **in** (decimal) | **mm** (decimal) | **`PondingRainfallMm`** |
 | **Ponding curve number** | *(unitless)* | *(unitless)* | **`PondingCurveNumber`** |
 
-**[7.1.8]** **Ponding rainfall (normative)** — the **Water dialog** **shall** expose one **unsigned integer** input labelled **Ponding rainfall** with a unit suffix per **§7.1.6**–**§7.1.7**. The control **shall** accept only whole numbers **`≥ 0`**. The canonical default **shall** be **`PondingRainfallMm = 50`**. When **Units** is **Metric**, the dialog **shall** show **`50`**. When **Units** is **Imperial**, the dialog **shall** show the nearest whole **inch** equivalent of **`50 mm`** (**`2`** **in** at default).
+**[7.1.8]** **Ponding rainfall (normative)** — the **Water dialog** **shall** expose one input labelled **Rain** with a unit suffix per **§7.1.6**–**§7.1.7**. The control **shall** accept decimal numbers **`≥ 0`**, such as **`0.5`** **in**. The canonical default **shall** be **`PondingRainfallMm = 50`**. When **Units** is **Metric**, the dialog **shall** show **`50`**. When **Units** is **Imperial**, the dialog **shall** show the nearest whole **inch** equivalent of **`50 mm`** (**`2`** **in** at default).
 
-**[7.1.9]** **Ponding curve number (normative)** — the **Water dialog** **shall** expose one **unsigned integer** input labelled **Ponding curve number** with **no** unit suffix (**§7.1.7**). The control **shall** accept only whole numbers **`≥ 0`**. The canonical default **shall** be **`PondingCurveNumber = 85`**.
+**[7.1.9]** **Ponding curve number (normative)** — the **Water dialog** **shall** expose one **unsigned integer** input labelled **Curve number (advanced)** with **no** unit suffix (**§7.1.7**). The control **shall** accept only whole numbers **`≥ 0`**. The canonical default **shall** be **`PondingCurveNumber = 85`**. Above it the dialog **shall** offer a choice of **soil** (the eleven textures **TR-55** gives a soil group for: sand, loamy sand, sandy loam, loam, silt loam, sandy clay loam, clay loam, silty clay loam, sandy clay, silty clay, clay) and of the **ground before the rain** (dry, normal, wet from earlier rain). Together they **shall** set the curve number to that of **USDA TR-55** for newly graded ground without plants, soil groups **A** to **D** (**77**, **86**, **91**, **94**), adjusted for dry and wet ground by the **SCS** antecedent moisture formulas. A typed curve number within **1** of a choice **shall** show that choice, and any other **shall** clear both. The dialog **shall** say how much of the rain runs off. The choice **shall** be stored with the curve number, as the optional **`soil`** and **`wetness`** attributes of **`<Water>`**, because several soils share a number.
 
 **[7.1.10]** **Validation (normative)** — on **OK**, the application **shall** reject non-integer, negative, or fractional entries for either control and **shall** keep the dialog open with an appropriate validation message. Parsed values **shall** be stored as **`uint`** on the active **`ProjectDocument`** (**Appendix A**).
 
@@ -383,9 +384,42 @@
 
 **[7.7.3]** **Showing it** — clicking a line **shall** move the slider to the check with the most water in that group and **shall** show its **water layer**, calculating it when needed.
 
-**[7.7.4]** **Strip** — a strip beside the **route scrub** slider **shall** show the water trapped at each check, darker for more. It **shall** line up with the **frame cache tick marks**.
+**[7.7.4]** **Strip** — a strip beside the **route scrub** slider **shall** show the water trapped at each check in blue, darker for more. It **shall** line up with the **frame cache tick marks**.
 
 **[7.7.5]** **Pond list** — while the **water layer** of a haul is shown, the panel **shall** list its numbered ponds (**§7.4.5.1**) with their amount and greatest depth, and the total of the rest.
+
+
+### 7.8 Field exits (normative)
+
+**[7.8.1]** **Feature** — a **field exit** is a place on the field edge where water can leave. The **Features** palette **shall** have a **Field Exits** tab to add, rename, move and delete two kinds. A **current exit** is where water leaves today: one opening, or the stretch of edge between two or more places. A **final exit** is one pipe of the finished field under a road or berm. It **may** be anywhere on the edge. Every place clicked **shall** be put on the nearest place on the field edge or on the edge of an ignored area, and a stretch **shall** follow the edge the short way round.
+
+**[7.8.2]** **Depth and pipe elevation** — each **field exit** **shall** have a depth below the field, **1 ft** until the user changes it. It limits how deep a ditch may end there (**§7.9.2**). For a **final exit** the tab **shall** give the elevation of the pipe bottom at the inlet, which is the finished field just past the toe on the field side of the road less the depth. It **shall** also give the elevation at the outlet, at a fall of **0.5%**, the length from past one toe to past the other, and the elevations of the finished field and of the road top. When a road has the exit on its middle, the lower side **shall** be the inlet.
+
+**[7.8.3]** **Water** — with no **current exit**, water **shall** leave at every edge. With at least one, water **shall** leave only at the **current exits**, and the rest of the edge **shall** hold it. This **shall** apply to every **water layer** and to the check of **§7.7**. Without **current exits**, the haul statistics panel and the **Field Exits** tab **shall** say what is assumed. A change of the exits **shall** discard every cached water layer.
+
+**[7.8.4]** **Roads** — roads and berms keep water in. A road **shall** hold water by its height as it is built, so a **current exit** under it closes. The pipe of a **final exit** **shall** let water out from when the hauls have brought the ground over it to its final height, and never before. The water on the **proposed surface** **shall** be worked out with the roads and pads built. Once the pipe of a **final exit** is there, every edge that has no **current exit** **shall** hold water, with or without a berm, because high ground outside can do the same. On the **proposed surface** water **shall** then leave only through **final exits**. Where a road runs along the field within **12 m** of its edge, the ground between them is outside the berm, and its water **shall** run off the edge. A road drawn to the field edge **shall** hold water right up to it, even where its last cells are not built up.
+
+**[7.8.5]** **Held water** — while the **Field Exits** tab is open and a **current exit** is marked, the application **shall** look for water that stands against the edge of the ground on the map. For each place worth it, it **shall** show on the map and in the tab how much water an opening there would release, the most first, with a button to add an exit there. It **shall not** add one by itself.
+
+**[7.8.6]** **Haul** — the haul **shall** be planned with the **field exits**. The tab **shall** say so when the haul plan was made with others.
+
+**[7.8.7]** **Map and file** — saved **current exits** **shall** be drawn in blue and **final exits** in green with the elevation of the pipe bottom, with arrows that point out of the field, while **Features** is on. They **shall** be saved in the project file.
+
+### 7.9 Drain before rain (normative)
+
+**[7.9.1]** **Command** — **Drain before rain** in the haul statistics panel **shall** find ditches for the ground at the haul the slider is on. It **shall** run in the background.
+
+**[7.9.2]** **Ditches** — each ditch **shall** be as wide as the scraper blade, at most **18 in** deep, and **shall** fall **0.1 ft in 100 ft** or more. It **shall** end at a field edge where water can leave, no deeper than the **field exit** there, or in a ditch before it in the list, and **shall not** cross one. It **shall** keep clear of finished stretches of road and well pad, wells, exclusions, the pivot point and the parked pivot arm. It **shall** be straight, except that it **may** bend where that is less work, such as round the pivot arm; each bend counts as **15 m³** of cutting. A road or pad that is not finished yet at that haul **shall not** stop a ditch, and **may** be cut through up to **3 ft** deep, for at most **50 ft** of the ditch. Once the pipe of a **final exit** is there, a ditch **may** end at it.
+
+**[7.9.3]** **Choice** — the application **shall** pick at most **12** ditches one after another, each time the one that releases the most water for its work on the ground with the earlier ones cut. A ditch **shall not** be listed when it releases less than **1.5%** of the water, less than **10 m³**, or less than a tenth of its work. The dirt **shall** count twice in the work, because it has to be filled in again.
+
+**[7.9.4]** **Result** — the panel **shall** give for each ditch its length, greatest depth, dirt, scraper loads and the water it releases, and the totals. The map **shall** show the ditches with the same numbers and the way they run. The result **shall not** be saved, and **shall not** change the haul plan. The panel **shall** tell water that has no route to an exit apart from water that is not worth a ditch.
+
+**[7.9.6]** **Export** — while ditches are on the map, the **Export** dialog **shall** offer them as a **`.csv`** table, in the order to cut them, each from its upper to its lower end. Each row **shall** be one place: ditch number, point number, latitude and longitude in decimal degrees (**WGS 84**), depth to cut below the ground there with the earlier ditches cut, elevation of the ditch bottom, and distance from the start of the ditch, in display units. There **shall** be a place at both ends, at each bend, and every **5 ft** or closer between them. The dialog **shall** also offer them as an **`.agditch`** file (**EXPORT-SPEC Appendix B**).
+
+**[7.9.7]** **3D** — in **3D** each ditch **shall** be drawn as a black line on the drawn haul ground, as wide as the blade, and under it a wall down to the ditch bottom with the **vertical exaggeration** of the view. With the surface at **100%** opacity only the lines **shall** show, and only where no higher ground is in front; small bumps **shall** not hide them. As the surface opacity is lowered the walls, and the lines behind higher ground, **shall** fade in by the same amount, up to fully solid at **0%**. The ditch number **shall** be at the upper end of the part that shows, and at the upper end of the ditch from **50%** down. Roads, field exits and ditch numbers **shall** lie on the drawn haul ground, not on the finished ground. The color of the wall **shall** show the depth: up to **0.5 ft**, to **1 ft**, to **1.5 ft**, and deeper, with a key in the haul statistics panel while the walls show. The greatest depth of each ditch **shall** fade in with the walls, at that place.
+
+**[7.9.5]** **New exits** — when **current exits** are marked, the application **shall** also look for places at the field edge for one more, and plan the ditches again with it. It **shall** suggest a place where that leaves less water by at least **5%** of all of it, or no more water with at most **70%** of the cutting. The panel **shall** give the water left, the dirt to cut, and the elevation the ground outside has to be below, and a button that marks the place as a **current exit** and plans again. The map **shall** show the place.
 
 ---
 
@@ -411,7 +445,7 @@
 **[8.1.9]** 3. **`Application/Controls/Map.cs`** — **`ShowPondingMap`**, which reads **`PondingRainfallMm`** and **`PondingCurveNumber`** from app settings and invokes **`MapGenerator.CalculatePonding`**.
 **[8.1.10]** 4. **`Application/Controls/AppSettingsEditor.cs`** — validates and persists **`PondingRainfallMm`** (default **`50`**) and **`PondingCurveNumber`** (default **`85`**).
 
-**[8.1.11]** **Designer integration (normative)** — **AgGrade Designer** **shall** produce **cached water layer results** (**§6.3**) compatible with the **ponding** model in **`PondingMapGenerator`** for the mapped **basis surface** (**§6.2**), using **`PondingRainfallMm`** and **`PondingCurveNumber`** from **Water settings** (**§7.1**). **AgGrade Designer** **shall not** reuse in-cab **`MapGenerator`** heading-rotated tile caches or cab map rotation (**AgGrade Designer §8.2.4**); it **may** adapt or rehost **`FlowMapGenerator`** / **`PondingMapGenerator`** logic for **north-up** **2D** and **3D** decoration (**§7.4**). As an exception to that compatibility, water **shall** be able to leave the field at every field edge, not only where the field touches the elevation grid rectangle; gaps enclosed by the field **shall not** act as drains. This **shall** hold for projects with a survey and no design. As a second exception, water that overflows a full pond **shall** run on into the next one, and full ponds side by side **shall** rise as one; no water **shall** be lost inside the field.
+**[8.1.11]** **Designer integration (normative)** — **AgGrade Designer** **shall** produce **cached water layer results** (**§6.3**) compatible with the **ponding** model in **`PondingMapGenerator`** for the mapped **basis surface** (**§6.2**), using **`PondingRainfallMm`** and **`PondingCurveNumber`** from **Water settings** (**§7.1**). **AgGrade Designer** **shall not** reuse in-cab **`MapGenerator`** heading-rotated tile caches or cab map rotation (**AgGrade Designer §8.2.4**); it **may** adapt or rehost **`FlowMapGenerator`** / **`PondingMapGenerator`** logic for **north-up** **2D** and **3D** decoration (**§7.4**). As an exception to that compatibility, water **shall** be able to leave the field at every field edge, not only where the field touches the elevation grid rectangle, until a **field exit** is marked (**§7.8.3**); gaps enclosed by the field **shall not** act as drains. This **shall** hold for projects with a survey and no design. As a second exception, water that overflows a full pond **shall** run on into the next one, and full ponds side by side **shall** rise as one; no water **shall** be lost inside the field.
 
 **[8.1.12]** **Basis surface mapping (normative)** — when adapting in-cab **`FlowMapGenerator`** / **`PondingMapGenerator`** call chains for **AgGrade Designer**, **basis surfaces** **shall** map to **`ElevationTypes`** as follows. **`ElevationTypes.Initial`** **shall not** be used.
 
@@ -485,7 +519,7 @@
 
 **[A.0.3]** **Water settings (normative)** — the **`<Water>`** element **shall** carry attributes for the project’s current **Water settings** (**§4.3**):
 
-**[A.0.4]** 1. **`pondingRainfallMm`** — **`uint`**, canonical millimetres (**§4.3.2**). Default **`50`** when **`<Water>`** is absent.
+**[A.0.4]** 1. **`pondingRainfallMm`** — **`double`**, canonical millimetres (**§4.3.2**). Default **`50`** when **`<Water>`** is absent.
 **[A.0.5]** 2. **`pondingCurveNumber`** — **`uint`**, unitless curve number (**§4.3.3**). Default **`85`** when **`<Water>`** is absent.
 
 **[A.0.6]** **Save** / **Open** (normative) — **Save** **shall** write the active project’s **Water settings** to **`<Water>`** attributes. **Open** **shall** read them into **`ProjectDocument`**. The **Water dialog** **shall** display the loaded values when opened.
@@ -499,7 +533,7 @@
 
 **[A.0.9]** **Cache metadata (normative)** — each **`<Existing>`** and **`<Proposed>`** element **shall** carry attributes recording the **Water settings** values used when that payload was produced (**§6.3.2**):
 
-**[A.0.10]** 1. **`pondingRainfallMm`** — **`uint`**, canonical millimetres (**§4.3.2**).
+**[A.0.10]** 1. **`pondingRainfallMm`** — **`double`**, canonical millimetres (**§4.3.2**).
 **[A.0.11]** 2. **`pondingCurveNumber`** — **`uint`**, unitless curve number (**§4.3.3**).
 
 **[A.0.12]** **Binary payload (normative)** — each **`<Existing>`** and **`<Proposed>`** element **shall** contain exactly one **`<Payload>`** child whose text content is the **BASE64** encoding of the opaque binary **water layer** blob for that **basis surface**. Encoders **shall** use the standard **BASE64** alphabet defined in [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648) **§4** with **no** line breaks and **no** padding variants other than standard **`=`** padding. Decoders **shall** reject malformed **BASE64** text and **shall** treat the corresponding cache entry as missing.

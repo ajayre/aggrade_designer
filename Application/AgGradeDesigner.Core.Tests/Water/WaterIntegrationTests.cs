@@ -53,7 +53,7 @@ namespace AgGradeDesigner.Core.Tests.Water
             try
             {
                 ProjectDocument Project = ImportHandoffProjectFactory.CreateDesignAgdProject();
-                Project.Water.Settings.PondingRainfallMm = 75;
+                Project.Water.Settings.PondingRainfallMm = 12.7;
                 Project.Water.Settings.PondingCurveNumber = 90;
                 Project.Water.Settings.MinimumPondDepthMm = 40;
                 Project.Water.ExistingSurfaceCache = CreateSampleCache(WaterBasisSurfaceKind.Existing, 75, 90);
@@ -62,7 +62,7 @@ namespace AgGradeDesigner.Core.Tests.Water
                 AgDesignSerializer.Save(Project, ProjectPath);
                 ProjectDocument Reloaded = AgDesignSerializer.Load(ProjectPath);
 
-                Assert.Equal(75u, Reloaded.Water.Settings.PondingRainfallMm);
+                Assert.Equal(12.7, Reloaded.Water.Settings.PondingRainfallMm);
                 Assert.Equal(90u, Reloaded.Water.Settings.PondingCurveNumber);
                 Assert.Equal(40u, Reloaded.Water.Settings.MinimumPondDepthMm);
                 Assert.NotNull(Reloaded.Water.ExistingSurfaceCache);
@@ -86,9 +86,11 @@ namespace AgGradeDesigner.Core.Tests.Water
             (
             )
         {
-            Assert.Equal(50u, WaterDisplayUnitConverter.ToDisplayRainfall(50, DisplayUnitSystem.Metric));
-            Assert.Equal(2u, WaterDisplayUnitConverter.ToDisplayRainfall(50, DisplayUnitSystem.Imperial));
-            Assert.Equal(50u, WaterDisplayUnitConverter.FromDisplayRainfall(2, DisplayUnitSystem.Imperial));
+            Assert.Equal(50.0, WaterDisplayUnitConverter.ToDisplayRainfall(50, DisplayUnitSystem.Metric));
+            Assert.Equal(2.0, WaterDisplayUnitConverter.ToDisplayRainfall(50, DisplayUnitSystem.Imperial));
+            Assert.Equal(50.8, WaterDisplayUnitConverter.FromDisplayRainfall(2, DisplayUnitSystem.Imperial));
+            Assert.Equal(12.7, WaterDisplayUnitConverter.FromDisplayRainfall(0.5, DisplayUnitSystem.Imperial));
+            Assert.Equal("0.5", WaterDisplayUnitConverter.FormatRainfall(12.7, DisplayUnitSystem.Imperial));
             Assert.Equal(25u, WaterDisplayUnitConverter.ToDisplayDepth(25, DisplayUnitSystem.Metric));
             Assert.Equal(1u, WaterDisplayUnitConverter.ToDisplayDepth(25, DisplayUnitSystem.Imperial));
             Assert.Equal(25u, WaterDisplayUnitConverter.FromDisplayDepth(1, DisplayUnitSystem.Imperial));

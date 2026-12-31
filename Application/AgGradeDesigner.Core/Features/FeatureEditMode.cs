@@ -34,5 +34,11 @@ namespace AgGradeDesigner.Core.Features
 
         /// <summary>The corners of one existing exclusion can be dragged until Save.</summary>
         EditExclusion = 9,
+
+        /// <summary>Clicks mark one new field exit on the field edge until Save.</summary>
+        AddExit = 10,
+
+        /// <summary>The ends of one existing field exit can be dragged along the field edge until Save.</summary>
+        EditExit = 11,
     }
 }

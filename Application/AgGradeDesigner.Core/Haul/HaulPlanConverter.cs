@@ -85,6 +85,13 @@ namespace AgGradeDesigner.Core.Haul
                     IsIgnored = Design.Ignored.HasRing(Ring)
                 })
                 .ToList();
+            Payload.WaterExits = Result.Options.FieldExits
+                .Select(Exit => new HaulKeepOutDto
+                {
+                    X = Exit.Select(Place => Place.X).ToList(),
+                    Y = Exit.Select(Place => Place.Y).ToList()
+                })
+                .ToList();
             if (Result.Options.Pivot is CenterPivot Pivot)
             {
                 UTM.ToLatLon(Grid.Zone, Grid.IsNorthern, Pivot.X, Pivot.Y, out double Latitude, out double Longitude);

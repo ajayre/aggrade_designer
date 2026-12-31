@@ -421,6 +421,20 @@ namespace AgGradeDesigner
         }
 
         /// <summary>
+        /// Fits the field in the view.
+        /// </summary>
+        /// <param name="Sender">Button.</param>
+        /// <param name="Args">Event arguments.</param>
+        private void OnFitFieldClick
+            (
+            object? Sender,
+            RoutedEventArgs Args
+            )
+        {
+            ResolveActiveViewer().FitToField();
+        }
+
+        /// <summary>
         /// Hidden feature: Ctrl+click on the logo makes the window 1920 x 1080.
         /// </summary>
         /// <param name="Sender">Logo image.</param>

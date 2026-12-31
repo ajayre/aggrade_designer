@@ -3212,6 +3212,8 @@ namespace AgGradeDesigner.Controls
                 HaulFlow = Source.HaulFlow,
                 Water = Source.Water,
                 DesignOverlay = Source.DesignOverlay,
+                Pivot = Source.Pivot,
+                Ditches = Source.Ditches,
                 Satellite = Source.Satellite,
                 VerticalExaggeration = Source.VerticalExaggeration,
                 TopoCutFillOpacityPercent = Source.TopoCutFillOpacityPercent,
@@ -7203,18 +7205,27 @@ namespace AgGradeDesigner.Controls
                     MAX_ORBIT_DISTANCE_M);
             }
 
-            RaiseViewCameraChanged();
-            if (ResolveContentView() == FieldContentView.Haul)
-                InvalidateVisual();
-            else
-            {
-                MarkInteractiveViewDirty();
-                TryStartPendingInteractiveFrameBuild();
-                InvalidateVisual();
-            }
+            ShowMovedView();
 
             // Keep the wheel on the map. An open palette must not scroll instead of zooming.
             Args.Handled = true;
+        }
+
+        /// <summary>
+        /// Tells listeners that the view has moved, and draws it from there.
+        /// </summary>
+        private void ShowMovedView
+            (
+            )
+        {
+            RaiseViewCameraChanged();
+            if (ResolveContentView() != FieldContentView.Haul)
+            {
+                MarkInteractiveViewDirty();
+                TryStartPendingInteractiveFrameBuild();
+            }
+
+            InvalidateVisual();
         }
 
         /// <summary>
@@ -7507,7 +7518,7 @@ namespace AgGradeDesigner.Controls
         }
 
         /// <summary>
-        /// Centres and zooms the 2D view to fit the current project field bounds.
+        /// Centres the view on the field and zooms to fit it. In 3D the direction of view stays as it is.
         /// </summary>
         public void FitToField
             (
@@ -7518,15 +7529,30 @@ namespace AgGradeDesigner.Controls
 
             int Width = Math.Max(MIN_VIEWPORT_DIMENSION, (int)Bounds.Width);
             int Height = Math.Max(MIN_VIEWPORT_DIMENSION, (int)Bounds.Height);
+            if (ViewMode == ViewMode.ThreeD)
+            {
+                Camera3DState Camera = new Camera3DState
+                {
+                    OrbitHeadingDeg = OrbitHeadingDeg,
+                    OrbitPitchDeg = OrbitPitchDeg,
+                    DistanceM = OrbitDistanceM,
+                    OrbitCentreLat = OrbitCentreLatitude,
+                    OrbitCentreLon = OrbitCentreLongitude,
+                };
+                OrbitViewFitter.FitToField(Project!, _Surface, Camera, _Display.VerticalExaggeration, Width, Height);
+                OrbitCentreLatitude = Camera.OrbitCentreLat;
+                OrbitCentreLongitude = Camera.OrbitCentreLon;
+                OrbitDistanceM = Camera.DistanceM;
+                ShowMovedView();
+                return;
+            }
+
             MapViewFitResult Fit = MapViewFitter.Fit(Field, Width, Height);
 
             CentreLatitude = Fit.CentreLat;
             CentreLongitude = Fit.CentreLon;
             ZoomFactor = Fit.ZoomFactor;
-            OrbitCentreLatitude = Fit.CentreLat;
-            OrbitCentreLongitude = Fit.CentreLon;
-            RaiseViewCameraChanged();
-            InvalidateVisual();
+            ShowMovedView();
         }
     }
 }

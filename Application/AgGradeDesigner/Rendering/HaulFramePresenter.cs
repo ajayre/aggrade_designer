@@ -138,6 +138,10 @@ namespace AgGradeDesigner.Rendering
             if (Project == null || !FieldBounds.TryFromProject(Project, out FieldBounds FieldExtent))
                 return;
 
+            // The picture covers the haul grid. The field's own bounds are square to true north, so they are not the grid's corners.
+            if (Project.HaulData != null)
+                FieldExtent = HaulScrubFrameBuilder.ComputeGridBounds(Project.HaulData.Grid);
+
             double MetresPerPixel = FieldRenderer.EstimateMetresPerPixel(CentreLat, ZoomFactor);
             MapViewport Viewport = new MapViewport { Width = ViewportWidth, Height = ViewportHeight };
             double CutFillOpacity = ResolveCutFillOpacity(Display);
@@ -677,35 +681,14 @@ namespace AgGradeDesigner.Rendering
             )
         {
             MapViewport Viewport = new MapViewport { Width = ViewportWidth, Height = ViewportHeight };
+            Rect Dest = BoundsToScreenRect(BitmapBounds, CentreLat, CentreLon, MetresPerPixel, Viewport);
             return (PixelX, PixelY) =>
             {
-                if (!MapProjection.ScreenToLatLon(
-                        PixelX,
-                        PixelY,
-                        CentreLat,
-                        CentreLon,
-                        MetresPerPixel,
-                        Viewport,
-                        out double Lat,
-                        out double Lon))
-                {
-                    return SKColors.White;
-                }
-
-                if (Lat < BitmapBounds.MinLat || Lat > BitmapBounds.MaxLat ||
-                    Lon < BitmapBounds.MinLon || Lon > BitmapBounds.MaxLon)
-                {
-                    return SKColors.White;
-                }
-
-                double LonSpan = BitmapBounds.MaxLon - BitmapBounds.MinLon;
-                double LatSpan = BitmapBounds.MaxLat - BitmapBounds.MinLat;
-                if (LonSpan <= 0.0 || LatSpan <= 0.0)
+                if ((Dest.Width <= 0.0) || (Dest.Height <= 0.0) || !Dest.Contains(new Point(PixelX, PixelY)))
                     return SKColors.White;
 
-                // Map geographic coordinates into the haul frame bitmap pixel space.
-                double U = (Lon - BitmapBounds.MinLon) / LonSpan;
-                double V = (BitmapBounds.MaxLat - Lat) / LatSpan;
+                double U = (PixelX - Dest.X) / Dest.Width;
+                double V = (PixelY - Dest.Y) / Dest.Height;
                 int BitmapX = (int)Math.Clamp(U * (FrameBitmap.Width - 1), 0, FrameBitmap.Width - 1);
                 int BitmapY = (int)Math.Clamp(V * (FrameBitmap.Height - 1), 0, FrameBitmap.Height - 1);
                 return FrameBitmap.GetPixel(BitmapX, BitmapY);

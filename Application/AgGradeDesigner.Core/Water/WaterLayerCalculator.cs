@@ -38,6 +38,7 @@ namespace AgGradeDesigner.Core.Water
 
             WaterSettings Settings = Project.Water.Settings.Clone();
             Haul.HaulData? Plan = Project.HaulData;
+            Features.FieldExits Exits = Features.FieldExits.FromFeatures(Project.Features);
             Haul.HaulGrid? Ground = Kind == WaterBasisSurfaceKind.HaulCutFill ? Plan!.Grid : null;
             return await Task.Run(
                 () =>
@@ -61,6 +62,8 @@ namespace AgGradeDesigner.Core.Water
                     // The plan or its field can have been replaced meanwhile. This water is not for the new one.
                     CancellationToken.ThrowIfCancellationRequested();
                     if (Ground != null && !(ReferenceEquals(Plan, Project.HaulData) && ReferenceEquals(Ground, Plan!.Grid)))
+                        throw new OperationCanceledException();
+                    if (!Exits.Equals(Features.FieldExits.FromFeatures(Project.Features)))
                         throw new OperationCanceledException();
 
                     WaterLayerResolver.StoreCacheEntry(Project, Entry);

@@ -1,6 +1,8 @@
+using System.Reflection;
 using AgGradeDesigner.Controls;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
+using AgGradeDesigner.Core.Rendering;
 using AgGradeDesigner.Core.Tests.Import;
 using AgGradeDesigner.Core.Tests.Integration;
 using AgGradeDesigner.Core.Tests.TestFixtures;
@@ -199,6 +201,43 @@ namespace AgGradeDesigner.Core.Tests.Haul
                 Assert.True(Viewer.TestBuildAndCache3DFrame(), "Benchmarks-on haul 3D frame did not commit.");
                 Assert.Equal(2, Viewer.TestHaulThreeDBuildCount);
                 Assert.True(Viewer.FieldSurface.HaulLeveledIsBuilt);
+                return true;
+            });
+        }
+
+        /// <summary>
+        /// Roads, exits and ditches must lie on the ground that is drawn, not on the finished ground.
+        /// </summary>
+        [Fact]
+        public async Task Features_LieOnTheHaulGround
+            (
+            )
+        {
+            await HeadlessAvaloniaBootstrap.RunOnUiThreadAsync(async () =>
+            {
+                ProjectDocument Project = ImportHandoffProjectFactory.CreateTheShop2Project();
+                Project.HaulData = SharedHaulPlans.Get(Project, new HaulSettings());
+                FieldViewerControl Viewer = FieldViewer3DPerformanceGateHarness.CreateHaulThreeDViewer(
+                    Project,
+                    new DisplaySettings(),
+                    RouteScrubIndex: 0);
+                Field3DGeometryCache.Invalidate();
+                Assert.True(Viewer.TestBuildAndCache3DFrame());
+
+                MethodInfo Resolve = typeof(FieldViewerControl).GetMethod("ResolveDrawnElevation", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                FieldSurfaceSampler Surface = Viewer.FieldSurface;
+                int Checked = 0;
+                foreach (GridBinData Bin in Project.DesignGrid.Bins.Where((Bin, Index) => Bin.Valid && (Index % 50 == 0)))
+                {
+                    double GroundM = Surface.SampleHaulLeveled(Bin.CentroidLat, Bin.CentroidLon);
+                    if (!double.IsFinite(GroundM) || (Math.Abs(GroundM - Surface.SampleProposed(Bin.CentroidLat, Bin.CentroidLon)) < 0.05))
+                        continue;
+
+                    Assert.Equal(GroundM, (double)Resolve.Invoke(Viewer, [FieldContentView.Haul, Bin.CentroidLat, Bin.CentroidLon])!, 6);
+                    Checked++;
+                }
+
+                Assert.True(Checked > 0);
                 return true;
             });
         }

@@ -80,6 +80,8 @@ namespace AgGradeDesigner.ViewModels
             Func<DisplayUnitSystem> Units,
             Action MarkModified,
             Action ExclusionsMoved,
+            Action ExitsMoved,
+            Action LookForOpenings,
             Func<bool> IsBusy
             )
         {
@@ -88,6 +90,8 @@ namespace AgGradeDesigner.ViewModels
             _Units = Units;
             _MarkModified = MarkModified;
             _ExclusionsMoved = ExclusionsMoved;
+            _ExitsMoved = ExitsMoved;
+            _LookForOpenings = LookForOpenings;
             _IsBusy = IsBusy;
             _Session.Changed += OnSessionChanged;
         }
@@ -214,11 +218,14 @@ namespace AgGradeDesigner.ViewModels
 
             if (_Session.IsDrawingExclusion)
                 SeedExclusionNameText();
+            if (_Session.IsMarkingExit)
+                SeedExitText();
 
             RebuildWells();
             RebuildRoads();
             RebuildReferencePoints();
             RebuildExclusions();
+            RebuildExits();
             UpdateModeFlags();
         }
 
@@ -441,9 +448,14 @@ namespace AgGradeDesigner.ViewModels
                 return;
 
             ExclusionRings Before = ExclusionRings.FromFeatures(_Project().Features);
-            bool Wrote = _Session.TryCommit(_Project().Features);
+            FieldFeatureSet Features = _Project().Features;
+            bool IsWater = _Session.IsMarkingExit || _Session.IsAddingRoad || (_Session.Mode == FeatureEditMode.EditRoad);
+            bool Wrote = _Session.TryCommit(Features);
             if (Wrote)
                 _MarkModified();
+            // A road only matters to the water where there are exits for it to cross.
+            if (Wrote && IsWater && (Features.Exits.Count > 0))
+                AfterExitsChanged();
 
             // A new name alone does not change the ground.
             if (!Before.Equals(ExclusionRings.FromFeatures(_Project().Features)))
@@ -484,6 +496,9 @@ namespace AgGradeDesigner.ViewModels
                 _Session.Cancel();
             else if (_Session.IsDrawingExclusion && (Value != EXCLUSION_TAB))
                 _Session.Cancel();
+            else if (_Session.IsMarkingExit && (Value != EXIT_TAB))
+                _Session.Cancel();
+            _LookForOpenings();
         }
 
         /// <summary>
@@ -526,6 +541,7 @@ namespace AgGradeDesigner.ViewModels
             AddReferencePointCommand.NotifyCanExecuteChanged();
             AddReferenceUsingCoordinatesCommand.NotifyCanExecuteChanged();
             UpdateExclusionFlags();
+            UpdateExitFlags();
         }
 
         /// <summary>
@@ -752,6 +768,12 @@ namespace AgGradeDesigner.ViewModels
             if (_Session.IsDrawingExclusion)
             {
                 UpdateLiveExclusion();
+                return;
+            }
+
+            if (_Session.IsMarkingExit)
+            {
+                UpdateLiveExit();
                 return;
             }
 
@@ -995,6 +1017,9 @@ namespace AgGradeDesigner.ViewModels
             if (!_Project().Features.RemoveRoad(Id))
                 return;
 
+            // It no longer closes an exit, or covers a pipe.
+            if (_Project().Features.Exits.Count > 0)
+                AfterExitsChanged();
             _MarkModified();
             Reload();
         }

@@ -253,7 +253,7 @@ namespace AgGradeDesigner.Core.Rendering
 
 
 
-            SatelliteMapViewport Layout = SatelliteMapLayout.Compute(
+            SatelliteMapViewport Layout = SatelliteMapRenderer.LayOut(
 
                 CentreLat,
 
@@ -263,7 +263,9 @@ namespace AgGradeDesigner.Core.Rendering
 
                 ViewportHeight,
 
-                MetresPerPixel);
+                MetresPerPixel,
+
+                out _);
 
 
 

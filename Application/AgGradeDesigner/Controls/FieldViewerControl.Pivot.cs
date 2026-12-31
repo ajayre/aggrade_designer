@@ -127,7 +127,11 @@ namespace AgGradeDesigner.Controls
             if (ViewMode != ViewMode.TwoD || Project == null)
                 return;
 
-            HaulPivotDto? Planned = ResolveContentView() == FieldContentView.Haul ? Project.HaulData?.Payload.Pivot : null;
+            bool IsHaul = ResolveContentView() == FieldContentView.Haul;
+            if (IsHaul && !Project.ViewerState.Display.Pivot)
+                return;
+
+            HaulPivotDto? Planned = IsHaul ? Project.HaulData?.Payload.Pivot : null;
             if (Planned != null)
                 DrawPlannedPivot(Context, Planned, Width, Height);
 

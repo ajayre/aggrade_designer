@@ -465,6 +465,19 @@ namespace AgGradeDesigner.ViewModels
         private bool _DesignOverlayToggle;
 
         /// <summary>
+        /// Center pivot visibility toggle.
+        /// </summary>
+        [ObservableProperty]
+        private bool _PivotToggle = true;
+
+        /// <summary>
+        /// Visibility toggle of the ditches to cut before rain.
+        /// </summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(ShowDitchKey))]
+        private bool _DitchesToggle = true;
+
+        /// <summary>
         /// Satellite basemap visibility toggle.
         /// </summary>
         [ObservableProperty]
@@ -502,6 +515,22 @@ namespace AgGradeDesigner.ViewModels
         /// Whether the proposed overlay toggle is enabled (haul 3D view only).
         /// </summary>
         public bool DesignOverlayToggleEnabled => IsHaulActive && IsThreeD;
+
+        /// <summary>
+        /// Whether the pivot toggle is enabled: in the haul 2D view, with a pivot in the haul settings or in the plan on show.
+        /// </summary>
+        public bool PivotToggleEnabled => IsHaulActive && !IsThreeD && (_Project.HaulSettings.Pivot || _Project.HaulData?.Payload.Pivot != null);
+
+        /// <summary>
+        /// Whether the ditches toggle is enabled: in the haul view, once ditches are planned.
+        /// </summary>
+        public bool DitchesToggleEnabled => IsHaulActive && HasDrainPlan && (_Project.Water.DrainPlan?.Ditches.Count > 0);
+
+        /// <summary>
+        /// Whether the key to the depth colors of the ditches is shown.
+        /// </summary>
+        public bool ShowDitchKey => DitchesToggleEnabled && DitchesToggle && IsThreeD &&
+            new DisplaySettings { TopoCutFillOpacityPercent = TopoCutFillOpacity }.BelowSurfaceShare > 0.0;
 
         /// <summary>
         /// Whether the key to the proposed overlay is shown over the viewer.
@@ -613,6 +642,8 @@ namespace AgGradeDesigner.ViewModels
             OnPropertyChanged(nameof(SurveyPointsToggleEnabled));
             OnPropertyChanged(nameof(HaulFlowToggleEnabled));
             OnPropertyChanged(nameof(DesignOverlayToggleEnabled));
+            OnPropertyChanged(nameof(PivotToggleEnabled));
+            NotifyDitchesToggle();
             OnPropertyChanged(nameof(ShowDesignOverlayKey));
         }
 
@@ -725,6 +756,7 @@ namespace AgGradeDesigner.ViewModels
             )
         {
             NotifyBottomPaletteLayout();
+            RefreshOpenings();
         }
 
         /// <summary>
@@ -1104,6 +1136,8 @@ namespace AgGradeDesigner.ViewModels
                     _ = RefreshFinishedGroundAfterEditAsync();
                 },
                 OnExclusionsMoved,
+                OnExitsMoved,
+                RefreshOpenings,
                 () => IsProjectPanelBusy);
             FeatureEdits.Changed += OnFeatureEditChanged;
             SliceEdits = new SliceEditSession();
@@ -1228,6 +1262,8 @@ namespace AgGradeDesigner.ViewModels
             }
 
             Project.FinishedGround = Built;
+            // Its water was worked out without these roads.
+            WaterLayerInvalidation.DiscardProposedSurfaceCache(Project);
             await WarnAboutFinishedGroundAsync(Built).ConfigureAwait(true);
             return true;
         }
@@ -1276,6 +1312,8 @@ namespace AgGradeDesigner.ViewModels
             Project.TopoGeometryDirty.MarkProposedDirty();
             UpdateLegend();
             Slices.RefreshProfile();
+            // The pipe of a final exit goes by the finished ground.
+            Features.Reload();
             await RunViewerPrepareAsync("Updating field view").ConfigureAwait(true);
         }
 
@@ -1303,6 +1341,7 @@ namespace AgGradeDesigner.ViewModels
                 (Mode == FeatureEditMode.AddRoad) ||
                 (Mode == FeatureEditMode.AddEdgeRoad) ||
                 (Mode == FeatureEditMode.EditRoad) ||
+                FeatureEdits.IsMarkingExit ||
                 FeatureEdits.IsDrawingExclusion;
             // Otherwise a road, pad, or exclusion would vanish from the map as soon as it was saved.
             if (EditStarted && IsHiddenByToggle)
@@ -2454,6 +2493,7 @@ namespace AgGradeDesigner.ViewModels
             double Clamped = Math.Clamp(Value, DisplaySettings.OPACITY_PERCENT_MIN, DisplaySettings.OPACITY_PERCENT_MAX);
             TopoCutFillOpacityLabel = Clamped.ToString("F0", CultureInfo.InvariantCulture) + "%";
             OnPropertyChanged(nameof(IsGroundHidden));
+            OnPropertyChanged(nameof(ShowDitchKey));
             if (_SuppressDisplaySync)
                 return;
 
@@ -2628,6 +2668,50 @@ namespace AgGradeDesigner.ViewModels
 
             SyncDisplayToProject();
             OnPropertyChanged(nameof(Display));
+        }
+
+        /// <summary>
+        /// Mirrors the pivot toggle into project display settings.
+        /// </summary>
+        /// <param name="Value">New pivot visibility.</param>
+        partial void OnPivotToggleChanged
+            (
+            bool Value
+            )
+        {
+            if (_SuppressDisplaySync)
+                return;
+
+            SyncDisplayToProject();
+
+            // It is drawn over the finished frame, like the features.
+            InvalidateViewerVisual?.Invoke();
+        }
+
+        /// <summary>
+        /// Mirrors the ditches toggle into project display settings.
+        /// </summary>
+        /// <param name="Value">New visibility of the ditches.</param>
+        partial void OnDitchesToggleChanged
+            (
+            bool Value
+            )
+        {
+            if (_SuppressDisplaySync)
+                return;
+
+            SyncDisplayToProject();
+
+            // They are drawn over the finished frame, like the features.
+            InvalidateViewerVisual?.Invoke();
+        }
+
+        private void NotifyDitchesToggle
+            (
+            )
+        {
+            OnPropertyChanged(nameof(DitchesToggleEnabled));
+            OnPropertyChanged(nameof(ShowDitchKey));
         }
 
         /// <summary>
@@ -2959,7 +3043,8 @@ namespace AgGradeDesigner.ViewModels
                 HasDesign,
                 IsHaulActive && _Project.HasHaulData,
                 IsThreeD,
-                Slices.Profile != null);
+                Slices.Profile != null,
+                _Project.Water.DrainPlan?.Ditches.Count > 0);
             if ((Kind == null) || (Kind == ExportChoiceViewModel.ExportKind.None))
                 return;
 
@@ -3022,6 +3107,16 @@ namespace AgGradeDesigner.ViewModels
                 else if (Kind == ExportChoiceViewModel.ExportKind.SliceCsv)
                 {
                     await ExportSliceCsvAsync();
+                }
+                else if (Kind == ExportChoiceViewModel.ExportKind.DitchCsv)
+                {
+                    await ExportDitchesAsync(
+                        DitchCsvExporter.FILE_EXTENSION,
+                        (Path, Plan) => DitchCsvExporter.Export(Path, Plan, UserSettingsService.Instance.ActiveDisplayUnitsSettings.System));
+                }
+                else if (Kind == ExportChoiceViewModel.ExportKind.DitchSqlite)
+                {
+                    await ExportDitchesAsync(AgDitchSchema.FILE_EXTENSION, (Path, _) => AgDitchExporter.Export(Path, _Project));
                 }
             }
             catch (Exception Ex)
@@ -4019,6 +4114,8 @@ namespace AgGradeDesigner.ViewModels
             HaulFlowToggle = _Project.ViewerState.Display.HaulFlow;
             WaterToggle = _Project.ViewerState.Display.Water;
             DesignOverlayToggle = _Project.ViewerState.Display.DesignOverlay;
+            PivotToggle = _Project.ViewerState.Display.Pivot;
+            DitchesToggle = _Project.ViewerState.Display.Ditches;
             SatelliteToggle = HasSurvey && _Project.ViewerState.Display.Satellite;
             if (!HasSurvey)
                 _Project.ViewerState.Display.Satellite = false;
@@ -4148,6 +4245,8 @@ namespace AgGradeDesigner.ViewModels
             D.HaulFlow = HaulFlowToggle;
             D.Water = WaterToggle;
             D.DesignOverlay = DesignOverlayToggle;
+            D.Pivot = PivotToggle;
+            D.Ditches = DitchesToggle;
             D.Satellite = SatelliteToggle;
             D.VerticalExaggeration = VerticalExaggeration;
             D.TopoCutFillOpacityPercent = TopoCutFillOpacity;

@@ -14,6 +14,10 @@ namespace AgGradeDesigner.Core.Water
         /// <summary>Sentinel elevation for invalid DEM cells.</summary>
         public const float NO_DATA_VALUE = float.NaN;
 
+        /// <summary>A road is built where the ground is this close to its final height, in metres, on most of the ground this near.</summary>
+        private const double BUILT_M = 0.08;
+        private const double BUILT_AROUND_M = 2.0;
+
         /// <summary>Sample grid resolution per axis when building survey-only elevation grids.</summary>
         private const int SURVEY_SAMPLER_RESOLUTION = 256;
 
@@ -30,6 +34,12 @@ namespace AgGradeDesigner.Core.Water
             /// surrounds them, so water leaves at their edge. Other gaps inside the field are only missing data.
             /// </summary>
             public bool[,]? Ignored { get; init; }
+
+            /// <summary>Where water can leave the field.</summary>
+            public FieldExits Exits { get; init; } = FieldExits.None;
+
+            /// <summary>West and north sides of the grid in project metres, or null when its cells are not square in metres.</summary>
+            public (double West, double North)? CornerM { get; init; }
 
             /// <summary>Grid row count.</summary>
             public int Rows { get; init; }
@@ -51,6 +61,55 @@ namespace AgGradeDesigner.Core.Water
 
             /// <summary>Eastern edge longitude in decimal degrees.</summary>
             public double MaxLon { get; init; }
+
+            /// <summary>
+            /// Finds the cell a place is in. The middle of a cell is at whole numbers.
+            /// </summary>
+            /// <param name="X">Easting in project metres.</param>
+            /// <param name="Y">Northing in project metres.</param>
+            /// <returns>Row and column, with fractions.</returns>
+            public (double Row, double Col) ToCell
+                (
+                double X,
+                double Y
+                )
+            {
+                if (CornerM is (double West, double North))
+                    return (((North - Y) / CellSizeM) - 0.5, ((X - West) / CellSizeM) - 0.5);
+
+                // The samples run from edge to edge in degrees. Within one field that is a straight stretch of the metres.
+                UTM.UTMCoordinate SouthWest = UTM.FromLatLon(MinLat, MinLon);
+                UTM.ToLatLon(SouthWest.Zone, SouthWest.IsNorthernHemisphere, X, Y, out double Latitude, out double Longitude);
+                return ((MaxLat - Latitude) / (MaxLat - MinLat) * (Rows - 1), (Longitude - MinLon) / (MaxLon - MinLon) * (Cols - 1));
+            }
+
+            /// <summary>
+            /// Finds where the middle of a cell is.
+            /// </summary>
+            /// <param name="Row">Row, from the north.</param>
+            /// <param name="Col">Column, from the west.</param>
+            /// <returns>Latitude and longitude in decimal degrees.</returns>
+            public (double Latitude, double Longitude) ToLatLon
+                (
+                double Row,
+                double Col
+                )
+            {
+                UTM.UTMCoordinate SouthWest = UTM.FromLatLon(MinLat, MinLon);
+                if (CornerM is (double West, double North))
+                {
+                    UTM.ToLatLon(
+                        SouthWest.Zone,
+                        SouthWest.IsNorthernHemisphere,
+                        West + ((Col + 0.5) * CellSizeM),
+                        North - ((Row + 0.5) * CellSizeM),
+                        out double Latitude,
+                        out double Longitude);
+                    return (Latitude, Longitude);
+                }
+
+                return (MaxLat - ((MaxLat - MinLat) * Row / Math.Max(1, Rows - 1)), MinLon + ((MaxLon - MinLon) * Col / Math.Max(1, Cols - 1)));
+            }
         }
 
         /// <summary>
@@ -73,7 +132,71 @@ namespace AgGradeDesigner.Core.Water
             if (!Project.HasDesign || Project.DesignGrid == null)
                 return TryBuildFromSurveySampler(Project, BasisSurface);
 
-            return TryBuildFromDesignGrid(Project.DesignGrid, BasisSurface);
+            // The roads and berms hold the water on the finished field, so it is the ground with them built that counts.
+            if ((BasisSurface == WaterBasisSurfaceKind.Proposed) && (Project.ShownFinishedGround is HaulGrid Built))
+            {
+                HaulGrid Finished = new HaulGrid(
+                    Built.GridSizeM,
+                    Built.Width,
+                    Built.Height,
+                    Built.MinX,
+                    Built.MinY,
+                    Built.Zone,
+                    Built.IsNorthern,
+                    Built.Target,
+                    Built.Target,
+                    Built.Valid);
+                ExclusionRings Ignored = ExclusionRings.FromFeatures(Project.Features).Ignored;
+                return TryBuildFromLeveledHaulGrid(Finished.Without(Ignored), Ignored, ExitsOn(Project, BasisSurface));
+            }
+
+            return TryBuildFromDesignGrid(Project.DesignGrid, BasisSurface, ExitsOn(Project, BasisSurface));
+        }
+
+        /// <summary>
+        /// Finds where water can leave the ground before the work, or the finished field. A pipe is only there on the finished
+        /// field, and water leaves that only through its final exits when it has any.
+        /// </summary>
+        private static FieldExits ExitsOn
+            (
+            ProjectDocument Project,
+            WaterBasisSurfaceKind BasisSurface
+            )
+        {
+            FieldExits Exits = FieldExits.FromFeatures(Project.Features);
+            if (BasisSurface != WaterBasisSurfaceKind.Proposed)
+                return Exits.WithBuiltPipes(_ => false);
+
+            return Exits.Pipes.Count == 0 ? Exits : new FieldExits(Array.Empty<FieldExitLine>(), Exits.Pipes, Exits.Berms);
+        }
+
+        /// <summary>
+        /// Tells whether the hauls have brought the ground at a place to its final height, so a pipe can be under it.
+        /// </summary>
+        private static bool IsBuilt
+            (
+            HaulGrid Ground,
+            (double X, double Y) At
+            )
+        {
+            double Reach = BUILT_AROUND_M / Ground.GridSizeM;
+            double Col = ((At.X - Ground.MinX) / Ground.GridSizeM) - 0.5;
+            double Row = ((At.Y - Ground.MinY) / Ground.GridSizeM) - 0.5;
+            int Cells = 0;
+            int Done = 0;
+            for (int R = Math.Max(0, (int)Math.Ceiling(Row - Reach)); R <= Math.Min(Ground.Height - 1, Math.Floor(Row + Reach)); R++)
+            {
+                for (int C = Math.Max(0, (int)Math.Ceiling(Col - Reach)); C <= Math.Min(Ground.Width - 1, Math.Floor(Col + Reach)); C++)
+                {
+                    if (!Ground.Valid[R, C])
+                        continue;
+
+                    Cells++;
+                    Done += Math.Abs(Ground.Existing[R, C] - Ground.Target[R, C]) <= BUILT_M ? 1 : 0;
+                }
+            }
+
+            return Done * 2 > Cells;
         }
 
         /// <summary>
@@ -82,11 +205,13 @@ namespace AgGradeDesigner.Core.Water
         /// </summary>
         /// <param name="Grid">Design grid.</param>
         /// <param name="BasisSurface">Existing or proposed basis surface.</param>
+        /// <param name="Exits">Where water can leave the field.</param>
         /// <returns>Elevation grid aligned to design bins.</returns>
         private static ElevationGrid? TryBuildFromDesignGrid
             (
             DesignGrid Grid,
-            WaterBasisSurfaceKind BasisSurface
+            WaterBasisSurfaceKind BasisSurface,
+            FieldExits Exits
             )
         {
             if ((Grid.Width <= 0) || (Grid.Height <= 0) || (Grid.Bins.Count == 0))
@@ -149,6 +274,8 @@ namespace AgGradeDesigner.Core.Water
             {
                 Dem = Dem,
                 Ignored = Ignored,
+                Exits = Exits,
+                CornerM = (Grid.OriginEastingM + (MinBinX * Grid.BinSizeM), Grid.OriginNorthingM + ((MaxBinY + 1) * Grid.BinSizeM)),
                 Rows = Rows,
                 Cols = Cols,
                 CellSizeM = Grid.BinSizeM,
@@ -226,6 +353,7 @@ namespace AgGradeDesigner.Core.Water
             {
                 Dem = Dem,
                 Ignored = Ignored,
+                Exits = ExitsOn(Project, BasisSurface),
                 Rows = Rows,
                 Cols = Cols,
                 CellSizeM = CellSizeM,
@@ -252,7 +380,7 @@ namespace AgGradeDesigner.Core.Water
                 return null;
 
             HaulGrid LeveledGrid = HaulSurfaceBuilder.ResolveLeveledGrid(Project.HaulData, Project, RouteScrubIndex);
-            return TryBuildFromLeveledHaulGrid(LeveledGrid, Project.HaulData.Ignored);
+            return TryBuildFromLeveledHaulGrid(LeveledGrid, Project.HaulData.Ignored, FieldExits.FromFeatures(Project.Features));
         }
 
         /// <summary>
@@ -260,11 +388,13 @@ namespace AgGradeDesigner.Core.Water
         /// </summary>
         /// <param name="LeveledGrid">Leveled haul grid in haul-builder row order (south at row 0).</param>
         /// <param name="Areas">Areas that count as outside the field, or null for none.</param>
+        /// <param name="Exits">Where water can leave the field, or null when no exits are marked.</param>
         /// <returns>Elevation grid with north at row 0, or null when no valid cells exist.</returns>
         internal static ElevationGrid? TryBuildFromLeveledHaulGrid
             (
             HaulGrid LeveledGrid,
-            ExclusionRings? Areas = null
+            ExclusionRings? Areas = null,
+            FieldExits? Exits = null
             )
         {
             if ((LeveledGrid.Width <= 0) || (LeveledGrid.Height <= 0))
@@ -300,36 +430,15 @@ namespace AgGradeDesigner.Core.Water
                 return null;
 
             FieldBounds Bounds = HaulScrubFrameBuilder.ComputeGridBounds(LeveledGrid);
-            return BuildElevationGridFromDem(Dem, Ignored, LeveledGrid.Height, LeveledGrid.Width, LeveledGrid.GridSizeM, Bounds);
-        }
-
-        /// <summary>
-        /// Wraps a populated DEM and geographic bounds as an elevation grid.
-        /// </summary>
-        /// <param name="Dem">Row-major elevations with north at row 0.</param>
-        /// <param name="Ignored">Cells in ignored areas, or null for none.</param>
-        /// <param name="Rows">Grid row count.</param>
-        /// <param name="Cols">Grid column count.</param>
-        /// <param name="CellSizeM">Cell size in metres.</param>
-        /// <param name="Bounds">Geographic bounds for the grid footprint.</param>
-        /// <returns>Elevation grid ready for ponding analysis.</returns>
-        private static ElevationGrid BuildElevationGridFromDem
-            (
-            float[,] Dem,
-            bool[,]? Ignored,
-            int Rows,
-            int Cols,
-            double CellSizeM,
-            FieldBounds Bounds
-            )
-        {
             return new ElevationGrid
             {
                 Dem = Dem,
                 Ignored = Ignored,
-                Rows = Rows,
-                Cols = Cols,
-                CellSizeM = CellSizeM,
+                Exits = (Exits ?? FieldExits.None).WithBuiltPipes(Under => IsBuilt(LeveledGrid, Under)),
+                CornerM = (LeveledGrid.MinX, LeveledGrid.MinY + (LeveledGrid.Height * LeveledGrid.GridSizeM)),
+                Rows = LeveledGrid.Height,
+                Cols = LeveledGrid.Width,
+                CellSizeM = LeveledGrid.GridSizeM,
                 MinLat = Bounds.MinLat,
                 MaxLat = Bounds.MaxLat,
                 MinLon = Bounds.MinLon,

@@ -75,6 +75,13 @@
                             <Image Classes="sidebar-tool-icon"
                                    Source="avares://AgGradeDesigner/Assets/Icons/3d_48px.png"/>
                         </ToggleButton>
+                        <Button Classes="sidebar-tool-button"
+                                Click="OnFitFieldClick"
+                                IsEnabled="{Binding CanSwitchViewerView}"
+                                ToolTip.Tip="Fit the field in the view">
+                            <Image Classes="sidebar-tool-icon" Width="40" Height="40"
+                                   Source="avares://AgGradeDesigner/Assets/Icons/fitfield_48px.png"/>
+                        </Button>
                     </StackPanel>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" Margin="16,0,8,0">
@@ -401,48 +408,39 @@
                                 Command="{Binding SelectHaulCommand}"/>
 
                         <TextBlock Classes="section-header" Text="DISPLAY OPTIONS"/>
-                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Survey Points" VerticalAlignment="Center"
-                                       Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                            <ToggleSwitch Grid.Row="0" Grid.Column="1" IsChecked="{Binding SurveyPointsToggle}" IsEnabled="{Binding SurveyPointsToggleEnabled}"/>
-
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Contours" VerticalAlignment="Center"
-                                       Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                            <ToggleSwitch Grid.Row="1" Grid.Column="1" IsChecked="{Binding ContoursToggle}" IsEnabled="{Binding ContoursToggleEnabled}"/>
-
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Hillshade" VerticalAlignment="Center"
-                                       Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                            <ToggleSwitch Grid.Row="2" Grid.Column="1" IsChecked="{Binding HillshadeToggle}" IsEnabled="{Binding HillshadeToggleEnabled}"/>
-
-                            <TextBlock Grid.Row="3" Grid.Column="0" Text="Benchmarks" VerticalAlignment="Center"
-                                       Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                            <ToggleSwitch Grid.Row="3" Grid.Column="1" IsChecked="{Binding BenchmarksToggle}" IsEnabled="{Binding BenchmarksToggleEnabled}"/>
-
-                            <TextBlock Grid.Row="4" Grid.Column="0" Text="Water" VerticalAlignment="Center"
-                                       Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                            <ToggleSwitch Grid.Row="4" Grid.Column="1" IsChecked="{Binding WaterToggle}" IsEnabled="{Binding WaterToggleEnabled}"/>
-
-                            <TextBlock Grid.Row="5" Grid.Column="0" Text="Haul Flow" VerticalAlignment="Center"
-                                       Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                            <ToggleSwitch Grid.Row="5" Grid.Column="1" IsChecked="{Binding HaulFlowToggle}" IsEnabled="{Binding HaulFlowToggleEnabled}"/>
-
-                            <TextBlock Grid.Row="6" Grid.Column="0" Text="Proposed" VerticalAlignment="Center"
-                                       Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                            <ToggleSwitch Grid.Row="6" Grid.Column="1" IsChecked="{Binding DesignOverlayToggle}" IsEnabled="{Binding DesignOverlayToggleEnabled}"/>
-
-                            <TextBlock Grid.Row="7" Grid.Column="0" Text="Satellite" VerticalAlignment="Center"
-                                       Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                            <ToggleSwitch Grid.Row="7" Grid.Column="1" IsChecked="{Binding SatelliteToggle}" IsEnabled="{Binding HasSurvey}"/>
-
-                            <TextBlock Grid.Row="8" Grid.Column="0" Text="Features" VerticalAlignment="Center"
-                                       Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                            <ToggleSwitch Grid.Row="8" Grid.Column="1" IsChecked="{Binding FeaturesToggle}" IsEnabled="{Binding HasSurvey}"/>
-
-                            <TextBlock Grid.Row="9" Grid.Column="0" Text="Design" VerticalAlignment="Center"
-                                       Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                            <ToggleSwitch Grid.Row="9" Grid.Column="1" IsChecked="{Binding DesignMarksToggle}" IsEnabled="{Binding HasSurvey}"
-                                          ToolTip.Tip="Shows the ridge line and its width, the slope arrows and the area names."/>
-                        </Grid>
+                        <TextBlock Classes="display-group" Text="Ground"/>
+                        <UniformGrid Columns="2" Margin="-3,0">
+                            <ToggleButton Classes="display-option" Content="Contours" IsChecked="{Binding ContoursToggle}" IsEnabled="{Binding ContoursToggleEnabled}"
+                                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows contour lines."/>
+                            <ToggleButton Classes="display-option" Content="Hillshade" IsChecked="{Binding HillshadeToggle}" IsEnabled="{Binding HillshadeToggleEnabled}"
+                                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shades the slopes so the shape of the ground stands out."/>
+                            <ToggleButton Classes="display-option" Content="Satellite" IsChecked="{Binding SatelliteToggle}" IsEnabled="{Binding HasSurvey}"
+                                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows the satellite map around and under the field."/>
+                            <ToggleButton Classes="display-option" Content="Water" IsChecked="{Binding WaterToggle}" IsEnabled="{Binding WaterToggleEnabled}"
+                                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows where the storm in the Water settings leaves water."/>
+                        </UniformGrid>
+                        <TextBlock Classes="display-group" Text="Marks"/>
+                        <UniformGrid Columns="2" Margin="-3,0">
+                            <ToggleButton Classes="display-option" Content="Survey Points" IsChecked="{Binding SurveyPointsToggle}" IsEnabled="{Binding SurveyPointsToggleEnabled}"
+                                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows the points of the survey."/>
+                            <ToggleButton Classes="display-option" Content="Benchmarks" IsChecked="{Binding BenchmarksToggle}" IsEnabled="{Binding BenchmarksToggleEnabled}"
+                                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows the benchmarks."/>
+                            <ToggleButton Classes="display-option" Content="Features" IsChecked="{Binding FeaturesToggle}" IsEnabled="{Binding HasSurvey}"
+                                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows the roads, well pads and exclusions."/>
+                            <ToggleButton Classes="display-option" Content="Design" IsChecked="{Binding DesignMarksToggle}" IsEnabled="{Binding HasSurvey}"
+                                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows the ridge line and its width, the slope arrows and the area names."/>
+                        </UniformGrid>
+                        <TextBlock Classes="display-group" Text="Haul"/>
+                        <UniformGrid Columns="2" Margin="-3,0">
+                            <ToggleButton Classes="display-option" Content="Flow" IsChecked="{Binding HaulFlowToggle}" IsEnabled="{Binding HaulFlowToggleEnabled}"
+                                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows which way the dirt moves."/>
+                            <ToggleButton Classes="display-option" Content="Proposed" IsChecked="{Binding DesignOverlayToggle}" IsEnabled="{Binding DesignOverlayToggleEnabled}"
+                                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows the proposed surface over the ground in the 3D haul view."/>
+                            <ToggleButton Classes="display-option" Content="Pivot" IsChecked="{Binding PivotToggle}" IsEnabled="{Binding PivotToggleEnabled}"
+                                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows the center pivot, its reach and its arm in the 2D haul view."/>
+                            <ToggleButton Classes="display-option" Content="Ditches" IsChecked="{Binding DitchesToggle}" IsEnabled="{Binding DitchesToggleEnabled}"
+                                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="Shows the ditches from Drain before rain in the haul view. In 3D they show how deep they are."/>
+                        </UniformGrid>
 
                         <TextBlock Classes="section-header" Text="VERTICAL EXAGGERATION"
                                    IsVisible="{Binding ShowVerticalExaggeration}"/>

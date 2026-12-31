@@ -49,6 +49,7 @@
 | **0.9.0** | 2026-07-10 | **Phase 2 (Designer):** export validation, file-name defaults, overwrite confirm, progress overlay, error/success reporting, automated tests (**§7.1.5**–**§7.1.6**). AgGrade Field-side import remains out of scope. |
 | **0.10.0** | 2026-12-28 | **`PRAGMA user_version = 3`**. Added **`Obstructions`** and **`ObstructionVertices`** (**§5.7**, **§6.8**, **§A.6**). Export refuses a haul plan whose route enters an obstruction (**§7.1.7**). |
 | **0.11.0** | 2026-12-29 | Renamed the target application from AgGrade Control to **AgGrade Field**, and the file extension from `.agcontrol` to **`.agfield`**. File contents and **`PRAGMA user_version`** are unchanged. |
+| **0.12.0** | 2026-12-30 | Added the **`.agditch`** file for the ditches to cut before rain (**Appendix B**). |
 
 **[0.1.2]** This document follows [semantic versioning](https://semver.org/): **MAJOR** = incompatible normative change, **MINOR** = backward-compatible addition, **PATCH** = clarification.
 
@@ -570,4 +571,59 @@ CREATE TABLE ObstructionVertices (
   PRIMARY KEY (ObstructionID, PointNumber),
   FOREIGN KEY (ObstructionID) REFERENCES Obstructions(ObstructionID) ON DELETE CASCADE
 );
+```
+
+## Appendix B. `.agditch` schema
+
+**[B.0.1]** **`.agditch`** **shall** be a **SQLite 3** database with **`PRAGMA user_version = 1`** that holds the ditches of **Drain before rain** (**WATER-SPEC §7.9**). It **shall** follow **`.agfield`**: **`Ditches`** has one row for each ditch and **`DitchPoints`** its points in order, as **`HaulRoutes`** and **`HaulPaths`** do for the hauls. **`Data`** and **`Benchmarks`** are the same tables.
+
+**[B.0.2]** **`Ditch`** is the 1-based number on the map, in the order to cut them. **`PointNumber`** is 1-based from the upper end. Points **shall** be at both ends, at each bend, and every **5 ft** or closer between them.
+
+**[B.0.3]** **`DepthMm`** is the depth to cut below the ground there, with the ditches of lower number already cut. **`BottomElevationM`** is the elevation of the ditch bottom. **`HeadingDeg`** is the heading to the next point (0 = N, 90 = E), and that of the point before it at the last one. **`MaxDepthMm`** includes where a ditch cuts through **`UnfinishedRoadM`** metres of unfinished road. **`EndsInDitch`** is 1 when it ends in an earlier ditch and 0 at a field exit.
+
+**[B.0.4]** **`Data`** **shall** have **`HaulsDone`**, **`RainfallMm`**, **`CurveNumber`**, **`DitchWidthM`**, **`WaterBeforeM3`**, **`WaterAfterM3`**, the extents **`MinLat`**, **`MinLon`**, **`MaxLat`**, **`MaxLon`** of the ditches, and the keys **`Calibrated`**, **`HeightOffsetM`**, **`EastingOffsetM`**, **`NorthingOffsetM`** and **`ProducerDesigner`** as in **`.agfield`**.
+
+```text
+CREATE TABLE Data (
+  DataID INTEGER PRIMARY KEY AUTOINCREMENT,
+  Name TEXT NOT NULL,
+  Value REAL NOT NULL
+);
+CREATE UNIQUE INDEX idx_data_name ON Data (Name);
+CREATE TABLE Benchmarks (
+  BenchMarkID INTEGER PRIMARY KEY AUTOINCREMENT,
+  Latitude REAL NOT NULL,
+  Longitude REAL NOT NULL,
+  Name TEXT NOT NULL,
+  ElevationM REAL NOT NULL
+);
+CREATE TABLE Ditches (
+  DitchID INTEGER PRIMARY KEY AUTOINCREMENT,
+  Ditch INTEGER NOT NULL UNIQUE,
+  StartLatitude REAL NOT NULL,
+  StartLongitude REAL NOT NULL,
+  EndLatitude REAL NOT NULL,
+  EndLongitude REAL NOT NULL,
+  LengthM REAL NOT NULL,
+  MaxDepthMm REAL NOT NULL,
+  CutBcy REAL NOT NULL,
+  ReleasedM3 REAL NOT NULL,
+  UnfinishedRoadM REAL NOT NULL,
+  EndsInDitch INTEGER NOT NULL CHECK (EndsInDitch IN (0, 1))
+);
+CREATE TABLE DitchPoints (
+  DitchPointID INTEGER PRIMARY KEY AUTOINCREMENT,
+  Ditch INTEGER NOT NULL,
+  PointNumber INTEGER NOT NULL,
+  Latitude REAL NOT NULL,
+  Longitude REAL NOT NULL,
+  EastingM REAL NOT NULL,
+  NorthingM REAL NOT NULL,
+  DepthMm REAL NOT NULL,
+  BottomElevationM REAL NOT NULL,
+  DistanceM REAL NOT NULL,
+  HeadingDeg REAL NOT NULL,
+  FOREIGN KEY (Ditch) REFERENCES Ditches(Ditch) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX idx_ditchpoints_ditch_point ON DitchPoints (Ditch, PointNumber);
 ```

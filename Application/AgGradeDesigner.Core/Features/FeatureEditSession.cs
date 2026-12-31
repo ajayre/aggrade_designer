@@ -30,6 +30,12 @@ namespace AgGradeDesigner.Core.Features
         /// <summary>Name for the exclusion currently being drawn or edited.</summary>
         private string _ExclusionName = "";
 
+        /// <summary>Field edge the clicks of a field exit are put on. Null when no exit is being marked.</summary>
+        private FieldEdgeLine? _FieldEdge;
+
+        /// <summary>The field edge from the first click to the last while a field exit is being marked.</summary>
+        private List<FeatureVertex> _ExitPath = new List<FeatureVertex>();
+
         /// <summary>True when the map shades where the machine cannot build a road.</summary>
         private bool _ShowRoadReach = true;
 
@@ -71,6 +77,21 @@ namespace AgGradeDesigner.Core.Features
 
         /// <summary>True while the corners of a new or existing exclusion are being placed.</summary>
         public bool IsDrawingExclusion => (Mode == FeatureEditMode.AddExclusion) || (Mode == FeatureEditMode.EditExclusion);
+
+        /// <summary>True while a new or existing field exit is being marked.</summary>
+        public bool IsMarkingExit => (Mode == FeatureEditMode.AddExit) || (Mode == FeatureEditMode.EditExit);
+
+        /// <summary>The field edge from the first click to the last while a field exit is being marked.</summary>
+        public IReadOnlyList<FeatureVertex> ExitPath => _ExitPath;
+
+        /// <summary>True while the exit being marked is a pipe of the finished field.</summary>
+        public bool IsFinalExit { get; private set; }
+
+        /// <summary>Name of the field exit being marked.</summary>
+        public string ExitName { get; private set; } = "";
+
+        /// <summary>How far the ditch or pipe of the exit being marked is below the field edge, in metres.</summary>
+        public double ExitDepthM { get; private set; } = FieldExitFeature.DEFAULT_DEPTH_M;
 
         /// <summary>Places clicked along the field edge for the road being laid.</summary>
         public IReadOnlyList<FeatureVertex> EdgeRoadClicks => _EdgeRoadClicks;
@@ -398,6 +419,126 @@ namespace AgGradeDesigner.Core.Features
         }
 
         /// <summary>
+        /// Starts marking one field exit. One click marks an opening. More clicks mark the edge between them.
+        /// A final exit is one pipe, so another click moves it.
+        /// </summary>
+        /// <param name="Edge">Field edge the clicks are put on.</param>
+        /// <param name="Name">Name the exit starts with.</param>
+        /// <param name="IsFinal">True for a pipe of the finished field.</param>
+        public void BeginAddExit
+            (
+            FieldEdgeLine Edge,
+            string Name = "",
+            bool IsFinal = false
+            )
+        {
+            ResetDraft(FeatureEditMode.AddExit);
+            IsFinalExit = IsFinal;
+            _FieldEdge = Edge;
+            ExitName = Name.Trim();
+            Changed?.Invoke(FeatureEditChangeKind.Structure);
+        }
+
+        /// <summary>
+        /// Copies one field exit into the editor so it can be moved along the edge and renamed.
+        /// </summary>
+        /// <param name="Edge">Field edge the places are put on.</param>
+        /// <param name="Exit">Committed exit to edit.</param>
+        public void BeginEditExit
+            (
+            FieldEdgeLine Edge,
+            FieldExitFeature Exit
+            )
+        {
+            ResetDraft(FeatureEditMode.EditExit);
+            _FieldEdge = Edge;
+            EditingFeatureId = Exit.Id;
+            IsFinalExit = Exit.IsFinal;
+            ExitName = Exit.Name;
+            ExitDepthM = Exit.DepthM;
+            foreach (FeatureVertex Click in Exit.Clicks)
+                _EditableVertices.Add(new DraftVertex(Click.Latitude, Click.Longitude));
+
+            _ExitPath = Edge.Along(CopyVertices());
+            Changed?.Invoke(FeatureEditChangeKind.Structure);
+        }
+
+        /// <summary>
+        /// Adds one place to the field exit being marked, on the field edge nearest to the click.
+        /// </summary>
+        /// <param name="Latitude">Click latitude in decimal degrees.</param>
+        /// <param name="Longitude">Click longitude in decimal degrees.</param>
+        public void AddExitClick
+            (
+            double Latitude,
+            double Longitude
+            )
+        {
+            if ((Mode != FeatureEditMode.AddExit) || (_FieldEdge == null))
+                return;
+
+            FeatureVertex On = _FieldEdge.Snap(Latitude, Longitude);
+            if (IsFinalExit)
+                _EditableVertices.Clear();
+            _EditableVertices.Add(new DraftVertex(On.Latitude, On.Longitude));
+            _ExitPath = _FieldEdge.Along(CopyVertices());
+            Changed?.Invoke(_EditableVertices.Count == 1 ? FeatureEditChangeKind.Structure : FeatureEditChangeKind.Geometry);
+        }
+
+        /// <summary>
+        /// Gives the field exit as it would be with one more click. Nothing is stored.
+        /// </summary>
+        /// <param name="Latitude">Pointer latitude in decimal degrees.</param>
+        /// <param name="Longitude">Pointer longitude in decimal degrees.</param>
+        /// <returns>The field edge from the first click to the pointer.</returns>
+        public List<FeatureVertex> PreviewExit
+            (
+            double Latitude,
+            double Longitude
+            )
+        {
+            if (_FieldEdge == null)
+                return new List<FeatureVertex>();
+
+            List<FeatureVertex> Clicks = IsFinalExit ? new List<FeatureVertex>() : CopyVertices();
+            Clicks.Add(new FeatureVertex(Latitude, Longitude));
+            return _FieldEdge.Along(Clicks);
+        }
+
+        /// <summary>
+        /// Sets the name that will be saved for the field exit. A blank name is ignored, so the last good one is kept.
+        /// </summary>
+        /// <param name="Name">Name typed by the user.</param>
+        public void SetExitName
+            (
+            string Name
+            )
+        {
+            string Trimmed = Name.Trim();
+            if (!IsMarkingExit || (Trimmed.Length == 0) || (Trimmed == ExitName))
+                return;
+
+            ExitName = Trimmed;
+            Changed?.Invoke(FeatureEditChangeKind.Geometry);
+        }
+
+        /// <summary>
+        /// Sets how far the ditch or pipe is below the field edge.
+        /// </summary>
+        /// <param name="DepthM">Depth in metres.</param>
+        public void SetExitDepth
+            (
+            double DepthM
+            )
+        {
+            if (!IsMarkingExit || !(DepthM > 0.0) || (DepthM == ExitDepthM))
+                return;
+
+            ExitDepthM = DepthM;
+            Changed?.Invoke(FeatureEditChangeKind.Geometry);
+        }
+
+        /// <summary>
         /// Drops the unsaved draft and leaves edit mode.
         /// </summary>
         public void Cancel
@@ -568,11 +709,20 @@ namespace AgGradeDesigner.Core.Features
                 (Mode != FeatureEditMode.EditRoad) &&
                 (Mode != FeatureEditMode.EditReferencePoint) &&
                 (Mode != FeatureEditMode.AddRoad) &&
+                !IsMarkingExit &&
                 !IsDrawingExclusion)
                 return false;
 
             if ((Index < 0) || (Index >= _EditableVertices.Count))
                 return false;
+
+            // A field exit never leaves the field edge.
+            if (IsMarkingExit && (_FieldEdge != null))
+            {
+                FeatureVertex On = _FieldEdge.Snap(Latitude, Longitude);
+                Latitude = On.Latitude;
+                Longitude = On.Longitude;
+            }
 
             DraftVertex Vertex = _EditableVertices[Index];
             if ((Vertex.Latitude == Latitude) && (Vertex.Longitude == Longitude))
@@ -580,6 +730,8 @@ namespace AgGradeDesigner.Core.Features
 
             Vertex.Latitude = Latitude;
             Vertex.Longitude = Longitude;
+            if (IsMarkingExit && (_FieldEdge != null))
+                _ExitPath = _FieldEdge.Along(CopyVertices());
             Changed?.Invoke(FeatureEditChangeKind.Geometry);
             return true;
         }
@@ -825,6 +977,30 @@ namespace AgGradeDesigner.Core.Features
                 return Wrote;
             }
 
+            if (IsMarkingExit)
+            {
+                bool Wrote = false;
+                if (_ExitPath.Count > 0)
+                {
+                    if (Mode == FeatureEditMode.AddExit)
+                    {
+                        Features.AddExit(CopyVertices(), _ExitPath, ExitDepthM, ExitName, IsFinalExit);
+                        Wrote = true;
+                    }
+                    else if ((EditingFeatureId != null) && (Features.FindExit(EditingFeatureId) is FieldExitFeature Exit))
+                    {
+                        Exit.Replace(CopyVertices(), _ExitPath);
+                        Exit.Name = ExitName;
+                        Exit.DepthM = ExitDepthM;
+                        Wrote = true;
+                    }
+                }
+
+                ResetDraft(FeatureEditMode.None);
+                Changed?.Invoke(FeatureEditChangeKind.Structure);
+                return Wrote;
+            }
+
             if (Mode == FeatureEditMode.AddReferencePoints)
             {
                 bool Wrote = false;
@@ -919,6 +1095,11 @@ namespace AgGradeDesigner.Core.Features
             EditingFeatureId = null;
             _RoadName = "";
             _ExclusionName = "";
+            _FieldEdge = null;
+            _ExitPath = new List<FeatureVertex>();
+            ExitName = "";
+            IsFinalExit = false;
+            ExitDepthM = FieldExitFeature.DEFAULT_DEPTH_M;
             _NewReferenceName = "";
             _EditingReferenceName = "";
             _ReferenceNameFollowsDefault = false;

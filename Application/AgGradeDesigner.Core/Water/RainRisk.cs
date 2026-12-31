@@ -1,3 +1,4 @@
+using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Haul;
 
 namespace AgGradeDesigner.Core.Water
@@ -38,17 +39,20 @@ namespace AgGradeDesigner.Core.Water
         private readonly HaulGrid _Ground;
         private readonly HaulPersistedPayload _Plan;
         private readonly WaterSettings _Settings;
+        private readonly FieldExits _Exits;
 
         private RainRisk
             (
             HaulData Data,
             WaterSettings Settings,
+            FieldExits Exits,
             IReadOnlyList<RainCheck> Checks
             )
         {
             _Ground = Data.Grid;
             _Plan = Data.Payload;
             _Settings = Settings;
+            _Exits = Exits;
             this.Checks = Checks;
             Ranges = Split(Checks, Data.Payload.OrderedPasses.Count);
             Worst = Ranges.MaxBy(Range => Range.Worst.VolumeM3);
@@ -64,18 +68,21 @@ namespace AgGradeDesigner.Core.Water
         public RainRange? Worst { get; }
 
         /// <summary>
-        /// Tells whether this still answers for a plan and a storm.
+        /// Tells whether this still answers for a plan, a storm and the field exits.
         /// </summary>
         /// <param name="Data">Haul plan.</param>
         /// <param name="Settings">Storm.</param>
+        /// <param name="Exits">Where water can leave the field.</param>
         /// <returns>False when any of it has changed.</returns>
         public bool IsCurrent
             (
             HaulData Data,
-            WaterSettings Settings
+            WaterSettings Settings,
+            FieldExits Exits
             )
         {
-            return ReferenceEquals(_Plan, Data.Payload) &&
+            return _Exits.Equals(Exits) &&
+                ReferenceEquals(_Plan, Data.Payload) &&
                 ReferenceEquals(_Ground, Data.Grid) &&
                 _Settings.MatchesHydrologySettings(Settings) &&
                 _Settings.MatchesDisplaySettings(Settings);
@@ -86,6 +93,7 @@ namespace AgGradeDesigner.Core.Water
         /// </summary>
         /// <param name="Data">Haul plan.</param>
         /// <param name="Settings">Storm.</param>
+        /// <param name="Exits">Where water can leave the field.</param>
         /// <param name="Progress">Receives how much is done, 0 to 1.</param>
         /// <param name="CancellationToken">Stops the work.</param>
         /// <returns>The water at each step.</returns>
@@ -93,6 +101,7 @@ namespace AgGradeDesigner.Core.Water
             (
             HaulData Data,
             WaterSettings Settings,
+            FieldExits Exits,
             IProgress<double>? Progress = null,
             CancellationToken CancellationToken = default
             )
@@ -105,7 +114,7 @@ namespace AgGradeDesigner.Core.Water
 
             // The hauls are driven one after the other over the same ground. Each check gets a copy and runs beside the others.
             HaulGrid Ground = Data.Grid.WithOwnGround();
-            Features.ExclusionRings Ignored = Data.Ignored;
+            ExclusionRings Ignored = Data.Ignored;
             long Cells = Math.Max(1L, (long)Ground.Width * Ground.Height);
             int AtOnce = (int)Math.Clamp(CELLS_AT_ONCE / Cells, 1, Math.Max(1, Environment.ProcessorCount / 2));
             int Done = 0;
@@ -119,7 +128,7 @@ namespace AgGradeDesigner.Core.Water
                     Room.Wait(CancellationToken);
                     HaulGridLeveling.Drive(Ground, Hauls, Driven, Moments[Index]);
                     Driven = Moments[Index];
-                    WaterElevationGridBuilder.ElevationGrid? Grid = WaterElevationGridBuilder.TryBuildFromLeveledHaulGrid(Ground, Ignored);
+                    WaterElevationGridBuilder.ElevationGrid? Grid = WaterElevationGridBuilder.TryBuildFromLeveledHaulGrid(Ground, Ignored, Exits);
                     int Slot = Index;
                     Running.Add(Task.Run(() =>
                     {
@@ -146,7 +155,7 @@ namespace AgGradeDesigner.Core.Water
 
             Task.WhenAll(Running).GetAwaiter().GetResult();
             CancellationToken.ThrowIfCancellationRequested();
-            return new RainRisk(Data, Storm, Checks);
+            return new RainRisk(Data, Storm, Exits, Checks);
         }
 
         /// <summary>

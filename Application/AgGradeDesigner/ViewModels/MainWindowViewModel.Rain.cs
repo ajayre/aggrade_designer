@@ -1,5 +1,6 @@
 using System.Globalization;
 
+using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Rendering;
@@ -21,8 +22,8 @@ namespace AgGradeDesigner.ViewModels
     public sealed partial class MainWindowViewModel
     {
         /// <summary>Colors of the least and the most water in the plan.</summary>
-        private static readonly Color LeastRainColor = Color.Parse("#FCE8D5");
-        private static readonly Color MostRainColor = Color.Parse("#A63603");
+        private static readonly Color LeastRainColor = Color.Parse("#D6E6F5");
+        private static readonly Color MostRainColor = Color.Parse("#08519C");
 
         private static readonly IBrush WorstRainBackground = new SolidColorBrush(Color.Parse("#FFF3CD"));
 
@@ -33,7 +34,7 @@ namespace AgGradeDesigner.ViewModels
         private CancellationTokenSource? _RainRiskCts;
 
         /// <summary>What the running check is about.</summary>
-        private (HaulPersistedPayload Plan, HaulGrid Ground, WaterSettings Storm)? _RainRiskRunning;
+        private (HaulPersistedPayload Plan, HaulGrid Ground, WaterSettings Storm, FieldExits Exits)? _RainRiskRunning;
 
         /// <summary>Slider step the water is being worked out for, and what stops it.</summary>
         private (int Step, CancellationTokenSource Cts)? _HaulWaterRunning;
@@ -91,14 +92,17 @@ namespace AgGradeDesigner.ViewModels
             }
 
             WaterSettings Storm = _Project.Water.Settings.Clone();
-            if (_RainRisk?.IsCurrent(Data, Storm) == true)
+            FieldExits Exits = FieldExits.FromFeatures(_Project.Features);
+            ShowNoExitsNote = !Exits.AreMarked;
+            if (_RainRisk?.IsCurrent(Data, Storm, Exits) == true)
             {
                 // The units can have changed.
                 ShowFinishedRainRisk(_RainRisk, Storm);
                 return;
             }
 
-            if (_RainRiskRunning is var (Plan, Ground, Running) &&
+            if (_RainRiskRunning is var (Plan, Ground, Running, RunningExits) &&
+                RunningExits.Equals(Exits) &&
                 ReferenceEquals(Plan, Data.Payload) &&
                 ReferenceEquals(Ground, Data.Grid) &&
                 Running.MatchesHydrologySettings(Storm) &&
@@ -108,10 +112,11 @@ namespace AgGradeDesigner.ViewModels
             }
 
             ClearRainRisk();
+            ClearDrainPlan();
             using CancellationTokenSource Cts = new CancellationTokenSource();
             CancellationToken Token = Cts.Token;
             _RainRiskCts = Cts;
-            _RainRiskRunning = (Data.Payload, Data.Grid, Storm);
+            _RainRiskRunning = (Data.Payload, Data.Grid, Storm, Exits);
             RainRiskTitle = DescribeStorm(Storm);
             RainRiskStatus = "Checking the hauls for trapped water…";
             ShowRainRisk = true;
@@ -122,7 +127,7 @@ namespace AgGradeDesigner.ViewModels
                     if (ReferenceEquals(_RainRiskCts, Cts))
                         RainRiskStatus = $"Checking the hauls for trapped water, {Share.ToString("P0", CultureInfo.InvariantCulture)}";
                 });
-                RainRisk Risk = await Task.Run(() => RainRisk.Check(Data, Storm, Progress, Token)).ConfigureAwait(true);
+                RainRisk Risk = await Task.Run(() => RainRisk.Check(Data, Storm, Exits, Progress, Token)).ConfigureAwait(true);
                 if (!ReferenceEquals(_RainRiskCts, Cts))
                     return;
 
@@ -327,7 +332,7 @@ namespace AgGradeDesigner.ViewModels
             )
         {
             DisplayUnitSystem Units = UserSettingsService.Instance.ActiveDisplayUnitsSettings.System;
-            return $"Water trapped by {WaterDisplayUnitConverter.ToDisplayRainfall(Storm.PondingRainfallMm, Units)} {WaterDisplayUnitConverter.RainfallUnitSuffix(Units)} of rain";
+            return $"Water trapped by {WaterDisplayUnitConverter.FormatRainfall(Storm.PondingRainfallMm, Units)} {WaterDisplayUnitConverter.RainfallUnitSuffix(Units)} of rain";
         }
 
         /// <summary>

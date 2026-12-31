@@ -182,6 +182,23 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>Outlines of the exclusions the plan was made around. Empty when there were none.</summary>
         public List<HaulKeepOutDto> KeepOut { get; set; } = new List<HaulKeepOutDto>();
 
+        /// <summary>Where water could leave the field when the plan was made: the current field exits, then the pipes of the final ones.</summary>
+        public List<HaulKeepOutDto> WaterExits { get; set; } = new List<HaulKeepOutDto>();
+
+        /// <summary>
+        /// Tells whether the plan was made with the field exits a project has now.
+        /// </summary>
+        /// <param name="Exits">Field exits of the project.</param>
+        /// <returns>False when an exit was added, moved or deleted since.</returns>
+        public bool IsPlannedWith
+            (
+            FieldExits Exits
+            )
+        {
+            List<List<(double X, double Y)>> Now = Exits.ForHaulPlan();
+            return (WaterExits.Count == Now.Count) && WaterExits.Zip(Now).All(Pair => Pair.First.X.Zip(Pair.First.Y).SequenceEqual(Pair.Second));
+        }
+
         /// <summary>
         /// Gives the exclusions the plan was made around in the form the project's own are compared in.
         /// </summary>

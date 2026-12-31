@@ -2956,7 +2956,7 @@ namespace AgGradeDesigner.Rendering
         /// <summary>
         /// Builds a reduced-resolution topo depth buffer for haul-flow occlusion without drawing mesh colours.
         /// </summary>
-        static private MeshDepthBuffer BuildTopoDepthBufferForOcclusion
+        static internal MeshDepthBuffer BuildTopoDepthBufferForOcclusion
             (
             SKRect Viewport,
             FieldSurfaceSampler Surface,

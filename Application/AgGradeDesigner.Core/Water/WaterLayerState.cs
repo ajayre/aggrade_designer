@@ -14,6 +14,12 @@ namespace AgGradeDesigner.Core.Water
         /// <summary>Cached water layer for the proposed surface.</summary>
         public WaterLayerCacheEntry? ProposedSurfaceCache { get; set; }
 
+        /// <summary>Places at the field edge where water is held, while they are shown on the map. Not saved.</summary>
+        public IReadOnlyList<FieldOpening> Openings { get; set; } = Array.Empty<FieldOpening>();
+
+        /// <summary>Ditches to cut before rain, while they are shown on the map, or null. Not saved.</summary>
+        public DrainPlan? DrainPlan { get; set; }
+
         /// <summary>
         /// Clears persisted cache entries without resetting settings.
         /// </summary>

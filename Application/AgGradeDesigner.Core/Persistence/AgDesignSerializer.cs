@@ -237,7 +237,8 @@ namespace AgGradeDesigner.Core.Persistence
             if ((Project.Features.Wells.Count > 0) ||
                 (Project.Features.Roads.Count > 0) ||
                 (Project.Features.ReferencePoints.Count > 0) ||
-                (Project.Features.Exclusions.Count > 0))
+                (Project.Features.Exclusions.Count > 0) ||
+                (Project.Features.Exits.Count > 0))
                 Root.Add(WriteFeatures(Project.Features));
             if ((Project.Slices.Lines.Count > 0) || !Project.Slices.LockAxes)
                 Root.Add(WriteSlices(Project.Slices));
@@ -907,6 +908,8 @@ namespace AgGradeDesigner.Core.Persistence
                     new XAttribute("haulFlow", State.Display.HaulFlow ? "true" : "false"),
                     new XAttribute("water", State.Display.Water ? "true" : "false"),
                     new XAttribute("designOverlay", State.Display.DesignOverlay ? "true" : "false"),
+                    new XAttribute("pivot", State.Display.Pivot ? "true" : "false"),
+                    new XAttribute("ditches", State.Display.Ditches ? "true" : "false"),
                     new XAttribute("satellite", State.Display.Satellite ? "true" : "false")),
                 new XElement(Ns + "VerticalExaggeration",
                     new XAttribute("value", State.Display.VerticalExaggeration.ToString("G17", CultureInfo.InvariantCulture))),
@@ -954,6 +957,8 @@ namespace AgGradeDesigner.Core.Persistence
                 State.Display.HaulFlow = ParseBoolAttr(Toggles, "haulFlow", false);
                 State.Display.Water = ParseBoolAttr(Toggles, "water", false);
                 State.Display.DesignOverlay = ParseBoolAttr(Toggles, "designOverlay", false);
+                State.Display.Pivot = ParseBoolAttr(Toggles, "pivot", true);
+                State.Display.Ditches = ParseBoolAttr(Toggles, "ditches", true);
                 State.Display.Satellite = ParseBoolAttr(Toggles, "satellite", false);
             }
 
@@ -1118,7 +1123,7 @@ namespace AgGradeDesigner.Core.Persistence
         }
 
         /// <summary>
-        /// Serializes committed wells, roads, reference points, and exclusions.
+        /// Serializes committed wells, roads, reference points, exclusions, and field exits.
         /// </summary>
         /// <param name="Features">Feature set to write.</param>
         /// <returns>Features XML element.</returns>
@@ -1131,7 +1136,8 @@ namespace AgGradeDesigner.Core.Persistence
                 new XAttribute("nextWell", Features.NextWellNumber.ToString(CultureInfo.InvariantCulture)),
                 new XAttribute("nextRoad", Features.NextRoadNumber.ToString(CultureInfo.InvariantCulture)),
                 new XAttribute("nextReference", Features.NextReferenceNumber.ToString(CultureInfo.InvariantCulture)),
-                new XAttribute("nextObstruction", Features.NextExclusionNumber.ToString(CultureInfo.InvariantCulture)));
+                new XAttribute("nextObstruction", Features.NextExclusionNumber.ToString(CultureInfo.InvariantCulture)),
+                new XAttribute("nextExit", Features.NextExitNumber.ToString(CultureInfo.InvariantCulture)));
 
             for (int Index = 0; Index < Features.Wells.Count; Index++)
             {
@@ -1191,11 +1197,58 @@ namespace AgGradeDesigner.Core.Persistence
                 El.Add(ExclusionEl);
             }
 
+            foreach (FieldExitFeature Exit in Features.Exits)
+            {
+                XElement ExitEl = new XElement(Ns + "FieldExit",
+                    new XAttribute("id", Exit.Id),
+                    new XAttribute("name", Exit.Name),
+                    new XAttribute("depthM", Exit.DepthM.ToString("G17", CultureInfo.InvariantCulture)));
+                if (Exit.IsFinal)
+                    ExitEl.Add(new XAttribute("final", "true"));
+                ExitEl.Add(Exit.Clicks.Select(Place => WritePlace("Click", Place)));
+                ExitEl.Add(Exit.Path.Select(Place => WritePlace("Vertex", Place)));
+                El.Add(ExitEl);
+            }
+
             return El;
         }
 
         /// <summary>
-        /// Reads committed wells, roads, reference points, and exclusions into the project.
+        /// Serializes one place.
+        /// </summary>
+        /// <param name="Name">Element name.</param>
+        /// <param name="Place">Place in decimal degrees.</param>
+        /// <returns>The element.</returns>
+        static private XElement WritePlace
+            (
+            string Name,
+            FeatureVertex Place
+            )
+        {
+            return new XElement(Ns + Name,
+                new XAttribute("lat", Place.Latitude.ToString("G17", CultureInfo.InvariantCulture)),
+                new XAttribute("lon", Place.Longitude.ToString("G17", CultureInfo.InvariantCulture)));
+        }
+
+        /// <summary>
+        /// Reads the places in an element.
+        /// </summary>
+        /// <param name="El">Element that holds them.</param>
+        /// <param name="Name">Name of the element of one place.</param>
+        /// <returns>The places, in order.</returns>
+        static private List<FeatureVertex> ReadPlaces
+            (
+            XElement El,
+            string Name
+            )
+        {
+            return El.Elements(Ns + Name)
+                .Select(PlaceEl => new FeatureVertex(ParseAttrDouble(PlaceEl, "lat"), ParseAttrDouble(PlaceEl, "lon")))
+                .ToList();
+        }
+
+        /// <summary>
+        /// Reads committed wells, roads, reference points, exclusions, and field exits into the project.
         /// </summary>
         /// <param name="El">Features element.</param>
         /// <param name="Project">Project that receives the features.</param>
@@ -1278,6 +1331,26 @@ namespace AgGradeDesigner.Core.Persistence
                 });
             }
 
+            List<FieldExitFeature> Exits = new List<FieldExitFeature>();
+            foreach (XElement ExitEl in El.Elements(Ns + "FieldExit"))
+            {
+                string Id = ParseAttrString(ExitEl, "id", "");
+                List<FeatureVertex> Clicks = ReadPlaces(ExitEl, "Click");
+                List<FeatureVertex> Path = ReadPlaces(ExitEl, "Vertex");
+                if (string.IsNullOrWhiteSpace(Id) || (Clicks.Count == 0) || (Path.Count == 0))
+                    continue;
+
+                Exits.Add(new FieldExitFeature(
+                    Id,
+                    Clicks,
+                    Path,
+                    ParseAttrDouble(ExitEl, "depthM", FieldExitFeature.DEFAULT_DEPTH_M),
+                    ParseAttrString(ExitEl, "name", ""))
+                {
+                    IsFinal = string.Equals(ExitEl.Attribute("final")?.Value, "true", StringComparison.OrdinalIgnoreCase)
+                });
+            }
+
             Project.Features.Restore(
                 Wells,
                 Roads,
@@ -1286,7 +1359,9 @@ namespace AgGradeDesigner.Core.Persistence
                 ParseAttrInt(El, "nextRoad", 1),
                 ParseAttrInt(El, "nextReference", 1),
                 Exclusions,
-                ParseAttrInt(El, "nextObstruction", 1));
+                ParseAttrInt(El, "nextObstruction", 1),
+                Exits,
+                ParseAttrInt(El, "nextExit", 1));
             Project.ApplyIgnoredAreas();
         }
 
@@ -1372,6 +1447,8 @@ namespace AgGradeDesigner.Core.Persistence
                 new XAttribute("pondingRainfallMm", Settings.PondingRainfallMm.ToString(CultureInfo.InvariantCulture)),
                 new XAttribute("pondingCurveNumber", Settings.PondingCurveNumber.ToString(CultureInfo.InvariantCulture)),
                 new XAttribute("minimumPondDepthMm", Settings.MinimumPondDepthMm.ToString(CultureInfo.InvariantCulture)));
+            if ((Settings.Soil is SoilType Soil) && (Settings.Wetness is SoilWetness Wetness))
+                WaterEl.Add(new XAttribute("soil", Soil), new XAttribute("wetness", Wetness));
 
             if (Project.Water.ExistingSurfaceCache is WaterLayerCacheEntry Existing &&
                 Existing.IsValidForDisplay())
@@ -1414,9 +1491,15 @@ namespace AgGradeDesigner.Core.Persistence
             ProjectDocument Project
             )
         {
-            Project.Water.Settings.PondingRainfallMm = ParseUIntAttr(El, "pondingRainfallMm", WaterConstants.DEFAULT_PONDING_RAINFALL_MM);
+            Project.Water.Settings.PondingRainfallMm = ParseRainfallAttr(El, "pondingRainfallMm", WaterConstants.DEFAULT_PONDING_RAINFALL_MM);
             Project.Water.Settings.PondingCurveNumber = ParseUIntAttr(El, "pondingCurveNumber", WaterConstants.DEFAULT_PONDING_CURVE_NUMBER);
             Project.Water.Settings.MinimumPondDepthMm = ParseUIntAttr(El, "minimumPondDepthMm", WaterConstants.DEFAULT_MINIMUM_POND_DEPTH_MM);
+            if (Enum.TryParse(El.Attribute("soil")?.Value, out SoilType Soil) && Enum.IsDefined(Soil) &&
+                Enum.TryParse(El.Attribute("wetness")?.Value, out SoilWetness Wetness) && Enum.IsDefined(Wetness))
+            {
+                Project.Water.Settings.Soil = Soil;
+                Project.Water.Settings.Wetness = Wetness;
+            }
 
             XElement? ExistingEl = El.Element(Ns + "Existing");
             if (ExistingEl != null)
@@ -1447,7 +1530,7 @@ namespace AgGradeDesigner.Core.Persistence
             WaterLayerCacheEntry Entry = new WaterLayerCacheEntry
             {
                 BasisSurface = BasisSurface,
-                PondingRainfallMm = ParseUIntAttr(El, "pondingRainfallMm", WaterConstants.DEFAULT_PONDING_RAINFALL_MM),
+                PondingRainfallMm = ParseRainfallAttr(El, "pondingRainfallMm", WaterConstants.DEFAULT_PONDING_RAINFALL_MM),
                 PondingCurveNumber = ParseUIntAttr(El, "pondingCurveNumber", WaterConstants.DEFAULT_PONDING_CURVE_NUMBER),
                 PayloadBlob = Blob,
             };
@@ -1474,6 +1557,26 @@ namespace AgGradeDesigner.Core.Persistence
             )
         {
             return El.Attribute(Name)?.Value ?? Default;
+        }
+
+        /// <summary>
+        /// Reads rainfall in millimetres.
+        /// </summary>
+        /// <param name="El">Element carrying the attribute.</param>
+        /// <param name="Name">Attribute local name.</param>
+        /// <param name="Default">Value used when the attribute is missing or invalid.</param>
+        /// <returns>The rainfall or the default.</returns>
+        static private double ParseRainfallAttr
+            (
+            XElement El,
+            string Name,
+            double Default
+            )
+        {
+            string? Value = El.Attribute(Name)?.Value;
+            return double.TryParse(Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double Parsed) && double.IsFinite(Parsed) && (Parsed >= 0.0)
+                ? Parsed
+                : Default;
         }
 
         /// <summary>

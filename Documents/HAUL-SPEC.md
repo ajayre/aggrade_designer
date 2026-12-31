@@ -64,6 +64,7 @@
 | **0.19.0** | 2026-12-29 | **Haul animation**: cut volume label (**§7.4.57**), north arrow (**§7.4.58**) and an option to omit the landplane passes. |
 | **0.20.0** | 2026-12-29 | **Haul animation**: satellite imagery on the ground below the block (**§7.4.59**). |
 | **0.21.0** | 2026-12-29 | **Haul animation**: AgGrade logo (**§7.4.60**). |
+| **0.22.0** | 2026-12-30 | The haul is planned with the project's **field exits** (**Water §7.8.6**). |
 
 **[0.1.2]** This document follows [semantic versioning](https://semver.org/): **MAJOR** = incompatible normative change, **MINOR** = backward-compatible addition, **PATCH** = clarification.
 

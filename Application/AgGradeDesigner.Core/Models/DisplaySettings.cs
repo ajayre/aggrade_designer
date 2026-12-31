@@ -43,6 +43,12 @@ namespace AgGradeDesigner.Core.Models
         /// <summary>Draw the proposed surface over the current ground. Only the haul 3D view uses it.</summary>
         public bool DesignOverlay { get; set; }
 
+        /// <summary>Draw the center pivot in the haul 2D view. The other views always show it.</summary>
+        public bool Pivot { get; set; } = true;
+
+        /// <summary>Draw the ditches to cut before rain in the haul view.</summary>
+        public bool Ditches { get; set; } = true;
+
         /// <summary>Draw satellite imagery basemap.</summary>
         public bool Satellite { get; set; }
 
@@ -54,5 +60,10 @@ namespace AgGradeDesigner.Core.Models
 
         /// <summary>True when the colour surface is faded out completely, which is where its label reads 0%.</summary>
         public bool IsSurfaceHidden => TopoCutFillOpacityPercent < OPACITY_HIDDEN_BELOW_PERCENT;
+
+        /// <summary>How much of what is under the surface shows, from 0 with a solid surface to 1 with a hidden one.</summary>
+        public double BelowSurfaceShare => IsSurfaceHidden
+            ? 1.0
+            : Math.Clamp(1.0 - (TopoCutFillOpacityPercent / OPACITY_PERCENT_MAX), 0.0, 1.0);
     }
 }

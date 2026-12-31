@@ -5,14 +5,6 @@ namespace AgGradeDesigner.Core.Water
     /// </summary>
     public static class PondingAnalysisEngine
     {
-        /// <summary>Eight-connected neighbour offsets for grid traversal.</summary>
-        private static readonly (int Dr, int Dc)[] Neigh8 =
-        [
-            (-1, -1), (-1, 0), (-1, 1),
-            (0, -1),           (0, 1),
-            (1, -1),  (1, 0),  (1, 1),
-        ];
-
         /// <summary>RGBA bytes per overlay cell.</summary>
         private const int RGBA_BYTES_PER_CELL = 4;
 
@@ -533,48 +525,8 @@ namespace AgGradeDesigner.Core.Water
                 MaxLat = Grid.MaxLat,
                 MinLon = Grid.MinLon,
                 MaxLon = Grid.MaxLon,
-                PondDepthM = RunPondingModel(Grid.Dem, Grid.Ignored, Grid.Rows, Grid.Cols, Settings),
+                PondDepthM = new FieldDrainage(Grid).Flood(RunoffM(Settings)),
             };
-        }
-
-        /// <summary>
-        /// Runs the storm over the ground. Water that spills from a full pond runs on into the next one.
-        /// </summary>
-        /// <param name="Dem">Row-major elevations in metres, with NaN outside the field.</param>
-        /// <param name="Ignored">Cells in ignored areas, or null for none.</param>
-        /// <param name="Rows">Grid row count.</param>
-        /// <param name="Cols">Grid column count.</param>
-        /// <param name="Settings">Storm.</param>
-        /// <returns>Water depth in metres on each cell, or NaN where it is dry.</returns>
-        private static float[] RunPondingModel
-            (
-            float[,] Dem,
-            bool[,]? Ignored,
-            int Rows,
-            int Cols,
-            WaterSettings Settings
-            )
-        {
-            int Size = Rows * Cols;
-            bool[] Valid = new bool[Size];
-            double[] Ground = new double[Size];
-            for (Int32 Row = 0; Row < Rows; Row++)
-            {
-                for (Int32 Col = 0; Col < Cols; Col++)
-                {
-                    int Index = (Row * Cols) + Col;
-                    Valid[Index] = float.IsFinite(Dem[Row, Col]);
-                    Ground[Index] = Valid[Index] ? Dem[Row, Col] : 0.0;
-                }
-            }
-
-            // intent: water can leave at any edge of the field, not only where the field touches the grid rectangle
-            bool[] Outside = FindOutsideCells(Valid, Ignored, Rows, Cols);
-            bool[] Drains = new bool[Size];
-            for (Int32 Index = 0; Index < Size; Index++)
-                Drains[Index] = Valid[Index] && IsFieldEdge(Outside, Index / Cols, Index % Cols, Rows, Cols);
-
-            return new PondSimulator(Ground, Valid, Drains, Rows, Cols).Run(RunoffM(Settings));
         }
 
         /// <summary>
@@ -582,7 +534,7 @@ namespace AgGradeDesigner.Core.Water
         /// </summary>
         /// <param name="Settings">Storm.</param>
         /// <returns>Runoff in metres.</returns>
-        private static double RunoffM
+        public static double RunoffM
             (
             WaterSettings Settings
             )
@@ -591,118 +543,6 @@ namespace AgGradeDesigner.Core.Water
             double RetentionMm = (WaterConstants.SCS_RETENTION_NUMERATOR_MM / Curve) - WaterConstants.SCS_RETENTION_DENOMINATOR_OFFSET_MM;
             double RunningMm = Settings.PondingRainfallMm - (WaterConstants.SCS_INITIAL_ABSTRACTION_FACTOR * RetentionMm);
             return RunningMm <= 0.0 ? 0.0 : RunningMm * RunningMm / (RunningMm + RetentionMm) / 1000.0;
-        }
-
-        /// <summary>
-        /// Returns true when a row/column lies inside the grid bounds.
-        /// </summary>
-        private static bool InBounds
-            (
-            int Row,
-            int Col,
-            int Rows,
-            int Cols
-            )
-        {
-            return (Row >= 0) && (Row < Rows) && (Col >= 0) && (Col < Cols);
-        }
-
-        /// <summary>
-        /// Marks the cells without data that lie outside the field, as opposed to gaps enclosed by it.
-        /// </summary>
-        /// <param name="Valid">True for each cell with an elevation.</param>
-        /// <param name="Ignored">Cells in ignored areas, or null for none.</param>
-        /// <param name="Rows">Grid row count.</param>
-        /// <param name="Cols">Grid column count.</param>
-        /// <returns>True for each cell without data that is joined to the grid border or an ignored area by other such cells.</returns>
-        private static bool[] FindOutsideCells
-            (
-            bool[] Valid,
-            bool[,]? Ignored,
-            int Rows,
-            int Cols
-            )
-        {
-            bool[] Outside = new bool[Valid.Length];
-            Stack<int> Pending = new Stack<int>();
-
-            void Visit(int Row, int Col)
-            {
-                if (!InBounds(Row, Col, Rows, Cols))
-                    return;
-
-                int Index = (Row * Cols) + Col;
-                if (Valid[Index] || Outside[Index])
-                    return;
-
-                Outside[Index] = true;
-                Pending.Push(Index);
-            }
-
-            for (Int32 Row = 0; Row < Rows; Row++)
-            {
-                Visit(Row, 0);
-                Visit(Row, Cols - 1);
-            }
-
-            for (Int32 Col = 0; Col < Cols; Col++)
-            {
-                Visit(0, Col);
-                Visit(Rows - 1, Col);
-            }
-
-            // An ignored area is outside the field even when field surrounds it.
-            for (Int32 Row = 0; (Ignored != null) && (Row < Rows); Row++)
-            {
-                for (Int32 Col = 0; Col < Cols; Col++)
-                {
-                    if (Ignored[Row, Col])
-                        Visit(Row, Col);
-                }
-            }
-
-            // Water crosses cell corners, so two field cells that meet at a corner close a gap: spread by sides only.
-            while (Pending.Count > 0)
-            {
-                int Index = Pending.Pop();
-                int Row = Index / Cols;
-                int Col = Index % Cols;
-                Visit(Row - 1, Col);
-                Visit(Row + 1, Col);
-                Visit(Row, Col - 1);
-                Visit(Row, Col + 1);
-            }
-
-            return Outside;
-        }
-
-        /// <summary>
-        /// Returns true when a cell is on the grid border or next to a cell outside the field.
-        /// </summary>
-        /// <param name="Outside">Cells outside the field from <see cref="FindOutsideCells"/>.</param>
-        /// <param name="Row">Cell row.</param>
-        /// <param name="Col">Cell column.</param>
-        /// <param name="Rows">Grid row count.</param>
-        /// <param name="Cols">Grid column count.</param>
-        /// <returns>True when water can leave the field from the cell.</returns>
-        private static bool IsFieldEdge
-            (
-            bool[] Outside,
-            int Row,
-            int Col,
-            int Rows,
-            int Cols
-            )
-        {
-            foreach ((int Dr, int Dc) in Neigh8)
-            {
-                int NeighbourRow = Row + Dr;
-                int NeighbourCol = Col + Dc;
-                if ((!InBounds(NeighbourRow, NeighbourCol, Rows, Cols)) || Outside[(NeighbourRow * Cols) + NeighbourCol])
-                    return true;
-            }
-
-            return false;
         }
     }
 }

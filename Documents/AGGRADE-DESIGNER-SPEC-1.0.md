@@ -489,7 +489,7 @@
 | **Export** | Export survey (**§3.4**) or design (**§5.3**) data from the project (**§6.3.2**). |
 | **Design** | Open the **design dialog** (**§5.0.2**, **§5.1**, **§7.4.4**). **Disabled** when the project contains **no** **survey data** (**§5.0.3**). |
 
-**[7.3.3]** **Import** and **Export** **shall** present the user with a choice of survey or design operation (sub-menu, split button, or dialog) matching **§3** and **§5.3**–**§5.4**.
+**[7.3.3]** **Import** and **Export** **shall** present the user with a choice of survey or design operation (sub-menu, split button, or dialog) matching **§3** and **§5.3**–**§5.4**. The **Export** dialog **shall** group its choices on the tabs **Survey & Design**, **Control**, **Haul** and **View & Slice**, and **shall** open on the tab used last since the application started. A choice that does not apply yet **shall** be disabled, with a line that says what it needs.
 
 **[7.3.4]** The top toolbar **shall** display the **current project name** on the right: **`Untitled`** for an unsaved project (**§4.1.6**), or the saved **`.agdesign`** file name including extension, plus the dirty-state marker defined in **§4.4.2** (for example **`Home Quarter.agdesign*`** or **`Untitled*`**).
 
@@ -523,7 +523,7 @@
 
 ### 7.5 Right sidebar (normative)
 
-**[7.5.1]** The **right sidebar** **shall** match the mockup **layout**: a fixed-width column with the **DISPLAY** toggle panel at the top, **vertical exaggeration** below it, and the **elevation legend** below that (**§7.2.6**). Toggle switches **shall** use the mockup’s green on/off styling (**§7.2.8**). **DISPLAY** toggles control **decorations** layered on the mandatory coloured elevation presentation of the active view (**§2.4.12**). The **DISPLAY** panel **shall** provide toggle switches for decoration visibility, in this order:
+**[7.5.1]** The **right sidebar** **shall** match the mockup **layout**: a fixed-width column with the **DISPLAY** toggle panel at the top, **vertical exaggeration** below it, and the **elevation legend** below that (**§7.2.6**). The toggles **shall** be small buttons, two to a row, green when on, in three groups: **Ground** (**Contours**, **Hillshade**, **Satellite**, **Water**), **Marks** (**Survey Points**, **Benchmarks**, **Features**, **Design**) and **Haul** (**Flow**, **Proposed**, **Pivot**, **Ditches**). **DISPLAY** toggles control **decorations** layered on the mandatory coloured elevation presentation of the active view (**§2.4.12**). The **DISPLAY** panel **shall** provide toggles for decoration visibility, among them:
 
 **[7.5.2]** | Toggle | Behaviour |
 |---|---|
@@ -533,8 +533,10 @@
 | **Benchmarks** | **Decoration:** **benchmark display** toggle (**§3.3.3**–**§3.3.5**). Default **on** (**§3.3.4**). |
 | **Design** | **Decoration:** show or hide the **proposed** design surface as an overlay when not in the **Proposed** field content view. Default **on** when a design is present. |
 | **Satellite** | **Decoration:** **satellite map background** toggle (**§2.5.2**). |
+| **Pivot** | **Decoration:** show or hide the center pivot, its reach and its arm in the **Haul** **2D** view. Default **on**. Enabled only in that view, when the project or the haul plan on show has a pivot. |
+| **Ditches** | **Decoration:** show or hide the ditches of **Drain before rain** and the suggested new exits (**WATER-SPEC §7.9**) in the **Haul** view. Default **on**, and turned on when ditches are planned. Enabled only in that view, while there are ditches. |
 
-**[7.5.3]** Each **DISPLAY** toggle **shall** use the green on/off switch style from the mockup. Disabled toggles **shall** apply when their target data is absent (for example **Benchmarks** when there are no benchmarks).
+**[7.5.3]** Each **DISPLAY** toggle **shall** be green when on and gray when off, and faded while disabled. Disabled toggles **shall** apply when their target data is absent (for example **Benchmarks** when there are no benchmarks).
 
 **[7.5.4]** **Vertical exaggeration** — in **3D** mode only, the right sidebar **shall** provide a labelled slider control (**§2.3.1**–**§2.3.2**) showing the current multiplier (for example **`2.0×`** in the mockup). In **2D** mode the control **shall** be **hidden** or **disabled** (**§2.3.3**).
 

@@ -112,6 +112,11 @@ namespace AgGradeDesigner.Core.Haul
         /// <summary>Session frame cache exposed for tick-mark queries.</summary>
         public HaulScrubFrameCache Cache => _Cache;
 
+        /// <summary>
+        /// True while the frame of the current step is being drawn. It is false again before <see cref="ForegroundGenerationCompleted"/>.
+        /// </summary>
+        public bool IsDrawingFrame => _ForegroundGenerationActive;
+
         /// <summary>Raised when the displayed haul frame changes on the UI thread.</summary>
         public event Action<HaulScrubFrame?>? FrameChanged;
 

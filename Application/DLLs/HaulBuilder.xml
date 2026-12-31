@@ -904,6 +904,12 @@
             and is no part of the job. The machine stays half its width outside the ring.
             </summary>
         </member>
+        <member name="P:HaulBuilder.HaulBuilderOptions.FieldExits">
+            <summary>
+            Gets where water can leave the field, in project metres. Each is a line along the field edge, or one point for
+            a pipe or a gap in a bank. Anywhere else the edge holds water. When there are none, water runs off every edge.
+            </summary>
+        </member>
         <member name="P:HaulBuilder.HaulBuilderOptions.Roads">
             <summary>Gets the roads to build.</summary>
         </member>
@@ -1432,7 +1438,7 @@
             Finds the hollows that rain cannot run out of while the field is half done, and says what they are worth.
             Filling one is worth more than its dirt, digging it deeper is worth less, and cutting through the ground that
             holds the water in is worth more. Worth is in metres of carrying, like everything the planner weighs.
-            Ground past the field edge is taken to drain.
+            Water leaves the field at its exits, or at every edge when no exits are given.
             </summary>
         </member>
         <member name="F:HaulBuilder.Hollows.FILL_M">
@@ -1460,7 +1466,10 @@
             <summary>Surveyed height of each point, less where it stood against its design when planning began.</summary>
         </member>
         <member name="F:HaulBuilder.Hollows._Edge">
-            <summary>Blocks at the edge, where water runs off.</summary>
+            <summary>Blocks where water runs off the field.</summary>
+        </member>
+        <member name="M:HaulBuilder.Hollows.FindExits(System.Collections.Generic.IReadOnlyList{System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double}}},System.Double)">
+            <summary>The surveyed block nearest to each place along the exits.</summary>
         </member>
         <member name="M:HaulBuilder.Hollows.Worth(System.Int32)">
             <summary>What rain adds to the worth of cutting and of filling a point, in metres of carrying.</summary>

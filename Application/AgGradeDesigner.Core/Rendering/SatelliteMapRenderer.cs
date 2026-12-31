@@ -195,19 +195,16 @@ namespace AgGradeDesigner.Core.Rendering
         {
 
             // Resolve visible tile rectangles once so each fetch maps to screen space.
-            SatelliteMapViewport Layout = SatelliteMapLayout.Compute(
-
+            SatelliteMapViewport Layout = LayOut(
                 CentreLat,
-
                 CentreLon,
-
                 ViewportWidth,
-
                 ViewportHeight,
+                MetresPerPixel,
+                out SKMatrix ToScreen);
 
-                MetresPerPixel);
-
-
+            Canvas.Save();
+            Canvas.Concat(ToScreen);
 
             int TilesDrawn = 0;
 
@@ -268,7 +265,7 @@ namespace AgGradeDesigner.Core.Rendering
 
 
 
-                Canvas.DrawBitmap(Bitmap, Dest);
+                Canvas.DrawBitmap(Bitmap, Dest, new SKSamplingOptions(SKFilterMode.Linear));
 
                 TilesDrawn++;
 
@@ -276,8 +273,58 @@ namespace AgGradeDesigner.Core.Rendering
 
 
 
+            Canvas.Restore();
+
             return (TilesDrawn, PlaceholdersDrawn, Layout.Tiles.Count);
 
+        }
+
+        /// <summary>
+        /// Lays out the tiles that cover a map viewport, and the turn that lines them up with the rest of the map.
+        /// Tiles are square to true north, but <see cref="MapProjection"/> draws everything else square to UTM grid north, up to a few degrees away.
+        /// </summary>
+        /// <param name="CentreLat">Viewport centre latitude in decimal degrees.</param>
+        /// <param name="CentreLon">Viewport centre longitude in decimal degrees.</param>
+        /// <param name="ViewportWidth">Viewport width in pixels.</param>
+        /// <param name="ViewportHeight">Viewport height in pixels.</param>
+        /// <param name="MetresPerPixel">Ground metres per screen pixel.</param>
+        /// <param name="ToScreen">Places the tile rectangles on the screen.</param>
+        /// <returns>Tiles that cover the viewport once they are turned.</returns>
+        static public SatelliteMapViewport LayOut
+            (
+            double CentreLat,
+            double CentreLon,
+            float ViewportWidth,
+            float ViewportHeight,
+            double MetresPerPixel,
+            out SKMatrix ToScreen
+            )
+        {
+            // Measure towards the middle of the UTM zone, so that the measured place is never in the next zone.
+            const double STEP_DEG = 0.002;
+            UTM.UTMCoordinate Centre = UTM.FromLatLon(CentreLat, CentreLon);
+            double StepLon = CentreLon > ((Centre.Zone * 6.0) - 183.0) ? -STEP_DEG : STEP_DEG;
+            UTM.UTMCoordinate East = UTM.FromLatLon(CentreLat, CentreLon + StepLon);
+            UTM.UTMCoordinate North = UTM.FromLatLon(CentreLat + STEP_DEG, CentreLon);
+
+            // The same two steps on the tiles, in metres on the screen.
+            SatelliteMapViewport Plain = SatelliteMapLayout.Compute(CentreLat, CentreLon, ViewportWidth, ViewportHeight, MetresPerPixel);
+            WebMercator.LatLonToWorldPixel(CentreLon, CentreLat, Plain.Zoom, out double CentreX, out double CentreY);
+            WebMercator.LatLonToWorldPixel(CentreLon + StepLon, CentreLat, Plain.Zoom, out double EastX, out _);
+            WebMercator.LatLonToWorldPixel(CentreLon, CentreLat + STEP_DEG, Plain.Zoom, out _, out double NorthY);
+            double AcrossM = (EastX - CentreX) * Plain.Scale * MetresPerPixel;
+            double DownM = (NorthY - CentreY) * Plain.Scale * MetresPerPixel;
+            SKMatrix Turn = new SKMatrix(
+                (float)((East.Easting - Centre.Easting) / AcrossM), (float)((North.Easting - Centre.Easting) / DownM), 0f,
+                (float)((Centre.Northing - East.Northing) / AcrossM), (float)((Centre.Northing - North.Northing) / DownM), 0f,
+                0f, 0f, 1f);
+
+            // Turned tiles leave gaps in the corners of the viewport unless they cover a little more than it.
+            SKRect Covered = Turn.Invert().MapRect(new SKRect(-ViewportWidth / 2f, -ViewportHeight / 2f, ViewportWidth / 2f, ViewportHeight / 2f));
+            ToScreen = SKMatrix.CreateTranslation(ViewportWidth / 2f, ViewportHeight / 2f)
+                .PreConcat(Turn)
+                .PreConcat(SKMatrix.CreateTranslation(-Covered.Width / 2f, -Covered.Height / 2f));
+            return SatelliteMapLayout.Compute(CentreLat, CentreLon, Covered.Width, Covered.Height, MetresPerPixel);
         }
 
     }

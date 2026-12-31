@@ -236,6 +236,7 @@ namespace AgGradeDesigner.Controls
             if ((Session.Mode == FeatureEditMode.EditWell) ||
                 (Session.Mode == FeatureEditMode.EditRoad) ||
                 (Session.Mode == FeatureEditMode.EditExclusion) ||
+                (Session.Mode == FeatureEditMode.EditExit) ||
                 (Session.Mode == FeatureEditMode.EditReferencePoint))
             {
                 if (!TryHitEditableVertex(Position, out int Index))
@@ -264,7 +265,7 @@ namespace AgGradeDesigner.Controls
                     return true;
                 }
             }
-            else if ((Session.Mode == FeatureEditMode.AddRoad) || (Session.Mode == FeatureEditMode.AddExclusion))
+            else if ((Session.Mode == FeatureEditMode.AddRoad) || (Session.Mode == FeatureEditMode.AddExclusion) || (Session.Mode == FeatureEditMode.AddExit))
             {
                 if (TryHitEditableVertex(Position, out int VertexIndex))
                 {
@@ -276,6 +277,7 @@ namespace AgGradeDesigner.Controls
             if ((Session.Mode == FeatureEditMode.AddWells) ||
                 Session.IsAddingRoad ||
                 (Session.Mode == FeatureEditMode.AddExclusion) ||
+                (Session.Mode == FeatureEditMode.AddExit) ||
                 (Session.Mode == FeatureEditMode.AddReferencePoints))
             {
                 _FeatureAddArmed = true;
@@ -385,6 +387,7 @@ namespace AgGradeDesigner.Controls
                 !_FeatureDragIsDraftReference &&
                 ((FeatureEditSession.Mode == FeatureEditMode.AddRoad) ||
                     (FeatureEditSession.Mode == FeatureEditMode.EditRoad) ||
+                    FeatureEditSession.IsMarkingExit ||
                     FeatureEditSession.IsDrawingExclusion);
             if (!TryPickWellOrRoadLatLon(Position, PreviewPick: false, AllowOutside, out double Latitude, out double Longitude))
                 return;
@@ -414,7 +417,7 @@ namespace AgGradeDesigner.Controls
             if (FeatureEditSession == null)
                 return;
 
-            bool AllowOutside = FeatureEditSession.IsAddingRoad || FeatureEditSession.IsDrawingExclusion;
+            bool AllowOutside = FeatureEditSession.IsAddingRoad || FeatureEditSession.IsDrawingExclusion || FeatureEditSession.IsMarkingExit;
             if (!TryPickWellOrRoadLatLon(Position, PreviewPick: false, AllowOutside, out double Latitude, out double Longitude, out Point Screen))
                 return;
 
@@ -432,6 +435,8 @@ namespace AgGradeDesigner.Controls
                 FeatureEditSession.AddEdgeRoadClick(Latitude, Longitude);
             else if (FeatureEditSession.Mode == FeatureEditMode.AddExclusion)
                 FeatureEditSession.AppendExclusionVertex(Latitude, Longitude);
+            else if (FeatureEditSession.Mode == FeatureEditMode.AddExit)
+                FeatureEditSession.AddExitClick(Latitude, Longitude);
 
             InvalidateVisual();
         }
@@ -455,7 +460,7 @@ namespace AgGradeDesigner.Controls
 
             FeatureEditSession? Session = FeatureEditSession;
             bool WantPreview = (Session != null) &&
-                (Session.IsAddingRoad || (Session.Mode == FeatureEditMode.AddExclusion)) &&
+                (Session.IsAddingRoad || (Session.Mode == FeatureEditMode.AddExclusion) || (Session.Mode == FeatureEditMode.AddExit)) &&
                 !_IsFeatureVertexDragging &&
                 CanUseFieldFeaturePointer();
             if (!WantPreview)
@@ -858,6 +863,7 @@ namespace AgGradeDesigner.Controls
                 (Mode == FeatureEditMode.AddEdgeRoad) ||
                 (Mode == FeatureEditMode.EditWell) ||
                 (Mode == FeatureEditMode.EditRoad) ||
+                FeatureEditSession.IsMarkingExit ||
                 FeatureEditSession.IsDrawingExclusion;
         }
 
@@ -1052,6 +1058,7 @@ namespace AgGradeDesigner.Controls
             if ((Session.Mode != FeatureEditMode.AddWells) &&
                 !Session.IsAddingRoad &&
                 (Session.Mode != FeatureEditMode.AddExclusion) &&
+                (Session.Mode != FeatureEditMode.AddExit) &&
                 (Session.Mode != FeatureEditMode.AddReferencePoints))
                 return false;
 
@@ -1124,6 +1131,7 @@ namespace AgGradeDesigner.Controls
 
             DrawPivot(Context, Width, Height);
             FieldFeatureSet Features = Project.Features;
+            DrawFieldExits(Context, Features, FeatureEditSession, Project.ViewerState.Display.Features);
             // The Features toggle hides saved roads, well pads and exclusions only. A draft always shows, so it can be placed.
             bool ShowSaved = Project.ViewerState.Display.Features;
             FeatureEditSession? Session = FeatureEditSession;
@@ -1433,7 +1441,10 @@ namespace AgGradeDesigner.Controls
             if (!TryGroundRadiusToScreen(RadiusM, out double RadiusPx))
                 return;
 
-            Context.DrawEllipse(null, Pen, Centre, RadiusPx, RadiusPx);
+            // Seen from an angle, a circle that lies on the ground is an oval.
+            double PitchRad = _FeatureOverlayCamera?.PitchRad ?? (Project!.ViewerState.Camera3D.OrbitPitchDeg * Math.PI / 180.0);
+            double Flat = ViewMode == ViewMode.ThreeD ? Math.Abs(Math.Sin(PitchRad)) : 1.0;
+            Context.DrawEllipse(null, Pen, Centre, RadiusPx, RadiusPx * Flat);
         }
 
         /// <summary>

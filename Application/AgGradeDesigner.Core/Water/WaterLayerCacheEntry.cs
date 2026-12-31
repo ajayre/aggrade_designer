@@ -12,7 +12,7 @@ namespace AgGradeDesigner.Core.Water
         public int? RouteScrubIndex { get; set; }
 
         /// <summary>Ponding rainfall in millimetres used when this cache was produced.</summary>
-        public uint PondingRainfallMm { get; set; }
+        public double PondingRainfallMm { get; set; }
 
         /// <summary>Ponding curve number used when this cache was produced.</summary>
         public uint PondingCurveNumber { get; set; }

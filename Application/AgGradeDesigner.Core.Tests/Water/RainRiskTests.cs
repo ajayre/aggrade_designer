@@ -1,3 +1,4 @@
+using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Tests.Haul;
@@ -167,13 +168,13 @@ namespace AgGradeDesigner.Core.Tests.Water
             Project.HaulData = Data;
             WaterSettings Storm = Project.Water.Settings;
             System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
-            RainRisk Risk = RainRisk.Check(Data, Storm);
+            RainRisk Risk = RainRisk.Check(Data, Storm, FieldExits.None);
             _Output.WriteLine($"{Risk.Checks.Count} checks in {Clock.Elapsed.TotalSeconds:F1} s");
             foreach (RainRange Range in Risk.Ranges)
                 _Output.WriteLine($"{Range.FirstHaul}-{Range.LastHaul}: {Range.Worst.VolumeM3 * 264.172:F0} gal, {Range.Worst.AreaM2 / 4046.856:F2} ac, after haul {Range.Worst.Hauls}");
 
-            Assert.True(Risk.IsCurrent(Data, Storm.Clone()));
-            Assert.False(Risk.IsCurrent(Data, new WaterSettings { PondingRainfallMm = 75 }));
+            Assert.True(Risk.IsCurrent(Data, Storm.Clone(), FieldExits.None));
+            Assert.False(Risk.IsCurrent(Data, new WaterSettings { PondingRainfallMm = 75 }, FieldExits.None));
             int Hauls = Data.Payload.OrderedPasses.Count;
             foreach (RainCheck Check in new[] { Risk.Worst!.Worst, Risk.Checks[^1] })
             {
@@ -186,7 +187,7 @@ namespace AgGradeDesigner.Core.Tests.Water
             WaterSessionCache.DiscardAllHaulCaches();
             using CancellationTokenSource Stop = new CancellationTokenSource();
             Stop.Cancel();
-            Assert.ThrowsAny<OperationCanceledException>(() => RainRisk.Check(Data, Storm, null, Stop.Token));
+            Assert.ThrowsAny<OperationCanceledException>(() => RainRisk.Check(Data, Storm, FieldExits.None, null, Stop.Token));
         }
 
         private static bool IsEdge

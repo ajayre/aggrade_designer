@@ -6,10 +6,16 @@ namespace AgGradeDesigner.Core.Water
     public sealed class WaterSettings
     {
         /// <summary>Design-storm rainfall depth in canonical millimetres.</summary>
-        public uint PondingRainfallMm { get; set; } = WaterConstants.DEFAULT_PONDING_RAINFALL_MM;
+        public double PondingRainfallMm { get; set; } = WaterConstants.DEFAULT_PONDING_RAINFALL_MM;
 
         /// <summary>Unitless SCS curve number for ponding analysis.</summary>
         public uint PondingCurveNumber { get; set; } = WaterConstants.DEFAULT_PONDING_CURVE_NUMBER;
+
+        /// <summary>Soil and wetness the curve number was chosen by, or null when it was typed. Several soils share a number.</summary>
+        public SoilType? Soil { get; set; }
+
+        /// <inheritdoc cref="Soil"/>
+        public SoilWetness? Wetness { get; set; }
 
         /// <summary>Minimum realized pond depth shown on the overlay, in canonical millimetres.</summary>
         public uint MinimumPondDepthMm { get; set; } = WaterConstants.DEFAULT_MINIMUM_POND_DEPTH_MM;
@@ -26,6 +32,8 @@ namespace AgGradeDesigner.Core.Water
             {
                 PondingRainfallMm = PondingRainfallMm,
                 PondingCurveNumber = PondingCurveNumber,
+                Soil = Soil,
+                Wetness = Wetness,
                 MinimumPondDepthMm = MinimumPondDepthMm,
             };
         }
@@ -66,6 +74,8 @@ namespace AgGradeDesigner.Core.Water
         {
             PondingRainfallMm = WaterConstants.DEFAULT_PONDING_RAINFALL_MM;
             PondingCurveNumber = WaterConstants.DEFAULT_PONDING_CURVE_NUMBER;
+            Soil = null;
+            Wetness = null;
             MinimumPondDepthMm = WaterConstants.DEFAULT_MINIMUM_POND_DEPTH_MM;
         }
     }

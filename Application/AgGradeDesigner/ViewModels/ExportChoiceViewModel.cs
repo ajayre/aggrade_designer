@@ -4,7 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 namespace AgGradeDesigner.ViewModels
 {
     /// <summary>
-    /// Export sub-choice: survey or design (§7.3.3).
+    /// Choice of what to export, on tabs by what it is about (§7.3.3).
     /// </summary>
     public sealed partial class ExportChoiceViewModel : ViewModelBase
     {
@@ -26,7 +26,9 @@ namespace AgGradeDesigner.ViewModels
             ViewJpeg,
             SlicePng,
             SliceJpeg,
-            SliceCsv
+            SliceCsv,
+            DitchCsv,
+            DitchSqlite
         }
 
         /// <summary>
@@ -34,6 +36,25 @@ namespace AgGradeDesigner.ViewModels
         /// </summary>
         [ObservableProperty]
         private ExportKind _SelectedKind = ExportKind.None;
+
+        /// <summary>
+        /// Tab that was open last, so the dialog opens there again until the application closes.
+        /// </summary>
+        private static int _LastTab;
+
+        /// <summary>
+        /// Open tab, counted from 0.
+        /// </summary>
+        [ObservableProperty]
+        private int _SelectedTab = _LastTab;
+
+        partial void OnSelectedTabChanged
+            (
+            int Value
+            )
+        {
+            _LastTab = Math.Max(0, Value);
+        }
 
         /// <summary>
         /// Whether survey data is available for export options.
@@ -68,6 +89,12 @@ namespace AgGradeDesigner.ViewModels
         private bool _HasSlice;
 
         /// <summary>
+        /// Whether ditches to cut before rain are on the map, which offers them as a table.
+        /// </summary>
+        [ObservableProperty]
+        private bool _HasDitches;
+
+        /// <summary>
         /// Caption of the button that exports the field view as a PNG picture.
         /// </summary>
         public string ViewPngLabel => IsThreeD ? "3D view as .png" : "2D view as .png";
@@ -76,13 +103,6 @@ namespace AgGradeDesigner.ViewModels
         /// Caption of the button that exports the field view as a JPEG picture.
         /// </summary>
         public string ViewJpegLabel => IsThreeD ? "3D view as .jpg" : "2D view as .jpg";
-
-        /// <summary>
-        /// Helper text explaining why AgGrade Field export is disabled, or empty when enabled.
-        /// </summary>
-        public string AgControlDisabledHint => HasDesign
-            ? string.Empty
-            : "AgGrade Field, other system and cut sheet exports require a proposed surface (create a design first).";
 
         /// <summary>
         /// Whether the user confirmed an export kind selection.
@@ -95,18 +115,6 @@ namespace AgGradeDesigner.ViewModels
         /// </summary>
         [ObservableProperty]
         private int _CloseToken;
-
-        /// <summary>
-        /// Notifies dependents when design availability (and the AgControl hint) changes.
-        /// </summary>
-        /// <param name="Value">New HasDesign value.</param>
-        partial void OnHasDesignChanged
-            (
-            bool Value
-            )
-        {
-            OnPropertyChanged(nameof(AgControlDisabledHint));
-        }
 
         /// <summary>
         /// Selects AGS survey export and closes the dialog.
@@ -277,6 +285,32 @@ namespace AgGradeDesigner.ViewModels
             )
         {
             SelectedKind = ExportKind.SliceCsv;
+            Confirmed = true;
+            CloseToken++;
+        }
+
+        /// <summary>
+        /// Selects CSV export of the ditches and closes the dialog.
+        /// </summary>
+        [RelayCommand]
+        private void ExportDitchCsv
+            (
+            )
+        {
+            SelectedKind = ExportKind.DitchCsv;
+            Confirmed = true;
+            CloseToken++;
+        }
+
+        /// <summary>
+        /// Selects the ditch file for machine control and closes the dialog.
+        /// </summary>
+        [RelayCommand]
+        private void ExportDitchSqlite
+            (
+            )
+        {
+            SelectedKind = ExportKind.DitchSqlite;
             Confirmed = true;
             CloseToken++;
         }

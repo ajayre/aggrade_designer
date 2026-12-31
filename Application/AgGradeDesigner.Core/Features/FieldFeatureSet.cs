@@ -31,6 +31,9 @@ namespace AgGradeDesigner.Core.Features
         /// <summary>Committed exclusions in creation order.</summary>
         private readonly List<ExclusionFeature> _Exclusions = new List<ExclusionFeature>();
 
+        /// <summary>Committed field exits in creation order.</summary>
+        private readonly List<FieldExitFeature> _Exits = new List<FieldExitFeature>();
+
         /// <summary>Next numeric suffix for a new well id.</summary>
         private int _NextWellNumber = 1;
 
@@ -42,6 +45,9 @@ namespace AgGradeDesigner.Core.Features
 
         /// <summary>Next numeric suffix for a new exclusion id.</summary>
         private int _NextExclusionNumber = 1;
+
+        /// <summary>Next numeric suffix for a new field exit id.</summary>
+        private int _NextExitNumber = 1;
 
         /// <summary>Default pad diameter in metres for a newly placed well.</summary>
         static public double DefaultPadDiameterM => DEFAULT_PAD_DIAMETER_FT * FieldConstants.METERS_PER_FOOT;
@@ -58,6 +64,9 @@ namespace AgGradeDesigner.Core.Features
         /// <summary>Committed exclusions in creation order.</summary>
         public IReadOnlyList<ExclusionFeature> Exclusions => _Exclusions;
 
+        /// <summary>Committed field exits in creation order.</summary>
+        public IReadOnlyList<FieldExitFeature> Exits => _Exits;
+
         /// <summary>Next well id suffix that will be assigned.</summary>
         public int NextWellNumber => _NextWellNumber;
 
@@ -70,8 +79,11 @@ namespace AgGradeDesigner.Core.Features
         /// <summary>Next exclusion id suffix that will be assigned.</summary>
         public int NextExclusionNumber => _NextExclusionNumber;
 
+        /// <summary>Next field exit id suffix that will be assigned.</summary>
+        public int NextExitNumber => _NextExitNumber;
+
         /// <summary>
-        /// Removes every well, road, reference point, and exclusion and restarts identifiers at 1.
+        /// Removes every well, road, reference point, exclusion, and field exit and restarts identifiers at 1.
         /// </summary>
         public void Clear
             (
@@ -81,6 +93,8 @@ namespace AgGradeDesigner.Core.Features
             _Roads.Clear();
             _ReferencePoints.Clear();
             _Exclusions.Clear();
+            _Exits.Clear();
+            _NextExitNumber = 1;
             _NextWellNumber = 1;
             _NextRoadNumber = 1;
             _NextReferenceNumber = 1;
@@ -171,6 +185,56 @@ namespace AgGradeDesigner.Core.Features
             _NextExclusionNumber++;
             _Exclusions.Add(Exclusion);
             return Exclusion;
+        }
+
+        /// <summary>
+        /// Appends a new field exit and assigns the next exit id.
+        /// </summary>
+        /// <param name="Clicks">Places clicked on the field edge.</param>
+        /// <param name="Path">The field edge from the first click to the last.</param>
+        /// <param name="DepthM">How far the ditch or pipe is below the field edge, in metres.</param>
+        /// <param name="Name">Name typed by the user. Blank gives the exit a numbered name.</param>
+        /// <param name="IsFinal">True for a pipe of the finished field.</param>
+        /// <returns>The stored exit.</returns>
+        public FieldExitFeature AddExit
+            (
+            IReadOnlyList<FeatureVertex> Clicks,
+            IReadOnlyList<FeatureVertex> Path,
+            double DepthM,
+            string Name = "",
+            bool IsFinal = false
+            )
+        {
+            FieldExitFeature Exit = new FieldExitFeature($"{FieldExitFeature.ID_PREFIX}{_NextExitNumber}", Clicks, Path, DepthM, Name) { IsFinal = IsFinal };
+            _NextExitNumber++;
+            _Exits.Add(Exit);
+            return Exit;
+        }
+
+        /// <summary>
+        /// Finds a committed field exit by identifier.
+        /// </summary>
+        /// <param name="Id">Exit identifier.</param>
+        /// <returns>The exit, or null when it is not in the set.</returns>
+        public FieldExitFeature? FindExit
+            (
+            string Id
+            )
+        {
+            return _Exits.Find(Exit => string.Equals(Exit.Id, Id, StringComparison.Ordinal));
+        }
+
+        /// <summary>
+        /// Removes one committed field exit. Later exit ids are left unchanged.
+        /// </summary>
+        /// <param name="Id">Exit identifier.</param>
+        /// <returns>True when an exit with that id was removed.</returns>
+        public bool RemoveExit
+            (
+            string Id
+            )
+        {
+            return _Exits.RemoveAll(Exit => string.Equals(Exit.Id, Id, StringComparison.Ordinal)) > 0;
         }
 
         /// <summary>
@@ -333,6 +397,8 @@ namespace AgGradeDesigner.Core.Features
         /// <param name="NextReferenceNumber">Next reference-point id suffix stored in the file.</param>
         /// <param name="Exclusions">Exclusions in file order.</param>
         /// <param name="NextExclusionNumber">Next exclusion id suffix stored in the file.</param>
+        /// <param name="Exits">Field exits in file order.</param>
+        /// <param name="NextExitNumber">Next exit id suffix stored in the file.</param>
         public void Restore
             (
             IReadOnlyList<WellFeature> Wells,
@@ -342,7 +408,9 @@ namespace AgGradeDesigner.Core.Features
             int NextRoadNumber,
             int NextReferenceNumber,
             IReadOnlyList<ExclusionFeature> Exclusions,
-            int NextExclusionNumber
+            int NextExclusionNumber,
+            IReadOnlyList<FieldExitFeature> Exits,
+            int NextExitNumber
             )
         {
             _Wells.Clear();
@@ -350,6 +418,8 @@ namespace AgGradeDesigner.Core.Features
             _ReferencePoints.Clear();
             _Exclusions.Clear();
             _Exclusions.AddRange(Exclusions);
+            _Exits.Clear();
+            _Exits.AddRange(Exits);
             _Wells.AddRange(Wells);
             _Roads.AddRange(Roads);
             _ReferencePoints.AddRange(ReferencePoints);
@@ -357,6 +427,7 @@ namespace AgGradeDesigner.Core.Features
             _NextRoadNumber = Math.Max(1, NextRoadNumber);
             _NextReferenceNumber = Math.Max(1, NextReferenceNumber);
             _NextExclusionNumber = Math.Max(1, NextExclusionNumber);
+            _NextExitNumber = Math.Max(1, NextExitNumber);
             BumpNextNumberPastExistingIds();
         }
 
@@ -394,6 +465,9 @@ namespace AgGradeDesigner.Core.Features
                 if (Number >= _NextExclusionNumber)
                     _NextExclusionNumber = Number + 1;
             }
+
+            foreach (FieldExitFeature Exit in _Exits)
+                _NextExitNumber = Math.Max(_NextExitNumber, ParseIdNumber(Exit.Id, FieldExitFeature.ID_PREFIX) + 1);
         }
 
         /// <summary>

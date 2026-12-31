@@ -2,6 +2,7 @@ using System.Reflection;
 
 using AgGradeDesigner.Core.Design;
 using AgGradeDesigner.Core.Features;
+using AgGradeDesigner.Core.Geo;
 using AgGradeDesigner.Core.Haul;
 using AgGradeDesigner.Core.Models;
 using AgGradeDesigner.Core.Tests.TestFixtures;
@@ -285,6 +286,87 @@ namespace AgGradeDesigner.Core.Tests.Integration
                 ViewModel.StepHaulRouteScrub(1);
                 await Task.Delay(600);
                 Assert.False(HasWater(16) || ViewModel.ShowPondList);
+                WaterSessionCache.DiscardAllHaulCaches();
+                return true;
+            });
+        }
+
+        /// <summary>
+        /// The first haul frame can be finished before anything waits for it, while the window is too busy to show it.
+        /// The wait must end at once and not run into its time limit.
+        /// </summary>
+        [Fact]
+        public async Task FirstHaulFrame_FinishedEarly_IsNotWaitedFor
+            (
+            )
+        {
+            await HeadlessAvaloniaBootstrap.RunOnUiThreadAsync(async () =>
+            {
+                MainWindowViewModel ViewModel = new MainWindowViewModel();
+                Load(ViewModel, "Shop Test Area C.agd");
+                HaulData Data = HaulEngineService.Generate(ViewModel.Project, new HaulSettings());
+                ViewModel.Project.HaulData = Data;
+                HaulScrubController Controller = (HaulScrubController)typeof(MainWindowViewModel)
+                    .GetField("_HaulScrubController", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(ViewModel)!;
+                Controller.Attach(ViewModel.Project, Data);
+
+                // Sleeping keeps this thread from showing the frame.
+                for (int Try = 0; Try < 300 && (!Controller.Cache.IsCached(0) || Controller.IsDrawingFrame); Try++)
+                    Thread.Sleep(50);
+                Assert.True(Controller.Cache.IsCached(0));
+                Assert.Null(ViewModel.HaulFramePngBytes);
+                Task Wait = (Task)Call(ViewModel, "WaitForFirstHaulFrameAsync")!;
+                Assert.Same(Wait, await Task.WhenAny(Wait, Task.Delay(5000)));
+                Controller.Clear();
+                return true;
+            });
+        }
+
+        /// <summary>
+        /// Marking a field exit works the water out again, names the places where water is held, and adding an exit there helps.
+        /// Then the ditches for the haul on the slider are listed.
+        /// </summary>
+        [Fact]
+        public async Task FieldExit_ChangesTheWater_AndDitchesAreListed
+            (
+            )
+        {
+            await HeadlessAvaloniaBootstrap.RunOnUiThreadAsync(async () =>
+            {
+                MainWindowViewModel ViewModel = new MainWindowViewModel();
+                Load(ViewModel, "Shop Test Area C.agd");
+                ViewModel.Project.HaulData = HaulEngineService.Generate(ViewModel.Project, new HaulSettings());
+                Call(ViewModel, "RefreshHaulState");
+                await (Task)typeof(MainWindowViewModel).GetMethod("ActivateHaulViewAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(ViewModel, new object[] { true })!;
+                await WaitAsync(() => ViewModel.ShowRainRisk && ViewModel.RainStrip.Count > 0);
+                Assert.True(ViewModel.ShowNoExitsNote);
+                Assert.False(ViewModel.Features.IsHaulPlanBehindExits);
+
+                await WaitAsync(() => ViewModel.CanOpenFeaturesPanel && ViewModel.Features.AddExitCommand.CanExecute(null));
+                ViewModel.ToggleFeaturesPanelCommand.Execute(null);
+                ViewModel.Features.AddExitCommand.Execute(null);
+                Assert.Equal(FeaturesPaletteViewModel.EXIT_TAB, ViewModel.Features.SelectedTabIndex);
+                (double Latitude, double Longitude) = FieldBoundaryResolver.Resolve(ViewModel.Project.Survey, ViewModel.Project.DesignGrid)![0];
+                ViewModel.FeatureEdits.AddExitClick(Latitude, Longitude);
+                ViewModel.Features.SaveCommand.Execute(null);
+                Assert.False(ViewModel.ShowNoExitsNote);
+                Assert.True(ViewModel.Features.IsHaulPlanBehindExits);
+                await WaitAsync(() => ViewModel.Features.OpeningRows.Count > 0);
+                int Before = ViewModel.Project.Features.Exits.Count;
+                double Held = ViewModel.Project.Water.Openings[0].ReleasedM3;
+                ViewModel.Features.OpeningRows[0].AddCommand.Execute(null);
+                Assert.Equal(Before + 1, ViewModel.Project.Features.Exits.Count);
+                await WaitAsync(() => ViewModel.Features.OpeningStatus.Length > 0 && !ViewModel.Features.OpeningStatus.StartsWith("Looking", StringComparison.Ordinal));
+                Assert.True(ViewModel.Project.Water.Openings.Count == 0 || ViewModel.Project.Water.Openings[0].ReleasedM3 < Held);
+
+                ViewModel.HandleRouteScrubSliderChanged(100);
+                ViewModel.CommitRouteScrubFromSlider();
+                await ViewModel.DrainBeforeRainCommand.ExecuteAsync(null);
+                Assert.True(ViewModel.DrainStatus.Contains("after haul", StringComparison.Ordinal), ViewModel.DrainStatus);
+                Assert.True(ViewModel.HasDrainPlan);
+                Assert.Equal(ViewModel.Project.Water.DrainPlan!.NewExits.Count, ViewModel.NewExitRows.Count);
+                ViewModel.ClearDrainPlanCommand.Execute(null);
+                Assert.Null(ViewModel.Project.Water.DrainPlan);
                 WaterSessionCache.DiscardAllHaulCaches();
                 return true;
             });

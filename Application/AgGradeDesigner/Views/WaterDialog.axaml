@@ -5,9 +5,9 @@
         x:DataType="vm:WaterDialogViewModel"
         Title="Water"
         Width="520"
-        Height="360"
+        Height="490"
         MinWidth="480"
-        MinHeight="320"
+        MinHeight="470"
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource AgBackgroundBrush}"
         CanResize="True">
@@ -16,21 +16,36 @@
         <StackPanel Grid.Row="0" Spacing="16" VerticalAlignment="Top">
             <TextBlock Text="Water settings" FontSize="16" FontWeight="SemiBold"
                        Foreground="{StaticResource AgAccentGreenBrush}"/>
-            <Grid ColumnDefinitions="*,140" RowDefinitions="Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="12">
-                <TextBlock Grid.Row="0" Grid.Column="0"
-                           Text="{Binding RainfallUnitSuffix, StringFormat=Ponding rainfall ({0})}"
+            <Grid ColumnDefinitions="*,210" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="12">
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding RainfallUnitSuffix, StringFormat=Rain ({0})}"
                            VerticalAlignment="Center"
                            Foreground="{StaticResource AgTextPrimaryBrush}"/>
                 <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding PondingRainfallDisplay}"/>
-                <TextBlock Grid.Row="1" Grid.Column="0" Text="Ponding curve number"
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="Soil"
                            VerticalAlignment="Center"
                            Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding PondingCurveNumberDisplay}"/>
-                <TextBlock Grid.Row="2" Grid.Column="0"
-                           Text="{Binding DepthUnitSuffix, StringFormat=Minimum pond depth ({0})}"
+                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding SoilOptions}" SelectedItem="{Binding Soil}"
+                          PlaceholderText="Set by curve number" HorizontalAlignment="Stretch"/>
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="Ground before the rain"
                            VerticalAlignment="Center"
                            Foreground="{StaticResource AgTextPrimaryBrush}"/>
-                <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding MinimumPondDepthDisplay}"/>
+                <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding WetnessOptions}" SelectedItem="{Binding Wetness}"
+                          PlaceholderText="Set by curve number" HorizontalAlignment="Stretch"/>
+                <TextBlock Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" TextWrapping="Wrap" Opacity="0.75"
+                           Text="Not sure of the soil? Squeeze a damp handful. Sand falls apart, loam holds together, and clay presses out into a ribbon. USDA Web Soil Survey lists the soil of most fields."
+                           Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                <TextBlock Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" TextWrapping="Wrap" FontWeight="SemiBold" MinHeight="18"
+                           Text="{Binding RunoffText}"
+                           Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                <TextBlock Grid.Row="5" Grid.Column="0" Text="Curve number (advanced)"
+                           VerticalAlignment="Center"
+                           Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding PondingCurveNumberDisplay}"
+                         ToolTip.Tip="SCS runoff curve number. The soil and the ground above set it, or type your own."/>
+                <TextBlock Grid.Row="6" Grid.Column="0" Text="{Binding DepthUnitSuffix, StringFormat=Minimum pond depth ({0})}"
+                           VerticalAlignment="Center"
+                           Foreground="{StaticResource AgTextPrimaryBrush}"/>
+                <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding MinimumPondDepthDisplay}"/>
             </Grid>
         </StackPanel>
 

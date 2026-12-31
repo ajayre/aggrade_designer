@@ -830,7 +830,8 @@ namespace AgGradeDesigner.Controls
                 }
             }
 
-            return _Surface.SampleProposed(Latitude, Longitude);
+            // The finished ground would do only in the design view. In the others it can be feet above or below what is drawn.
+            return _Surface.SampleScalar(ContentView, Latitude, Longitude);
         }
 
         /// <summary>
