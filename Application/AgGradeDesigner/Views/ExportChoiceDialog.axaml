@@ -25,7 +25,7 @@
     <Border Padding="16,12,16,16">
         <StackPanel Spacing="12">
             <!-- One height for all tabs, so the window stays the same size. -->
-            <TabControl SelectedIndex="{Binding SelectedTab}" Height="296" Padding="0">
+            <TabControl SelectedIndex="{Binding SelectedTab}" Height="320" Padding="0">
                 <TabItem Header="Survey &amp; Design">
                     <StackPanel Margin="0,12,0,0">
                         <Button Content="Survey as .ags" Classes="sidebar-button"
@@ -52,9 +52,12 @@
                                 IsEnabled="{Binding HasDesign}"
                                 Command="{Binding ExportGenericCommand}"/>
                         <TextBlock Text="Create a design first. Control files need a proposed surface." Classes="export-hint" IsVisible="{Binding !HasDesign}"/>
-                        <Button Content="Ditches (.agditch)" Classes="sidebar-button"
+                        <Button Content="Ditches for AgGrade Field (.agditch)" Classes="sidebar-button"
                                 IsEnabled="{Binding HasDitches}"
                                 Command="{Binding ExportDitchSqliteCommand}"/>
+                        <Button Content="Ditches with route and depth (.csv)" Classes="sidebar-button"
+                                IsEnabled="{Binding HasDitches}"
+                                Command="{Binding ExportDitchCsvCommand}"/>
                         <TextBlock Text="Click Drain before rain in the haul view first to export ditches." Classes="export-hint" IsVisible="{Binding !HasDitches}"/>
                     </StackPanel>
                 </TabItem>
@@ -67,10 +70,6 @@
                                 IsEnabled="{Binding IsHaulDisplayed}"
                                 Command="{Binding ExportHaulSurfaceGeoTiffCommand}"/>
                         <TextBlock Text="Show the haul first to export its surface." Classes="export-hint" IsVisible="{Binding !IsHaulDisplayed}"/>
-                        <Button Content="Ditches with route and depth (.csv)" Classes="sidebar-button"
-                                IsEnabled="{Binding HasDitches}"
-                                Command="{Binding ExportDitchCsvCommand}"/>
-                        <TextBlock Text="Click Drain before rain in the haul view first to export ditches." Classes="export-hint" IsVisible="{Binding !HasDitches}"/>
                     </StackPanel>
                 </TabItem>
                 <TabItem Header="View &amp; Slice">
