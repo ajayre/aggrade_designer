@@ -246,6 +246,9 @@
         <member name="F:HaulBuilder.Clearance._Room">
             <summary>Room now, beside the pivot arm where it is parked.</summary>
         </member>
+        <member name="P:HaulBuilder.Clearance.KeepOuts">
+            <summary>The corners of each keep-out area, on the same origin as the ground.</summary>
+        </member>
         <member name="M:HaulBuilder.Clearance.ToEdge(System.Double,System.Double)">
             <summary>Metres from a place in the field to its edge.</summary>
         </member>
@@ -496,7 +499,7 @@
         </member>
         <member name="T:HaulBuilder.FieldEdges">
             <summary>
-            Finds the straight stretches of the field edge and rules a few lanes along each.
+            Finds the straight stretches of the field edge, and the straight sides of the keep-out areas, and rules a few lanes along each.
             Lanes that meet an edge at a slant stop short of it, because the machine needs room to get on and off, and
             that leaves a strip nobody can work. Lanes that run along the edge reach it.
             They are only more lanes to choose from. The planner uses them where they are the cheapest way to move dirt.
@@ -514,6 +517,24 @@
         <member name="F:HaulBuilder.FieldEdges.MAP_BEYOND_SPACINGS">
             <summary>The map of the field reaches this many survey spacings past the edge the blade works to.</summary>
         </member>
+        <member name="F:HaulBuilder.FieldEdges.SHORTEST_SIDE_IN_MACHINES">
+            <summary>
+            The shortest side of a keep-out area worth lanes, in machine lengths. It can be far shorter than an edge,
+            because there is field past both ends of it to get on and off in.
+            </summary>
+        </member>
+        <member name="F:HaulBuilder.FieldEdges.PAST_CORNER_IN_MACHINES">
+            <summary>How far the lanes beside a keep-out area run on past its corners, in machine lengths.</summary>
+        </member>
+        <member name="F:HaulBuilder.FieldEdges.STEP_M">
+            <summary>Gap between the places put along the sides of a keep-out area. The map of the room is no finer.</summary>
+        </member>
+        <member name="M:HaulBuilder.FieldEdges.Around(System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double}})">
+            <summary>Places close together all the way round a keep-out area, going round with the field on the left.</summary>
+        </member>
+        <member name="M:HaulBuilder.FieldEdges.Stretches(System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double}},System.Double)">
+            <summary>The nearly straight stretches of a ring that are long enough, each with the places at both of its ends.</summary>
+        </member>
         <member name="M:HaulBuilder.FieldEdges.Fit(System.Collections.Generic.List{System.ValueTuple{System.Double,System.Double}})">
             <summary>
             The straight line that lies closest to a stretch of edge, by its middle, heading and half length.
@@ -529,7 +550,7 @@
             <summary>
             The field ruled into straight lanes one blade wide, lying side by side.
             Open field is ruled square with its longest edges, in both directions. Edges that run at another
-            angle have a few lanes of their own beside them, and so has each road and pad. Every lane is cut into short stations that know which survey points they cover.
+            angle have a few lanes of their own beside them, and so have the sides of keep-out areas, and each road and pad. Every lane is cut into short stations that know which survey points they cover.
             </summary>
         </member>
         <member name="F:HaulBuilder.FieldLanes.STATION">

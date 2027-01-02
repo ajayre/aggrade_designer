@@ -12,7 +12,7 @@ namespace AgGradeDesigner.Core.Rendering.Vulkan
         public const uint APPLICATION_VERSION_MINOR = 0;
 
         /// <summary>Application version patch component passed to <c>vkCreateInstance</c>.</summary>
-        public const uint APPLICATION_VERSION_PATCH = 0;
+        public const uint APPLICATION_VERSION_PATCH = 1;
 
         /// <summary>Priority assigned to the primary graphics queue at device creation.</summary>
         public const float GRAPHICS_QUEUE_PRIORITY = 1.0f;

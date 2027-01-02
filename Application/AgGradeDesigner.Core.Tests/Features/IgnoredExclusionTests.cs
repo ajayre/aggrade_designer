@@ -1,4 +1,7 @@
+using Microsoft.Data.Sqlite;
+
 using AgGradeDesigner.Core.Design;
+using AgGradeDesigner.Core.Export;
 using AgGradeDesigner.Core.Export.CutSheet;
 using AgGradeDesigner.Core.Features;
 using AgGradeDesigner.Core.Geo;
@@ -209,6 +212,59 @@ namespace AgGradeDesigner.Core.Tests.Features
 
             Ignore(Project, false);
             Assert.Equal(OldInside, CellsInside(Project.HaulData.Grid, Rings));
+        }
+
+        /// <summary>
+        /// Nothing about the area is in the file for AgGrade Field: not its outline, and no ground, arrow or route inside it.
+        /// </summary>
+        [Fact]
+        public void FieldExport_HasNothingOfTheArea
+            (
+            )
+        {
+            ProjectDocument Project = WithBuilding(out ExclusionRings Rings);
+            Ignore(Project, true);
+            Project.HaulData = HaulEngineService.Generate(Project, Project.HaulSettings);
+            Project.Features.AddExclusion(Square(Project.DesignGrid!.MeanLat + 0.1, Project.DesignGrid.MeanLon, 0.0002), "Shed");
+            string FilePath = TempFile.Write(AgControlConstants.FILE_EXTENSION, string.Empty);
+            try
+            {
+                AgControlExporter.Export(FilePath, Project);
+                using SqliteConnection Connection = new SqliteConnection($"Data Source={FilePath};Mode=ReadOnly;Pooling=False");
+                Connection.Open();
+
+                // The other exclusion is still there, and is numbered from one.
+                Assert.Equal(new[] { (1.0, 0.0) }, Read("SELECT ObstructionID, 0 FROM Obstructions WHERE Name = 'Shed'"));
+                Assert.Single(Read("SELECT ObstructionID, 0 FROM Obstructions"));
+                Assert.All(Read("SELECT ObstructionID, 0 FROM ObstructionVertices"), Row => Assert.Equal(1.0, Row.First));
+
+                foreach (string Places in new[]
+                {
+                    "SELECT CentroidLat, CentroidLon FROM FieldState",
+                    "SELECT Latitude, Longitude FROM HaulArrows",
+                    "SELECT Latitude, Longitude FROM HaulPaths"
+                })
+                {
+                    List<(double First, double Second)> Found = Read(Places);
+                    Assert.NotEmpty(Found);
+                    Assert.DoesNotContain(Found, Place => WellInside(Rings, Place.First, Place.Second));
+                }
+
+                List<(double First, double Second)> Read(string Sql)
+                {
+                    using SqliteCommand Command = Connection.CreateCommand();
+                    Command.CommandText = Sql;
+                    using SqliteDataReader Reader = Command.ExecuteReader();
+                    List<(double First, double Second)> Rows = new List<(double First, double Second)>();
+                    while (Reader.Read())
+                        Rows.Add((Reader.GetDouble(0), Reader.GetDouble(1)));
+                    return Rows;
+                }
+            }
+            finally
+            {
+                TempFile.DeleteIfExists(FilePath);
+            }
         }
 
         /// <summary>

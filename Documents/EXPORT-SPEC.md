@@ -50,6 +50,7 @@
 | **0.10.0** | 2026-12-28 | **`PRAGMA user_version = 3`**. Added **`Obstructions`** and **`ObstructionVertices`** (**§5.7**, **§6.8**, **§A.6**). Export refuses a haul plan whose route enters an obstruction (**§7.1.7**). |
 | **0.11.0** | 2026-12-29 | Renamed the target application from AgGrade Control to **AgGrade Field**, and the file extension from `.agcontrol` to **`.agfield`**. File contents and **`PRAGMA user_version`** are unchanged. |
 | **0.12.0** | 2026-12-30 | Added the **`.agditch`** file for the ditches to cut before rain (**Appendix B**). |
+| **0.12.1** | 2027-01-01 | Exclusions marked **Ignore** are left out of the file completely (**§6.8.1**). |
 
 **[0.1.2]** This document follows [semantic versioning](https://semver.org/): **MAJOR** = incompatible normative change, **MINOR** = backward-compatible addition, **PATCH** = clarification.
 
@@ -293,7 +294,7 @@ HaulPaths (
 
 ### 6.8 Exclusions → `Obstructions` + `ObstructionVertices`
 
-**[6.8.1]** Every exclusion in the project **shall** be written, with or without a haul plan. **`ObstructionID`** is **1…n** in list order.
+**[6.8.1]** Every exclusion in the project that is not marked **Ignore** **shall** be written, with or without a haul plan. **`ObstructionID`** is **1…n** in list order of those written. An ignored area is no part of the field: its outline, bins and arrows **shall not** be written, and no haul route enters it.
 
 **[6.8.2]** Corners **shall** be written with increasing **`PointNumber`** from **1**. The last corner joins the first, which **shall not** be repeated.
 

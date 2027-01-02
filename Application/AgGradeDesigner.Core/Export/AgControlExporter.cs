@@ -816,6 +816,7 @@ namespace AgGradeDesigner.Core.Export
         /// <summary>
         /// Writes the areas the machine has to stay out of, with their corners in order (EXPORT-SPEC §6.8).
         /// They are written without a haul plan too, because they matter whenever the machine is in the field.
+        /// An ignored area is no part of the field, so nothing about it is written.
         /// </summary>
         /// <param name="Connection">Open SQLite connection.</param>
         /// <param name="Transaction">Active write transaction.</param>
@@ -828,9 +829,10 @@ namespace AgGradeDesigner.Core.Export
             )
         {
             // The tables keep the first name of the feature, because the file format is shared with AgGrade Field.
-            for (int Index = 0; Index < Features.Exclusions.Count; Index++)
+            List<ExclusionFeature> Exclusions = Features.Exclusions.Where(Exclusion => !Exclusion.IsIgnored).ToList();
+            for (int Index = 0; Index < Exclusions.Count; Index++)
             {
-                ExclusionFeature Exclusion = Features.Exclusions[Index];
+                ExclusionFeature Exclusion = Exclusions[Index];
                 Insert(
                     "INSERT INTO Obstructions (ObstructionID, Name) VALUES ($A, $B);",
                     Index + 1,

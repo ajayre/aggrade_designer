@@ -2,6 +2,13 @@ AGGRADE DESIGNER RELEASE NOTES
 (C) andy@britishideas.com 2026
 
 
+Version 1.0.1
+-------------
+
+- Haul planner now works the ground beside exclusions of any shape.
+- Exclusions marked Ignore are no longer written to .agfield files.
+
+
 Version 1.0.0
 -------------
 
